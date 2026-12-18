@@ -483,7 +483,9 @@ def base_proof(binding, total, pairs):
                        "values": {"seeded_mean_pair_nll_upper_bound": None}}}}
 
 
-def calculate(batch, version, *, aligner, aligner_sha, aligner_version, scratch, likelihood_only=False):
+def calculate(batch, version, *, aligner, aligner_sha, aligner_version, scratch, likelihood_only=False,
+              prior_refusal=None):
+    require(prior_refusal is None or likelihood_only, "a likelihood retry is likelihood-only")
     binding, reads, raw, arm = bind(batch, version)
     cfg = Config()
     seqs = [s for _, s in uncovered_consensus.whole_seed_rows(raw, uncovered=True).values()]
@@ -493,9 +495,14 @@ def calculate(batch, version, *, aligner, aligner_sha, aligner_version, scratch,
               "base": base, "mode": "likelihood" if likelihood_only else "fast"}
     if likelihood_only:
         exact_likelihood.verify_implementation()
-        result, = read_metrics_exact_budget.evaluate_many(
-            [seqs], pairs, cfg, budgets=[exact_likelihood.CELL_BUDGET])
-        report["likelihood"] = exact_likelihood.make_proof(base, "uncovered", result)
+        # docs/bench/exact-likelihood-retry-batch.md: a primary budget refusal
+        # may be retried once at the existing larger limit; the new proof
+        # retains the refusal and make_proof validates the retry history.
+        budget = (exact_likelihood.CELL_BUDGET if prior_refusal is None
+                  else exact_likelihood.RETRY_CELL_BUDGET)
+        result, = read_metrics_exact_budget.evaluate_many([seqs], pairs, cfg, budgets=[budget])
+        report["likelihood"] = exact_likelihood.make_proof(
+            base, "uncovered", result, prior_refusal=prior_refusal)
     else:
         continuity_support.verify_implementation()
         kmer_support.verify_implementation()
@@ -823,9 +830,24 @@ def discover_pending(version, registry, bundle, snapshot, out, *,
                       "registry_errors": errors, **scope}
 
 
+def prior_likelihood_refusal(path, batch, alias):
+    """The primary-budget refusal of one existing likelihood report, or an error."""
+    old = json.loads(Path(path).read_bytes())
+    proof = old.get("likelihood") if isinstance(old, dict) else None
+    require(old.get("mode") == "likelihood" and Path(old["binding"]["batch"]) == Path(batch)
+            and old["binding"]["sample"] == alias
+            and isinstance(proof, dict) and proof.get("schema") == exact_likelihood.SCHEMA
+            and proof.get("status") == "budget_exceeded"
+            and proof.get("cell_budget") == exact_likelihood.CELL_BUDGET,
+            "likelihood retry needs the same batch's primary budget refusal")
+    return proof
+
+
 def backfill(version, selected, out, *, aligner, aligner_sha, aligner_version,
-             scratch, likelihood_only=False):
+             scratch, likelihood_only=False, retry_from=None):
     out = Path(out)
+    require(retry_from is None or (likelihood_only and Path(retry_from).resolve() != out.resolve()),
+            "a likelihood retry writes beside, never over, the refused reports")
     out.mkdir(exist_ok=True)
     for alias, batch in selected:
         dest = out / (alias + ".json")
@@ -837,9 +859,11 @@ def backfill(version, selected, out, *, aligner, aligner_sha, aligner_version,
             require(old["mode"] == ("likelihood" if likelihood_only else "fast"), "report mode differs")
             records(version, old, str(dest), aligner_sha=aligner_sha, aligner_version=aligner_version)
             continue
+        prior = (None if retry_from is None else
+                 prior_likelihood_refusal(Path(retry_from) / (alias + ".json"), batch, alias))
         report = calculate(batch, version, aligner=aligner, aligner_sha=aligner_sha,
                            aligner_version=aligner_version, scratch=scratch,
-                           likelihood_only=likelihood_only)
+                           likelihood_only=likelihood_only, prior_refusal=prior)
         require(report["binding"]["sample"] == alias, "candidate alias differs")
         rows = records(version, report, str(dest), aligner_sha=aligner_sha, aligner_version=aligner_version)
         with dest.open("x") as stream:
@@ -867,7 +891,12 @@ def parse_args(argv=None):
     p.add_argument("--aligner-sha")
     p.add_argument("--aligner-version")
     p.add_argument("--likelihood-only", action="store_true")
+    p.add_argument("--retry-refused-from", type=Path,
+                   help="directory of primary likelihood reports refused at the cell budget; "
+                        "retry each once at the larger limit")
     a = p.parse_args(argv)
+    if a.retry_refused_from is not None and not a.likelihood_only:
+        p.error("--retry-refused-from requires --likelihood-only")
     if a.aliases is not None and a.registry is None:
         p.error("--aliases requires registry discovery")
     if (a.registry is None) != (a.existing_root is None):
@@ -911,7 +940,7 @@ def main():
         selected = batch_inputs(version, campaign=a.campaign, batches=a.batch)
     backfill(version, selected, a.out, aligner=a.aligner, aligner_sha=a.aligner_sha,
              aligner_version=a.aligner_version, scratch=a.scratch,
-             likelihood_only=a.likelihood_only)
+             likelihood_only=a.likelihood_only, retry_from=a.retry_refused_from)
 
 
 if __name__ == "__main__":

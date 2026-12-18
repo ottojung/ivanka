@@ -276,6 +276,22 @@ it is not a median and not a best-of. H017's pins live in
 with `replaced_outcome` `success`. Any drift fails closed. No other row is
 rerun.
 
+## Memory-cap failures of rivals on replacement inputs
+
+Founder decision, 2026-12-18T19:10:41Z UTC ("Count caps, rerun rest"): a
+frozen-rival arm on an adopted intent 024 replacement input whose counted
+outcome is a failure at the 4 GB memory cap is a genuine failure of that
+assembler, as a physical row's resource-contract failure is, and resolves its
+P5 execution obligation as `irreducible_assembler_failure`. The cap is shown
+by the replayed arm itself, never by a log line: the kernel's cgroup
+out-of-memory kill at the 4,000,000,000-byte limit, or the shared guard's
+observed whole-tree RSS above it, on the exact arm whose evidence digest the
+signed publication holds (`benchmarks/work_replacement_rival_cap_failures.py`).
+At the decision 38 such abyss arms qualified, 15 of them on the sanctioned
+rerun. Every other failed rival arm on a replacement input (measuring-harness
+faults, and the three haploflow reruns stopped by the 2026-12-18 container
+restart) runs once more on the same terms, and that run counts in its place.
+
 ## Near-empty rivals set no RAM floor
 
 Founder decision, 2026-12-12 UTC: in QR0, a rival that built under half of

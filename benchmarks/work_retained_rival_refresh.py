@@ -15,6 +15,7 @@ from benchmarks.assembler_bench import branch_data
 from benchmarks.assembler_bench import read_metrics_archive_publication as archive
 from benchmarks.evidence_resolution import obligations, resolve
 from benchmarks import work_likelihood_budget_resolution as likelihood_budget
+from benchmarks import work_replacement_rival_cap_failures as cap_failures
 from benchmarks.qualification_dsl import RIVALS, rational
 from benchmarks.work_evidence import (
     SCHEMA,
@@ -478,7 +479,10 @@ def revalidate_records(public, records, *, aligner_sha, aligner_version, reader=
             require(old == fresh, "historical counter resolution changed")
             counts[metric] += len(old[0]["members"])
             continue
-        if kind == "resolution":
+        if kind == "resolution" and report.get("schema") == cap_failures.SCHEMA:
+            require(evidence is not None, "replacement cap failures require signed version evidence")
+            fresh = cap_failures.records(evidence, report, reference)
+        elif kind == "resolution":
             fresh = (resource_contract_failure_records
                      if report.get("schema") == RESOURCE_CONTRACT_SCHEMA
                      else terminal_failure_records)(public, report, reference)

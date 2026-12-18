@@ -14,6 +14,7 @@ from pathlib import Path
 from benchmarks.assembler_bench import branch_data
 from benchmarks.assembler_bench import read_metrics_archive_publication as archive
 from benchmarks.evidence_resolution import obligations, resolve
+from benchmarks import work_likelihood_budget_resolution as likelihood_budget
 from benchmarks.qualification_dsl import RIVALS, rational
 from benchmarks.work_evidence import (
     SCHEMA,
@@ -437,6 +438,7 @@ def revalidate_records(public, records, *, aligner_sha, aligner_version, reader=
         kind, metric = record["kind"], record.get("metric")
         require((kind, metric) in {("metric", "exact_coverage"), ("metric", "soft_clip_count"),
                                    ("resolution_batch", "retired_instructions"), ("resolution_batch", "peak_ram"),
+                                   ("resolution_batch", "likelihood"),
                                    ("resolution", "execution")},
                 "unrelated record needs separate reconciliation: " + str((kind, metric)))
         grouped[(kind, metric, record["evidence"])].append(record)
@@ -448,6 +450,8 @@ def revalidate_records(public, records, *, aligner_sha, aligner_version, reader=
                     m["tool"] == "ivanka" for m in old[0]["members"]):
                 require(version is not None, "candidate requires exact version reconciliation")
                 fresh = historical_candidate_counter_records(version, report, reference)
+            elif metric == "likelihood":
+                fresh = likelihood_budget.records(public, report, reference)
             else:
                 fresh = (historical_counter_records if metric == "retired_instructions"
                          else historical_ram_records)(public, report, reference)

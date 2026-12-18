@@ -229,6 +229,16 @@ any prior root that survived. The new result, success or failure, counts in
 place of the published failure through the same table with
 `replaced_outcome` set to `failure`. No other failed arm is rerun.
 
+Founder decision, 2026-12-18T02:18:29Z UTC ("Mark unavailable"): 52
+original-rival arms (MEGAHIT 19, SPAdes 23, HaploFlow 7, ABySS 3, all real
+samples) have no uncovered exact likelihood because the calculation exceeds
+the 20,000,000,000-cell budget and its one 80,000,000,000-cell retry. A
+read-only count put them at 82 to 404 billion cells each. Both budgets stay
+as they are. P5 resolves exactly these arms as `not_applicable` through a
+reviewed roster (`benchmarks/work_likelihood_budget_resolution.py`) that
+requires each member's signed retry refusal and no published value. No
+number is filled in; a later measured value needs explicit reconciliation.
+
 ## Near-empty rivals set no RAM floor
 
 Founder decision, 2026-12-12 UTC: in QR0, a rival that built under half of

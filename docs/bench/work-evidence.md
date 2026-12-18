@@ -440,6 +440,17 @@ counter. Candidate inspection carries this resolution only for the exact
 same image; a later recovered receipt requires explicit reconciliation.
 This resolves P5 missingness, not QT0, QT+ or a complete numerical row.
 
+Original-rival exact likelihood refused by both the primary cell budget and
+its one explicit retry budget is resolved only under the founder decision
+of 2026-12-18 in AGENTS.md. Write the reviewed roster with
+`python -m benchmarks.work_likelihood_budget_resolution --snapshot-repository
+REPO --snapshot COMMIT --members ROSTER.json --out /abs/report.json`
+and add the printed `resolution_batch` (metric `likelihood`, reason
+`not_applicable`). The retained refresh rebinds every member to its signed
+uncovered-stage retry refusal, binding and charged cells, and refuses a
+published value, a measured retry, a primary refusal alone, the candidate,
+or changed budgets. It supplies no numeric value.
+
 ### Inspect one measured candidate using retained diagnostics
 
 For an exact integrated image, build a private inspection bundle without

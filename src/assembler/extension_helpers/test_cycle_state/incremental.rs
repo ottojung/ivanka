@@ -13,7 +13,7 @@ fn next(state: &mut u64) -> u64 {
 fn incremental_cycle_scan_matches_full_rescan() {
     let (mut hits, mut prepended_hits) = (0, 0);
     for trial in 0..300u64 {
-        let mut state = 0x1234_5678_9abc_def0u64 ^ (trial * 0x9e37_79b9_7f4a_7c15);
+        let mut state = 0x1234_5678_9abc_def0u64 ^ trial.wrapping_mul(0x9e37_79b9_7f4a_7c15);
         let mut seq = Vec::new();
         let mut tracker = CycleTracker::new();
         for step in 0u32..160 {

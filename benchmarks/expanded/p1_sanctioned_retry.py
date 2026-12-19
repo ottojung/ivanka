@@ -105,12 +105,30 @@ NEVER_DECISION = {
     "utc": "2026-12-18T20:24:32Z",
     "words": "Rerun them",
 }
+# Intent 025 (founder instruction 2026-12-18T23:56:08Z, main chat message
+# cmsg_01HXcEhREUNnAc1NnrFquBucFKGt2NaezgTXLt2kdZm1Gr): further grants follow
+# one written procedure instead of case-by-case questions. A grant that ended
+# in a harness fault counts for nothing and the arm is issued again on the same
+# terms; a measured outcome or a proven assembler failure stands; a published
+# success whose evidence was lost runs once more; an arm gets at most
+# PROCEDURE_MAX_GRANTS grants. See docs/intents/025-attempt-rerun-and-counting-procedure.md.
+PROCEDURE_SCHEMA = "ivanka.p1.sanctioned-rerun-procedure-025.v1"
+PROCEDURE_PROOF_SCHEMA = "ivanka.p1.sanctioned-rerun-procedure-025-proof.v1"
+PROCEDURE_DECISION = {
+    "message": "cmsg_01HXcEhREUNnAc1NnrFquBucFKGt2NaezgTXLt2kdZm1Gr",
+    "utc": "2026-12-18T23:56:08Z",
+    "words": "don't ask me these questions. instead let's make sure that the "
+             "decision procedure is well specified.",
+    "intent": "025",
+}
+PROCEDURE_MAX_GRANTS = 5
 RERUN_SCHEMAS = {PURGED_SCHEMA: (PURGED_PROOF_SCHEMA, PURGED_DECISION),
                  UNSEALED_SCHEMA: (UNSEALED_PROOF_SCHEMA, UNSEALED_DECISION),
                  FAILED_SCHEMA: (FAILED_PROOF_SCHEMA, FAILED_DECISION),
                  HARNESS_SCHEMA: (HARNESS_PROOF_SCHEMA, CAP_DECISION),
                  INTERRUPTED_SCHEMA: (INTERRUPTED_PROOF_SCHEMA, CAP_DECISION),
-                 NEVER_SCHEMA: (NEVER_PROOF_SCHEMA, NEVER_DECISION)}
+                 NEVER_SCHEMA: (NEVER_PROOF_SCHEMA, NEVER_DECISION),
+                 PROCEDURE_SCHEMA: (PROCEDURE_PROOF_SCHEMA, PROCEDURE_DECISION)}
 # Kinds that may list prior roots which still exist but hold no terminal outcome.
 STOPPED_KINDS = frozenset({INTERRUPTED_SCHEMA, NEVER_SCHEMA})
 # Kinds that bind a published failure and may keep pinned sealed failures.
@@ -128,6 +146,19 @@ INFRASTRUCTURE_INTERRUPTIONS = frozenset({
     "parallel_duplicate_lease", "binding_unavailable",
     "parallel_spawn_authority_unavailable",
 })
+# Recorded errors that show the assembler itself ended the grant under the
+# fixed contract (intent 025 "assembler failure"): the 4 GB limit seen by the
+# guard or the kernel, and the contract wall-time limit. A failure that shows
+# none of these, and no non-zero assembler exit, is a harness fault.
+ASSEMBLER_FAILURES = frozenset({"observed_rss_limit", "wall_limit", "oom_killed",
+                                "memory_limit", "cgroup_oom"})
+
+
+def _assembler_failure(record):
+    error = record.get("error")
+    exit_code = record.get("exit_code")
+    return (error in ASSEMBLER_FAILURES or record.get("oom_kill") is True
+            or (type(exit_code) is int and exit_code != 0))
 TEARDOWN_METHODS = ("exact_cid_absence", "verified_prelaunch_no_spawn")
 
 
@@ -495,6 +526,170 @@ def _unpublished(doc, bindings, publication):
     return dict(wanted)
 
 
+def _counted_outcome(arm, bindings, publication):
+    """The arm's counted published outcome, after pinned counted reruns, or None."""
+    # Readbacks may each hold part of a version, so the pinned counting table
+    # is applied per arm: a pinned rerun counts in place of the primary case.
+    from benchmarks.purged_reruns import COUNTED_PURGED_RERUNS
+    pins = {(identity, alias): pin for (identity, _cohort, alias), pin
+            in COUNTED_PURGED_RERUNS.items()}
+    tool = bindings["calibration_rival"].get("tool")
+    ready = Path(publication) / "ready"
+    _require(ready.is_dir(), "sanctioned rerun publication readbacks are missing")
+    found = set()
+    for path in sorted(ready.glob("*.json")):
+        try:
+            versions = json.loads(path.read_bytes())
+        except (UnicodeDecodeError, json.JSONDecodeError):
+            continue
+        for version in versions if isinstance(versions, list) else ():
+            if not (isinstance(version, dict) and version.get("tool") == tool
+                    and version.get("identity") == bindings.get("image")):
+                continue
+            pin = pins.get((version.get("identity"), arm["canonical_alias"]))
+            pool = (list(version.get("cases", [])) + list(version.get("other_attempts", []))
+                    if pin is not None else version.get("cases", []))
+            for item in pool:
+                if (isinstance(item, dict) and item.get("canonical_alias") == arm["canonical_alias"]
+                        and item.get("input_sha256") == arm["input_sha256"]
+                        and (pin is None or item.get("evidence_sha256")
+                             == pin["counted_evidence_sha256"])):
+                    found.add((item.get("evidence_sha256"), item.get("outcome")))
+    _require(len(found) <= 1, "procedure counted outcome is ambiguous")
+    return next(iter(found), None)
+
+
+def _published_outcomes(arm, bindings, publication):
+    """Every published outcome of this rival image on this arm's exact input."""
+    tool = bindings["calibration_rival"].get("tool")
+    ready = Path(publication) / "ready"
+    _require(ready.is_dir(), "sanctioned rerun publication readbacks are missing")
+    found = set()
+    for path in sorted(ready.glob("*.json")):
+        try:
+            versions = json.loads(path.read_bytes())
+        except (UnicodeDecodeError, json.JSONDecodeError):
+            continue
+        for version in versions if isinstance(versions, list) else ():
+            if not (isinstance(version, dict) and version.get("tool") == tool
+                    and version.get("identity") == bindings.get("image")):
+                continue
+            for item in list(version.get("cases", [])) + list(version.get("other_attempts", [])):
+                if (isinstance(item, dict) and item.get("canonical_alias") == arm["canonical_alias"]
+                        and item.get("input_sha256") == arm["input_sha256"]):
+                    found.add((item.get("evidence_sha256"), item.get("outcome")))
+    return found
+
+
+def _procedure_root(root, case, pinned):
+    """Classify one prior root still present: a harness fault or refuse."""
+    path = Path(root)
+    _require(path.is_absolute() and path.resolve() == path
+             and path.is_dir() and not path.is_symlink(),
+             "procedure prior evidence root is unsafe")
+    seal = path / case / "terminal_evidence.json"
+    ledger = path / "results.jsonl"
+    if seal.exists() or seal.is_symlink():
+        _require(seal.is_file() and not seal.is_symlink() and file_sha256(seal) == pinned,
+                 "procedure prior terminal seal differs")
+        record = _mapping(json.loads(seal.read_bytes()), "procedure prior seal is unreadable")
+        failure = record.get("failure")
+        _require(record.get("sealed") is True and isinstance(failure, dict),
+                 "procedure prior grant has a measured outcome")
+        _require(not _assembler_failure(failure),
+                 "procedure prior grant is not a harness fault")
+        return {"evidence_root": root, "class": "harness_fault",
+                "error": str(failure.get("error")), "terminal_evidence_sha256": pinned}
+    _require(not any(item.name in ("terminal_evidence.json", "terminal_summary.json", "summary.json")
+                     for item in path.rglob("*")),
+             "procedure prior root holds a terminal outcome")
+    if not ledger.exists() and not ledger.is_symlink():
+        # Stopped before its ledger row: prepared, never run to any outcome.
+        manifest = path / "prepared_manifest.json"
+        _require(manifest.is_file() and not manifest.is_symlink() and file_sha256(manifest) == pinned,
+                 "procedure prior attempt pin differs")
+        return {"evidence_root": root, "class": "harness_fault",
+                "error": "stopped_before_ledger", "prepared_manifest_sha256": pinned}
+    _require(ledger.is_file() and not ledger.is_symlink() and file_sha256(ledger) == pinned,
+             "procedure prior attempt pin differs")
+    rows = [json.loads(line) for line in ledger.read_text().splitlines() if line.strip()]
+    _require(len(rows) == 1, "procedure prior attempt is not a singleton")
+    result = _mapping(rows[0].get("result"), "procedure prior attempt is unreadable")
+    guard = _mapping(rows[0].get("guard"), "procedure prior attempt is unreadable")
+    _require(guard.get("status") == "fail_closed" and result.get("status") == "failed"
+             and not _assembler_failure(result)
+             and result.get("score") is None and result.get("per_truth") in ({}, None),
+             "procedure prior grant is not a harness fault")
+    return {"evidence_root": root, "class": "harness_fault",
+            "error": result["error"], "results_jsonl_sha256": pinned}
+
+
+def verify_procedure(doc, matches, bindings, *, case, now, publication=DEFAULT_PUBLICATION):
+    """Verify one further grant under intent 025 from the arm's own records."""
+    _require(doc.get("schema") == PROCEDURE_SCHEMA,
+             "sanctioned retry authorization kind differs")
+    _expiry(doc, now)
+    _require(doc.get("decision") == PROCEDURE_DECISION, "sanctioned rerun founder decision differs")
+    _require(doc.get("case") == case, "sanctioned retry case differs")
+    _require(doc.get("rival") == bindings.get("calibration_rival"), "sanctioned retry rival differs")
+    _require(accepts_purged(doc, matches), "sanctioned rerun prior grant set differs")
+    _require(len(matches) < PROCEDURE_MAX_GRANTS, "procedure grant bound reached")
+    arm = _mapping(doc.get("arm"), "procedure arm differs")
+    _require(set(arm) == {"identity", "canonical_alias", "input_sha256"}
+             and arm.get("identity") == bindings.get("image")
+             and isinstance(arm.get("canonical_alias"), str) and arm["canonical_alias"]
+             and isinstance(arm.get("input_sha256"), str) and SHA.fullmatch(arm["input_sha256"]),
+             "procedure arm differs")
+    kept = doc.get("kept_roots", {})
+    _require(isinstance(kept, dict) and all(isinstance(k, str) and isinstance(v, str)
+                                            and SHA.fullmatch(v) for k, v in kept.items()),
+             "procedure kept evidence root differs")
+    records = {identity: grant for identity, _pin, grant in matches}
+    roots, classes = set(), []
+    for pinned in _pinned_grants(doc):
+        grant = records[pinned["id"]]
+        root = grant.get("evidence_root")
+        _require(isinstance(root, str) and root == pinned["evidence_root"]
+                 and grant.get("cases_sha256") == bindings.get("cases_sha256")
+                 and grant.get("calibration_rival") == bindings.get("calibration_rival"),
+                 "sanctioned rerun prior grant binding differs")
+        roots.add(root)
+        if root in kept:
+            classes.append(_procedure_root(root, case, kept[root]))
+        else:
+            _require(not Path(root).exists() and not Path(root).is_symlink(),
+                     "sanctioned rerun prior evidence root still exists")
+            classes.append({"evidence_root": root, "class": "gone"})
+    _require(set(kept) <= roots, "procedure kept evidence root differs")
+    _require(bindings.get("evidence_root") not in roots,
+             "sanctioned retry must use a fresh evidence root")
+    published = _published_outcomes(arm, bindings, publication)
+    counted = _counted_outcome(arm, bindings, publication)
+    _require(counted is None or counted[1] in ("success", "failure"),
+             "procedure published outcome differs")
+    if counted is None:
+        _require(not published, "procedure published outcome is not counted")
+        reason = "never_measured"
+    elif counted[1] == "success":
+        # Evidence lost: the counted success's root is gone, and it runs once;
+        # later grants that ended in harness faults count for nothing (rule 3).
+        _require(sum(c["class"] == "gone" for c in classes) == 1
+                 and all(c["class"] in ("gone", "harness_fault") for c in classes),
+                 "procedure published success is not evidence lost once")
+        reason = "evidence_lost"
+    else:
+        # A counted failure whose kept root shows an assembler failure was
+        # refused above; one with no surviving record shows no assembler cause.
+        reason = "counted_failure_harness_fault"
+    return {"schema": PROCEDURE_PROOF_SCHEMA, "case": case,
+            "rival": bindings["calibration_rival"]["tool"], "decision": PROCEDURE_DECISION,
+            "prior_grants": [{"id": g["id"], "sha256": g["sha256"]} for g in _pinned_grants(doc)],
+            "arm": dict(arm), "published": sorted([list(x) for x in published]),
+            "counted": None if counted is None else list(counted),
+            "prior_classes": classes, "reason": reason,
+            "authorization_sha256": doc["authorization_sha256"], "expires_utc": doc["expires_utc"]}
+
+
 def verify_purged(doc, matches, bindings, *, case, now,
                   publication=DEFAULT_PUBLICATION):
     """Verify one rerun of a published success whose evidence was purged.
@@ -512,6 +707,9 @@ def verify_purged(doc, matches, bindings, *, case, now,
     """
     kind = doc.get("schema")
     _require(kind in RERUN_SCHEMAS, "sanctioned retry authorization kind differs")
+    if kind == PROCEDURE_SCHEMA:
+        return verify_procedure(doc, matches, bindings, case=case, now=now,
+                                publication=publication)
     proof_schema, decision = RERUN_SCHEMAS[kind]
     _expiry(doc, now)
     _require(doc.get("decision") == decision,

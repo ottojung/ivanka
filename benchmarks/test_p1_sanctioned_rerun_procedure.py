@@ -1,0 +1,160 @@
+"""Further grants under intent 025, the written attempt/rerun/counting procedure."""
+import json
+import unittest
+
+from benchmarks.expanded import p1_sanctioned_retry as retry
+from benchmarks import test_p1_sanctioned_rerun_purged as purged
+from scripts import core_parallel_campaign as core
+
+
+class ProcedureRerunTests(unittest.TestCase):
+    def setUp(self):
+        self.fx = purged.PurgedRerunTests("test_normal_novelty_is_unchanged")
+        self.fx.setUp()
+        self.addCleanup(self.fx.doCleanups)
+        self.ready = self.fx.publication/"ready"
+        self.ready.mkdir()
+        self.publish([])
+
+    def publish(self, items):
+        version = {"tool": "abyss", "identity": self.fx.image, "cases": items}
+        (self.ready/"readback.json").write_text(json.dumps([version]))
+
+    def item(self, outcome):
+        return {"canonical_alias": self.fx.alias, "input_sha256": self.fx.input,
+                "evidence_sha256": self.fx.evidence, "outcome": outcome}
+
+    def unsealed(self, root, error="heartbeat_stale", guard="fail_closed"):
+        (root/self.fx.case).mkdir(parents=True)
+        row = {"result": {"status": "failed", "error": error, "score": None, "per_truth": {}},
+               "guard": {"status": guard}}
+        (root/"results.jsonl").write_text(json.dumps(row)+"\n")
+        return retry.file_sha256(root/"results.jsonl")
+
+    def sealed(self, root, record):
+        (root/self.fx.case).mkdir(parents=True)
+        seal = root/self.fx.case/"terminal_evidence.json"
+        seal.write_text(json.dumps(record))
+        return retry.file_sha256(seal)
+
+    def authorization(self, grants=None, **change):
+        base = {"schema": retry.PROCEDURE_SCHEMA, "decision": dict(retry.PROCEDURE_DECISION),
+                "arm": {"identity": self.fx.image, "canonical_alias": self.fx.alias,
+                        "input_sha256": self.fx.input}}
+        base.update(change)
+        doc = self.fx.authorization(grants, **base)
+        for key in ("published", "published_grant_id"):
+            if key not in change:
+                doc.pop(key)
+        doc["authorization_sha256"] = retry.digest(
+            {k: v for k, v in doc.items() if k != "authorization_sha256"})
+        return doc
+
+    # -- reissue paths -------------------------------------------------------
+    def test_never_measured_gone_root_is_reissued(self):
+        proof = self.fx.issue(self.authorization())
+        self.assertEqual(proof["schema"], retry.PROCEDURE_PROOF_SCHEMA)
+        self.assertEqual(proof["reason"], "never_measured")
+        self.assertEqual(proof["decision"]["intent"], "025")
+
+    def test_published_failure_with_gone_root_is_a_harness_fault(self):
+        self.publish([self.item("failure")])
+        self.assertEqual(self.fx.issue(self.authorization())["reason"],
+                         "counted_failure_harness_fault")
+
+    def test_kept_unsealed_harness_fault_is_reissued(self):
+        self.publish([self.item("failure")])
+        root = self.fx.root/"burned"/"result"
+        pin = self.unsealed(root)
+        second = self.fx.write_grant("burned", root)
+        proof = self.fx.issue(self.authorization([self.fx.first, second], kept_roots={str(root): pin}))
+        self.assertEqual([c["class"] for c in proof["prior_classes"]], ["gone", "harness_fault"])
+        self.assertEqual(proof["prior_classes"][1]["error"], "heartbeat_stale")
+
+    def test_kept_sealed_harness_failure_is_reissued(self):
+        root = self.fx.root/"sealed"/"result"
+        pin = self.sealed(root, {"sealed": True, "failure": {"error": "watchdog_failed"}})
+        second = self.fx.write_grant("sealed", root)
+        self.fx.issue(self.authorization([self.fx.first, second], kept_roots={str(root): pin}))
+
+    def test_evidence_lost_success_runs_once(self):
+        self.publish([self.item("success")])
+        self.assertEqual(self.fx.issue(self.authorization())["reason"], "evidence_lost")
+        # A later grant that ended in a harness fault does not use up the rerun.
+        stopped = self.fx.root/"stopped"/"result"
+        pin = self.unsealed(stopped)
+        third = self.fx.write_grant("stopped", stopped)
+        self.fx.issue(self.authorization([self.fx.first, third], kept_roots={str(stopped): pin}))
+        # A second gone root means a rerun already ran to an outcome that was lost.
+        second = self.fx.write_grant("second", self.fx.root/"gone-2"/"result")
+        with self.assertRaisesRegex(ValueError, "evidence lost once"):
+            self.fx.issue(self.authorization([self.fx.first, third, second],
+                                             kept_roots={str(stopped): pin}))
+
+    # -- standing outcomes and bounds ----------------------------------------
+    def test_assembler_failure_and_measured_outcome_stand(self):
+        cases = [({"sealed": True, "failure": {"error": "observed_rss_limit"}}, "not a harness fault"),
+                 ({"sealed": True, "metrics": {"outputs": {}}}, "measured outcome")]
+        for i, (record, message) in enumerate(cases):
+            with self.subTest(message=message):
+                root = self.fx.root/("kept-%d" % i)/"result"
+                pin = self.sealed(root, record)
+                grant = self.fx.write_grant("kept-%d" % i, root)
+                with self.assertRaisesRegex(ValueError, message):
+                    self.fx.issue(self.authorization([self.fx.first, grant],
+                                                     kept_roots={str(root): pin}))
+                grant.unlink()
+
+    def test_unsealed_non_harness_error_stands(self):
+        root = self.fx.root/"odd"/"result"
+        pin = self.unsealed(root, error="wall_limit")
+        second = self.fx.write_grant("odd", root)
+        with self.assertRaisesRegex(ValueError, "not a harness fault"):
+            self.fx.issue(self.authorization([self.fx.first, second], kept_roots={str(root): pin}))
+
+    def test_root_stopped_before_its_ledger_is_a_harness_fault(self):
+        root = self.fx.root/"stopped"/"result"
+        root.mkdir(parents=True)
+        (root/"prepared_manifest.json").write_text("{}")
+        second = self.fx.write_grant("stopped", root)
+        proof = self.fx.issue(self.authorization(
+            [self.fx.first, second],
+            kept_roots={str(root): retry.file_sha256(root/"prepared_manifest.json")}))
+        self.assertEqual(proof["prior_classes"][1]["error"], "stopped_before_ledger")
+
+    def test_nonzero_assembler_exit_stands(self):
+        root = self.fx.root/"exit"/"result"
+        pin = self.sealed(root, {"sealed": True, "failure": {"error": "child_failed", "exit_code": 137}})
+        second = self.fx.write_grant("exit", root)
+        with self.assertRaisesRegex(ValueError, "not a harness fault"):
+            self.fx.issue(self.authorization([self.fx.first, second], kept_roots={str(root): pin}))
+
+    def test_present_root_must_be_pinned(self):
+        (self.fx.root/"gone-1"/"result").mkdir(parents=True)
+        with self.assertRaisesRegex(ValueError, "still exists"):
+            self.fx.issue(self.authorization())
+
+    def test_fifth_grant_is_the_last(self):
+        grants = [self.fx.first] + [self.fx.write_grant("g%d" % i, self.fx.root/("g%d" % i)/"result")
+                                    for i in range(3)]
+        self.fx.issue(self.authorization(grants))
+        grants.append(self.fx.write_grant("g3", self.fx.root/"g3"/"result"))
+        with self.assertRaisesRegex(ValueError, "bound reached"):
+            self.fx.issue(self.authorization(grants))
+
+    def test_decision_and_arm_are_bound(self):
+        with self.assertRaisesRegex(ValueError, "founder decision"):
+            self.fx.issue(self.authorization(decision=dict(retry.NEVER_DECISION)))
+        with self.assertRaisesRegex(ValueError, "arm differs"):
+            self.fx.issue(self.authorization(arm={"identity": "0"*64, "canonical_alias": "x",
+                                                  "input_sha256": self.fx.input}))
+
+    def test_a_rerun_already_taken_stays_refused(self):
+        doc = self.authorization()
+        self.fx.write_grant("rerun", self.fx.new_root)
+        with self.assertRaises(core.PriorCalibrationGrant):
+            self.fx.issue(doc)
+
+
+if __name__ == "__main__":
+    unittest.main()

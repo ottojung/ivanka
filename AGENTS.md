@@ -306,6 +306,21 @@ The authorization (`ivanka.p1.sanctioned-rerun-never-measured-arm.v1` in
 requires each prior root to be gone or to hold no terminal outcome, and
 refuses an arm that already has a published outcome.
 
+## Attempt, rerun and counting procedure
+
+Founder instruction, 2026-12-18T23:56:08Z UTC: "don't ask me these
+questions. instead let's make sure that the decision procedure is well
+specified." [Intent 025](docs/intents/025-attempt-rerun-and-counting-procedure.md)
+turns the decisions above into one procedure that agents apply themselves,
+for the candidate and every rival: each arm counts exactly one whole run; a
+grant that ends in a harness fault (classified from the grant's own records)
+counts for nothing and the arm is issued again on the same terms, at most
+five grants in all, after which P5 records it as `infrastructure_unavailable`;
+a measured outcome or a proven assembler failure stands; a counted outcome
+whose evidence was lost runs once more; exact computation budgets stay fixed.
+Further grants under it use `ivanka.p1.sanctioned-rerun-procedure-025.v1`.
+Only a case the procedure does not decide goes to the founder.
+
 ## Near-empty rivals set no RAM floor
 
 Founder decision, 2026-12-12 UTC: in QR0, a rival that built under half of

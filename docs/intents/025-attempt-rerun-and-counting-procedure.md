@@ -1,0 +1,98 @@
+# Intent 025 — Attempt, rerun and counting procedure
+
+Founder instruction, December 18, 2026 UTC:
+
+> don't ask me these questions. instead let's make sure that the decision
+> procedure is well specified.
+
+This intent turns the founder's case-by-case decisions of December 12–18
+(recorded in [AGENTS.md](../../AGENTS.md)) into one procedure. Agents apply it
+themselves, for the candidate and for every rival, without asking. Only a case
+the procedure does not decide goes to the founder, and that decision then
+extends this text.
+
+## Terms
+
+- **Arm:** one assembler image on one benchmark row and one exact input
+  (for an intent 024 replacement, the adopted input variant).
+- **Grant:** one single-issuance run slot for an arm. Every grant is kept
+  as history; none is deleted or reinterpreted.
+- **Outcome class** of one grant, decided from that grant's own retained
+  records (its ledger row, guard record, terminal seal, kernel accounting),
+  never from a log line alone and never from what someone says about it:
+  1. **Measured.** A sealed terminal success. Values outside a limit (for
+     example peak RAM above the P2 limit) are measured values, not failures.
+  2. **Assembler failure.** A sealed failure caused by the assembler under
+     the fixed contract: non-zero exit, the contract wall-time limit, or the
+     4 GB memory limit shown by the arm itself (the kernel's cgroup OOM kill
+     at 4,000,000,000 bytes, or the shared guard's observed whole-tree RSS
+     above it).
+  3. **Harness fault.** No trustworthy measurement because the measuring
+     infrastructure failed: refused for capacity after the grant, a peer's
+     stale heartbeat or other fail-closed gate before launch, lost watchdog,
+     container identity or timing, unverified teardown, a restart or outage
+     that stopped the arm before it sealed an outcome, or any failure whose
+     records do not show the assembler caused it.
+  4. **Evidence lost.** A measured outcome or assembler failure whose
+     retained evidence no longer lets a required metric be computed (whole
+     root purged, or a seal that does not pin the table a metric needs).
+
+## Rules
+
+1. **One run counts.** Each arm has exactly one counted outcome, taken whole
+   from one run: never a median, a best-of, or metrics mixed across runs
+   (decision of 2026-12-16, "No, one run").
+2. **Measured and assembler failures stand.** The first grant that ends
+   measured or in an assembler failure is the counted outcome. It is not
+   rerun to improve or remove it. An assembler failure resolves the arm's
+   P5 execution obligation as `irreducible_assembler_failure`
+   (2026-12-18 "Count caps, rerun rest").
+3. **Harness faults are reissued.** A grant that ends in a harness fault
+   counts for nothing. The arm is issued again on the same terms (same
+   image, input, plan, limits and guard), and the next grant's outcome is
+   classified the same way (2026-12-15 "Retry them", 2026-12-17 "Rerun
+   them" for failed arms, 2026-12-18 "Count caps, rerun rest" and "Rerun
+   them" for never-measured arms).
+4. **Evidence lost is reissued once.** An arm whose counted outcome lost its
+   evidence runs once more on the same terms; that run's outcome, success or
+   failure, replaces the old one whole (2026-12-17 "Rerun them", "Rerun the
+   12"). If that run ends in a harness fault, rule 3 applies to it.
+5. **Bound.** An arm gets at most five grants in total. When the fifth ends
+   in a harness fault, the arm has no counted outcome: P5 records it as
+   `infrastructure_unavailable`, citing every grant, and the agent reports
+   it once. No number is filled in. (The P5 resolver gains this resolution
+   with the first arm that reaches the bound.)
+6. **Exact budgets stay fixed.** A metric with an exact computation budget is
+   computed at the primary budget and, if refused there, retried once at the
+   existing larger limit, keeping the refusal in the proof. If both refuse,
+   P5 resolves that metric as `not_applicable` through a reviewed roster;
+   budgets are never raised to fit (2026-12-18 "Mark unavailable").
+7. **Before every grant**, the launcher waits until every active peer lease
+   heartbeats well inside its limit, and a lane that sees a fail-closed
+   gate failure after a grant stops every lane until the cause is found, so
+   an infrastructure fault costs at most one grant.
+8. **Counting is pinned.** A later run counts in place of a published one
+   only through the pinned counting tables (`COUNTED_ATTEMPTS`,
+   `COUNTED_PURGED_RERUNS`); a run that is the arm's first published outcome
+   counts directly. Any drift fails closed.
+
+## Founder exceptions outside the procedure
+
+These stay exactly as decided and do not generalize: R184's fresh arm and
+R128's later success on image `66d6acfb…` (2026-12-12), and H404's single
+rerun on image `5dd0d562…` (2026-12-18 "Rerun both"), a measured value that
+rule 2 would otherwise keep. H017 in the same decision was a harness fault
+and is consistent with rule 3.
+
+## Tooling
+
+`benchmarks/expanded/p1_sanctioned_retry.py` issues a further grant under
+this intent only through `ivanka.p1.sanctioned-rerun-procedure-025.v1`, which
+pins every matching grant and re-derives each prior grant's class from its
+own records: a kept root must hold an unsealed fail-closed row, a root
+stopped before its ledger, or a sealed failure showing no assembler cause
+(not the 4 GB limit, the wall-time limit, a kernel OOM kill or a non-zero
+assembler exit). A gone root is a harness fault when the arm's counted
+outcome (after the pinned counting tables) is absent or a failure; a gone
+root behind a counted success is evidence lost, reissued once. It refuses a
+measured outcome, a proven assembler failure, and a sixth grant.

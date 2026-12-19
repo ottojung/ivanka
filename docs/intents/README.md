@@ -38,6 +38,8 @@
 
 | [024 — reconstructable synthetic cohort](024-reconstructable-synthetic-cohort.md) | Every synthetic case must have an admission witness among the assemblers other than Ivanka; cases without one are replaced by versioned cases that have one | **Binding immediately** |
 
+| [025 — attempt, rerun and counting procedure](025-attempt-rerun-and-counting-procedure.md) | One counted run per arm; harness faults are reissued on the same terms (at most five grants), measured outcomes and proven assembler failures stand, lost evidence reruns once, exact budgets stay fixed | **Binding immediately; agents apply it without case-by-case founder questions** |
+
 ## Rules for changes and claims
 
 - **Score the right output.** The biological reconstruction target is

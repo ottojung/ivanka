@@ -173,8 +173,8 @@ agents. No need to copy or sign receipts merely to report a fact.
 
 Live output groups pending obligations by action, metric and status,
 with counts by assembler and examples. Use --details for the individual
-rows. The EvidenceAdapter node remains work until the missing evidence
-producers and release-result checks are implemented. Manual panels and
+rows. The EvidenceAdapter and Release facts are established by the checks
+of [Intent 026](../intents/026-release-certificate.md). Manual panels and
 facts remain useful for provisional calculations; live mode uses shared
 records for consistency. The graph stores no completion state and does
 not itself establish a release certificate.

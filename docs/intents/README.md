@@ -39,6 +39,7 @@
 | [024 — reconstructable synthetic cohort](024-reconstructable-synthetic-cohort.md) | Every synthetic case must have an admission witness among the assemblers other than Ivanka; cases without one are replaced by versioned cases that have one | **Binding immediately** |
 
 | [025 — attempt, rerun and counting procedure](025-attempt-rerun-and-counting-procedure.md) | One counted run per arm; harness faults are reissued on the same terms (at most five grants), measured outcomes and proven assembler failures stand, lost evidence reruns once, exact budgets stay fixed | **Binding immediately; agents apply it without case-by-case founder questions** |
+| [026 — release certificate and evidence-adapter check](026-release-certificate.md) | `authenticated_adapter_ready` and `current_full_certificate_verified` are established only by passing `benchmarks.release_certificate` reports; the certificate binds a signed tag, its measured source and image, the snapshot, the evidence bundle and a work-graph result with every Release prerequisite done | **Binding; adds no qualification** |
 
 ## Rules for changes and claims
 

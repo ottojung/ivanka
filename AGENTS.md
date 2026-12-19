@@ -321,6 +321,17 @@ whose evidence was lost runs once more; exact computation budgets stay fixed.
 Further grants under it use `ivanka.p1.sanctioned-rerun-procedure-025.v1`.
 Only a case the procedure does not decide goes to the founder.
 
+## Release certificate
+
+[Intent 026](docs/intents/026-release-certificate.md) defines the two last
+facts of the work graph. `authenticated_adapter_ready` cites a passing
+`python -m benchmarks.release_certificate adapter` report (signed snapshot,
+locatable evidence, no pending candidate obligation, deterministic query).
+`current_full_certificate_verified` cites a passing `verify` of a certificate
+that binds a signed tag, its measured source and image, the snapshot, the
+evidence bundle, the work-graph result with every Release prerequisite done,
+and green check runs on the tag target. Neither command writes Git state.
+
 ## Near-empty rivals set no RAM or time floor
 
 Founder decision, 2026-12-12 UTC: in QR0, a rival that built under half of

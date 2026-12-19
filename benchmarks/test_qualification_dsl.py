@@ -216,22 +216,25 @@ class QualificationTests(unittest.TestCase):
                     abyss={resource: 1500})),))
                 self.assertEqual(Pass(qualification.evaluate(p)), ok)
 
-    def test_near_empty_rival_sets_no_ram_floor(self):
+    def test_near_empty_rival_sets_no_ram_or_time_floor(self):
         # iva is cheapest but built under half of the best rival: its 700 sets
         # no floor, so the limit is 105% of the others' 1000, not 700/0.70.
-        for scope, key in (("synthetic", "hybrid_alignment"),
-                           ("physical", "covered_alignment")):
-            for built, n, ok in ((499, 1050, True), (499, 1051, False),
-                                 (500, 1000, True), (500, 1001, False)):
-                arms = complete_arms(ivanka={"peak_ram": n},
-                                     iva={"peak_ram": 700, key: built})
-                p = panel(**{scope: ("s",)}, rows=(row("s", arms),))
-                self.assertEqual(Pass(q.QR0.evaluate(p)), ok, (scope, built, n))
-        # Time keeps every rival as a floor setter.
+        for resource, qualification in (("peak_ram", q.QR0),
+                                        ("retired_instructions", q.QT0)):
+            for scope, key in (("synthetic", "hybrid_alignment"),
+                               ("physical", "covered_alignment")):
+                for built, n, ok in ((499, 1050, True), (499, 1051, False),
+                                     (500, 1000, True), (500, 1001, False)):
+                    arms = complete_arms(ivanka={resource: n},
+                                         iva={resource: 700, key: built})
+                    p = panel(**{scope: ("s",)}, rows=(row("s", arms),))
+                    self.assertEqual(Pass(qualification.evaluate(p)), ok,
+                                     (resource, scope, built, n))
+        # Dominance keeps every rival: the near-empty iva still wins QT+.
         arms = complete_arms(ivanka={"retired_instructions": 1001},
                              iva={"retired_instructions": 700,
                                   "hybrid_alignment": 1})
-        self.assertFalse(Pass(q.QT0.evaluate(panel(
+        self.assertFalse(Pass(q.QT_PLUS.evaluate(panel(
             synthetic=("s",), rows=(row("s", arms),)))))
 
     def test_missing_rival_floor_vs_resource_row(self):

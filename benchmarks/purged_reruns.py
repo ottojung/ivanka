@@ -20,6 +20,34 @@ Every pin must match exactly; any drift fails closed instead of guessing.
 
 # (version identity, cohort, canonical alias) -> pins
 COUNTED_PURGED_RERUNS = {
+    # Intent 025 (2026-12-19): three arms whose earlier grants ended in harness faults ran once
+    # more under ivanka.p1.sanctioned-rerun-procedure-025.v1 (abyss H051 and H165, megahit
+    # H029), as published in snapshot ac52611e. Each newer run counts in place of the
+    # published primary; the abyss reruns ended at the 4 GB cap, an assembler failure.
+    # abyss H051
+    ('4041a048297a9101fc15652c9523a21be09f4a0bd10b674ed9dbfd53b7f5b206', "synthetic", 'H051-e1a3a3a18bd84f22'): {
+        "replaced_evidence_sha256": '18d93cb24e79816a21705c269edf74111a53355d887e5f469291f53ce5426f2f',
+        "replaced_outcome": 'failure',
+        "counted_evidence_sha256": 'efa8daebf1114793147e0e1ef45751d50a6ffb3791e69effecdd2092958a51e6',
+        "counted_outcome": 'failure',
+        "input_sha256": 'e1a3a3a18bd84f22fb6ef8e9f70a91ce5d13b8dd73ebbf563b5db7c2738f911e',
+    },
+    # abyss H165
+    ('4041a048297a9101fc15652c9523a21be09f4a0bd10b674ed9dbfd53b7f5b206', "synthetic", 'H165-37aa0fa3d394b739'): {
+        "replaced_evidence_sha256": '3be0c2f7923f793138aaf9455bc3f65dc298da8468f45c243e1c9c93da421fe3',
+        "replaced_outcome": 'failure',
+        "counted_evidence_sha256": '0b9b131843fba240b95f18b047b34e442ed608477440c1e38529c82c412b83ca',
+        "counted_outcome": 'failure',
+        "input_sha256": '37aa0fa3d394b739432f67358a745796261e34d85eaa831188b6c093ca80bd7b',
+    },
+    # megahit H029
+    ('905ef4d395ad14a2110792173a38e88deaa7f64b56b19368f9714f84f1e9cc46', "synthetic", 'H029-660e4f9913aadd3c'): {
+        "replaced_evidence_sha256": '23943b62946b5c0183e080112ac1e0d05332b503f0c82d63096854a79102e968',
+        "replaced_outcome": 'failure',
+        "counted_evidence_sha256": 'f0b216d69e6156ce7aea0bcd08e870d83c1ed2a6c136edea9826a461e7e4eeb9',
+        "counted_outcome": 'success',
+        "input_sha256": '660e4f9913aadd3c4fe556423f0854e5804653efc9a52b3c59ec3ee81438c3d0',
+    },
     # Intent 025 (2026-12-19): four arms whose earlier grants ended in harness faults ran once
     # more under ivanka.p1.sanctioned-rerun-procedure-025.v1 (H304, H333, H382, H181), and the
     # "Count caps, rerun rest" rerun of H294 published after the earlier pins. Each newer run

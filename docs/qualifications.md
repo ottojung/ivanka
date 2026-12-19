@@ -87,7 +87,7 @@ QA_PLUS = Q(QA_PHYSICAL, QA_SYNTHETIC)
 Built = ByScope(physical=CoveredAlignment, synthetic=Alignment)
 QR0 = Q(Floor("0.70", "20/21", Efficiency(RAM), built=Built, built_share="1/2"))
 QR_PLUS = Q(Dominate(Advantage(RAM)))
-QT0 = Q(Floor("0.70", "20/21", Efficiency(Time)))
+QT0 = Q(Floor("0.70", "20/21", Efficiency(Time), built=Built, built_share="1/2"))
 QT_PLUS = Q(Dominate(Advantage(Time)))
 QMET_PLUS = Q(Dominate(MAG))
 QMET_MAX = Q(Maximize(MAG_EXTRA))
@@ -122,10 +122,11 @@ the solver cannot establish a proof or counterexample. Python calls implement
 the operators; no evaluation of untrusted expression strings is necessary.
 
 Thus the resource floors mean I consumes no more than 105% of the worst
-rival and no more than best/0.70 on each comparable sample. For RAM, a
-rival that built under half of what the best rival built on a sample
-(hybrid score on synthetic, covered alignment on physical) sets neither
-bound there (founder decision, December 12, 2026 UTC). Resource
+rival and no more than best/0.70 on each comparable sample. For RAM and
+retired instructions, a rival that built under half of what the best
+rival built on a sample (hybrid score on synthetic, covered alignment on
+physical) sets neither bound there (founder decisions, December 12 and
+December 19, 2026 UTC). Resource
 dominance uses absolute savings in the respective units, pooled across
 physical and synthetic samples; scoped checks may additionally be used
 by the work plan. QA+ deliberately keeps the two cohorts separate.

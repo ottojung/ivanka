@@ -321,7 +321,7 @@ whose evidence was lost runs once more; exact computation budgets stay fixed.
 Further grants under it use `ivanka.p1.sanctioned-rerun-procedure-025.v1`.
 Only a case the procedure does not decide goes to the founder.
 
-## Near-empty rivals set no RAM floor
+## Near-empty rivals set no RAM or time floor
 
 Founder decision, 2026-12-12 UTC: in QR0, a rival that built under half of
 what the best rival built on a sample (hybrid alignment on synthetic samples,
@@ -329,8 +329,15 @@ covered alignment on physical ones) does not set that sample's RAM floor.
 Such a rival is cheap because it assembled almost nothing, so it is no fair
 bar for memory. Evidence at the decision: 17 of 297 rows with every rival
 measured had a near-empty cheapest rival; on cycle_bursts-s006 IVA set a
-367 MB floor with alignment 11 while MegaHIT and SPAdes used 444-446 MB. This
-changes only QR0; QR+, QT0, QT+ and every other floor keep all rivals.
+367 MB floor with alignment 11 while MegaHIT and SPAdes used 444-446 MB.
+
+Founder decision, 2026-12-19 UTC ("Extend the rule", message
+cmsg_01HXcEhREUNnAc1NnrFquBucKhqJ3gC9z53HyUzPR3Qj68): the same rule applies
+to QT0, the retired-instruction floor. Evidence at the decision: on H418
+(systematic_errors-s001) velvet built alignment 605 against the best rival's
+9870 and ran in 1,121G instructions, a floor of 1,602G that MegaHIT (1,636G),
+SPAdes (1,709G) and Ivanka (1,683G) all missed while writing the same 9,057-nt
+genome. QR+, QT+ and every other floor keep all rivals.
 
 ## Main is the current best established assembler
 

@@ -20,6 +20,51 @@ Every pin must match exactly; any drift fails closed instead of guessing.
 
 # (version identity, cohort, canonical alias) -> pins
 COUNTED_PURGED_RERUNS = {
+    # Intent 025 (2026-12-19): four arms whose earlier grants ended in harness faults ran once
+    # more under ivanka.p1.sanctioned-rerun-procedure-025.v1 (H304, H333, H382, H181), and the
+    # "Count caps, rerun rest" rerun of H294 published after the earlier pins. Each newer run
+    # counts in place of the published primary, as published in snapshot c90d175a. H382's
+    # earlier counted rerun was a sealed watchdog failure, a harness fault under intent 025.
+    # iva H304
+    ('16afbb25642dae3ce9e09eeaf22ddc3c41ecf02f71fadef910494ef564d39fd9', "synthetic", 'H304-43c4c14547c1237c'): {
+        "replaced_evidence_sha256": '2f02486458cfa0e2ef67e577c2386bc36196c5c52f3c6375b7498f46e13e7dea',
+        "replaced_outcome": 'failure',
+        "counted_evidence_sha256": 'aed21a68498c1ea94d9a120f96a1324c099ec3580f88cd9479b89e8fe372f20e',
+        "counted_outcome": 'success',
+        "input_sha256": '43c4c14547c1237c0f5e52bfb0c5fbc5d42f647ec73c03ae0aa013fefa7b274d',
+    },
+    # spades H333
+    ('a0e7e98d143499fad423c2430aec061871015ee644b7d93d9cd0e29dc84c6c64', "synthetic", 'H333-173c31d6321a2fbb'): {
+        "replaced_evidence_sha256": '309cea342d4e33d88be5131c68175aed6bcdf1fd37a65d5d27a0e69b5a5d4f7e',
+        "replaced_outcome": 'failure',
+        "counted_evidence_sha256": 'a5ef7c808625f183fb638e346f4e8c2155c671307e9c89a8a470fec31bfe6486',
+        "counted_outcome": 'success',
+        "input_sha256": '173c31d6321a2fbb68178c90b51b8712f7212a48164956769b9eb0c143d6919c',
+    },
+    # spades H382
+    ('a0e7e98d143499fad423c2430aec061871015ee644b7d93d9cd0e29dc84c6c64', "synthetic", 'H382-14ece8c99385f89b'): {
+        "replaced_evidence_sha256": 'f20f15bf5765d569b80752a38223ae47d0b56264a5d5623fbb00a30dd2c66035',
+        "replaced_outcome": 'success',
+        "counted_evidence_sha256": 'a998ac8dc95c6fbb86123ed96d088c2c89af4ad0dadada1cd97f25ab0b61810b',
+        "counted_outcome": 'success',
+        "input_sha256": '14ece8c99385f89bd959c879cb04288796826295f76dce41b20ace2942ab368d',
+    },
+    # haploflow H181
+    ('a8c1a501c92d40df93b8ecd0e1800c8586624b0d4f7412c02d9cc3fd32f9c250', "synthetic", 'H181-b5fa1dcc06a421e4'): {
+        "replaced_evidence_sha256": 'b78c4c4316b9ce31ad539e266d7f4a1c5bcab96df9d446c976f4c4821eb6002b',
+        "replaced_outcome": 'success',
+        "counted_evidence_sha256": '4d9fbca8e92c448177081750ecac2ef01ed2acfba7ddb7359c92e5320053d9bd',
+        "counted_outcome": 'success',
+        "input_sha256": 'b5fa1dcc06a421e4b07f2162cdc23785bdafac6e7eeba501445fcb8f6697ab85',
+    },
+    # haploflow H294
+    ('a8c1a501c92d40df93b8ecd0e1800c8586624b0d4f7412c02d9cc3fd32f9c250', "synthetic", 'H294-a64260e638646e6a'): {
+        "replaced_evidence_sha256": '92eeed25a4a481be2fe200f5fe4c409e2589c37e87ee186b1276cac66a0d9bb8',
+        "replaced_outcome": 'success',
+        "counted_evidence_sha256": '3387983c5242aa1dfe81feef50575cc0f74194c3046eed9c3695e3eafa1526ae',
+        "counted_outcome": 'success',
+        "input_sha256": 'a64260e638646e6a86016ae7fde40350877c80466875c590fa8f9e6f888ce603',
+    },
     # 2026-12-18 "Count caps, rerun rest" (19:10:41Z): the 15 harness-failed or interrupted
     # frozen-rival arms on replacement inputs that ran once more and reached a terminal, as
     # published in snapshot f3872e2d. That rerun counts in place of the published primary.
@@ -2001,14 +2046,6 @@ COUNTED_PURGED_RERUNS = {
         "counted_evidence_sha256": "3dfc1d0606a4927e5a8dc4e0c5927112ae028eca2a8892154bdda0cc81b44eda",
         "counted_outcome": "success",
         "input_sha256": "c6e1c232aa35adf20d61bffada5257175570bcab0207b99f6b524a461d68d275",
-    },
-    # spades H382
-    ("a0e7e98d143499fad423c2430aec061871015ee644b7d93d9cd0e29dc84c6c64", "synthetic", "H382-14ece8c99385f89b"): {
-        "replaced_evidence_sha256": "f20f15bf5765d569b80752a38223ae47d0b56264a5d5623fbb00a30dd2c66035",
-        "replaced_outcome": "success",
-        "counted_evidence_sha256": "09daebc4670012be1488b0186ed309c2cc5c19eeb70b045d0f91e75b043bbe0d",
-        "counted_outcome": "failure",
-        "input_sha256": "14ece8c99385f89bd959c879cb04288796826295f76dce41b20ace2942ab368d",
     },
     # spades H383
     ("a0e7e98d143499fad423c2430aec061871015ee644b7d93d9cd0e29dc84c6c64", "synthetic", "H383-4cc5c1e1380686e4"): {

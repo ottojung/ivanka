@@ -1,10 +1,10 @@
-use super::{CycleTracker, HashMap};
+use super::{CycleTracker, FastMap};
 impl CycleTracker {
     pub(crate) fn new() -> Self {
         Self {
-            first: HashMap::new(),
+            seen: FastMap::default(),
+            shift: 0,
             scanned: 0,
-            previous: None,
         }
     }
 }

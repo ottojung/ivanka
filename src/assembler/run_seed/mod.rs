@@ -4,7 +4,7 @@ use super::ranking::canonical_kmer;
 use super::reads::rc;
 use super::reads::rolling_canonical_kmers;
 use super::reads::K;
-use super::reads::{decode, encode, Reads};
+use super::reads::{decode, encode, FastMap, Reads};
 use super::setup::balanced_seed_candidates;
 use std::collections::HashSet;
 

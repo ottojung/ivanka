@@ -1,3 +1,4 @@
+use super::reads::FastMap;
 mod choose;
 mod cycle;
 mod cycle_state;

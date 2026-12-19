@@ -23,7 +23,8 @@ mod span;
 mod tests;
 
 use super::{
-    assemble_candidates, balanced_seed_candidates, encode, rc, rolling_canonical_kmers, Reads, K,
+    assemble_candidates, balanced_seed_candidates, encode, rc, rolling_canonical_kmers, FastMap,
+    Reads, K,
 };
 
 /// Rounds run by the ordinary invocation. Each round peels one more contig

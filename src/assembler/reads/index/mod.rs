@@ -1,4 +1,4 @@
-use super::dna::{encode, INDEX_STEP, K};
+use super::dna::{encode, FastMap, INDEX_STEP, K};
 use super::types::Hit;
 mod compact;
 pub(super) use compact::build_index;

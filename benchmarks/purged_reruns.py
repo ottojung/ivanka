@@ -20,6 +20,129 @@ Every pin must match exactly; any drift fails closed instead of guessing.
 
 # (version identity, cohort, canonical alias) -> pins
 COUNTED_PURGED_RERUNS = {
+    # 2026-12-18 "Count caps, rerun rest" (19:10:41Z): the 15 harness-failed or interrupted
+    # frozen-rival arms on replacement inputs that ran once more and reached a terminal, as
+    # published in snapshot f3872e2d. That rerun counts in place of the published primary.
+    # abyss H182
+    ('4041a048297a9101fc15652c9523a21be09f4a0bd10b674ed9dbfd53b7f5b206', "synthetic", 'H182-7bb4c127e03bb6d6'): {
+        "replaced_evidence_sha256": 'b4f9e991166ad9abf43c7ae15f5a125b749232ed3e0de99a455c13c96dff0f98',
+        "replaced_outcome": 'failure',
+        "counted_evidence_sha256": 'd760ff3cf145ebf364ef2dc31eae5bc9818889315adc5dc32555e84e4b2c29c9',
+        "counted_outcome": 'failure',
+        "input_sha256": '7bb4c127e03bb6d66009d757b7d7378c01333831b4366053fb82b728a1e548f1',
+    },
+    # abyss H229
+    ('4041a048297a9101fc15652c9523a21be09f4a0bd10b674ed9dbfd53b7f5b206', "synthetic", 'H229-93010cd4b54f66bc'): {
+        "replaced_evidence_sha256": 'd7c895741844e3f9e21274e24fe896338edf7ad7db7f4f9df676d977578cee72',
+        "replaced_outcome": 'failure',
+        "counted_evidence_sha256": '5d799d3b0356df6fba85c2dd05967ba64b64bddae9acce8385613616967b860a',
+        "counted_outcome": 'success',
+        "input_sha256": '93010cd4b54f66bc2394730acf2b3b81b521af055de1bcbcf3ff295970bd5209',
+    },
+    # abyss H380
+    ('4041a048297a9101fc15652c9523a21be09f4a0bd10b674ed9dbfd53b7f5b206', "synthetic", 'H380-f014e4b6b7a04831'): {
+        "replaced_evidence_sha256": '620d5b0ea8a36f08a0efe96a7b4abe3339b7b6e953bc46b4c9198708435b2dcc',
+        "replaced_outcome": 'failure',
+        "counted_evidence_sha256": 'c282c2a4a67d8b80c51ebedbc91ccb6499d55cf5b4e138852153963f94f5a5d6',
+        "counted_outcome": 'success',
+        "input_sha256": 'f014e4b6b7a0483198a56c13d6aa9532adbba7db023d50767d197de924cb9064',
+    },
+    # haploflow H173
+    ('a8c1a501c92d40df93b8ecd0e1800c8586624b0d4f7412c02d9cc3fd32f9c250', "synthetic", 'H173-a4214bb8961f4ea3'): {
+        "replaced_evidence_sha256": 'bfaa425fc825e3f13d3bb3ea78fabca122d81a3fd68972685badaff414bb827f',
+        "replaced_outcome": 'failure',
+        "counted_evidence_sha256": '94faa8e8f7527a34f6b06e5afd2844bd7fc3e9eb290967cdd2cff94b43211438',
+        "counted_outcome": 'success',
+        "input_sha256": 'a4214bb8961f4ea33f5ee741bcc9ada1760fb79eaab979ca18b0f782064cbeaa',
+    },
+    # haploflow H183
+    ('a8c1a501c92d40df93b8ecd0e1800c8586624b0d4f7412c02d9cc3fd32f9c250', "synthetic", 'H183-862a2b2278014cb5'): {
+        "replaced_evidence_sha256": 'cedb9253f9060c169a89326cf4cf1ff307c466817c07ac3cf7b5c1a2e8e5b64d',
+        "replaced_outcome": 'success',
+        "counted_evidence_sha256": '7fa174cd658440eb41b9db0e1ee8680cfe7b299f6f10455275d2db4d8b069788',
+        "counted_outcome": 'success',
+        "input_sha256": '862a2b2278014cb554f50be2079c86c69429915b3c02b354dd39c3f75dbb1003',
+    },
+    # iva H180
+    ('16afbb25642dae3ce9e09eeaf22ddc3c41ecf02f71fadef910494ef564d39fd9', "synthetic", 'H180-07dcf363e39c0f6e'): {
+        "replaced_evidence_sha256": '39b5ac2f6a7543d87dc3498503eb4bcfc027848a2ecb8ea146abcfb7c1105532',
+        "replaced_outcome": 'failure',
+        "counted_evidence_sha256": 'b755fa8175130dfb64e043732dc237607846fb4ed601e9d9d2da2fba04dfeb18',
+        "counted_outcome": 'success',
+        "input_sha256": '07dcf363e39c0f6ee6c45de4865b473db72d82463ff7abefa8406bc866b25a9e',
+    },
+    # iva H182
+    ('16afbb25642dae3ce9e09eeaf22ddc3c41ecf02f71fadef910494ef564d39fd9', "synthetic", 'H182-7bb4c127e03bb6d6'): {
+        "replaced_evidence_sha256": 'f5467218a986dd17ee322781391174d5f5008b8b1f6b0468b732481cce3f58d9',
+        "replaced_outcome": 'failure',
+        "counted_evidence_sha256": '035f99a76042dc165f0e12e6089425c0a8e58c1c3a82b45c978f3a0bf53fc6db',
+        "counted_outcome": 'failure',
+        "input_sha256": '7bb4c127e03bb6d66009d757b7d7378c01333831b4366053fb82b728a1e548f1',
+    },
+    # iva H325
+    ('16afbb25642dae3ce9e09eeaf22ddc3c41ecf02f71fadef910494ef564d39fd9', "synthetic", 'H325-72e6030200ae7f76'): {
+        "replaced_evidence_sha256": '2997507c10c7a176812d2affe7d713ada1627221681986c5d2d51d3eafdd2bf4',
+        "replaced_outcome": 'failure',
+        "counted_evidence_sha256": '4c790b2ef16c9bdf643400f35429739cc7cae6710523c80b8cd3eae272d32c6c',
+        "counted_outcome": 'success',
+        "input_sha256": '72e6030200ae7f762fcef995c61e4a78dcbd5df96830b37abfc632854a75e24b',
+    },
+    # megahit H095
+    ('905ef4d395ad14a2110792173a38e88deaa7f64b56b19368f9714f84f1e9cc46', "synthetic", 'H095-078a9092e1c1e7d2'): {
+        "replaced_evidence_sha256": '39d7416d77d6d0d123b359e88f530fb294070228863b22bec60dddbb41d87000',
+        "replaced_outcome": 'failure',
+        "counted_evidence_sha256": 'd455dc6b64b09b0beebf54535b83d0c78a827353075799f4cbcd46a529156150',
+        "counted_outcome": 'success',
+        "input_sha256": '078a9092e1c1e7d27b2b210cfc4b09652f8868ae4e4529c2dcdc364a5339e1eb',
+    },
+    # megahit H174
+    ('905ef4d395ad14a2110792173a38e88deaa7f64b56b19368f9714f84f1e9cc46', "synthetic", 'H174-bd63ca32e1d0c30c'): {
+        "replaced_evidence_sha256": '5d8f7b0970ca4923b3684e1d1f80523f5a9b708fae54c1d41c25937b3caf41b5',
+        "replaced_outcome": 'failure',
+        "counted_evidence_sha256": 'f81d69e1fad7e13432654eb17dcf913b944e3ee73430e814626daad3d94bb99f',
+        "counted_outcome": 'success',
+        "input_sha256": 'bd63ca32e1d0c30c00b04e28a9bc243b9b4b075668608baebd9bfc4dfb96f77c',
+    },
+    # spades H108
+    ('a0e7e98d143499fad423c2430aec061871015ee644b7d93d9cd0e29dc84c6c64', "synthetic", 'H108-40a6bdfffbd3240e'): {
+        "replaced_evidence_sha256": '9dd8825624d6d4598e207d31391a6e9d864fe9e4e94edc4c70811f25c6aeed26',
+        "replaced_outcome": 'failure',
+        "counted_evidence_sha256": 'fccefbde5acad1b05accf33d673b6e7e0296ec8225c6ca0e23de64b128f85470',
+        "counted_outcome": 'success',
+        "input_sha256": '40a6bdfffbd3240e7fded03d96d025c7594c74cc18518400b4838231666e3dc8',
+    },
+    # spades H133
+    ('a0e7e98d143499fad423c2430aec061871015ee644b7d93d9cd0e29dc84c6c64', "synthetic", 'H133-267d9bb963273b93'): {
+        "replaced_evidence_sha256": 'fedd4c30ae1dbff7758c54ccdb08b296970b55665a2045a25291184e2e711469',
+        "replaced_outcome": 'failure',
+        "counted_evidence_sha256": '52e9dfad9bdf821a13009e6afb215feb1b0543e5cefcc5e1e3c5697dea4508e3',
+        "counted_outcome": 'success',
+        "input_sha256": '267d9bb963273b93b0e7b2b7557c6e7ae1aa3a4a831dd7aa3c60521f350fc321',
+    },
+    # spades H164
+    ('a0e7e98d143499fad423c2430aec061871015ee644b7d93d9cd0e29dc84c6c64', "synthetic", 'H164-edf43ca20978078d'): {
+        "replaced_evidence_sha256": '99dc0b389d650ee353c43583fe60188d9edb6ad2d026323b082e822235726049',
+        "replaced_outcome": 'failure',
+        "counted_evidence_sha256": '10f0bfe474fd49530f23649720b6b73af4faa28e41f3fa9ad61f8bc777a2f141',
+        "counted_outcome": 'success',
+        "input_sha256": 'edf43ca20978078dfe4e858dff5e2b41fb9b29e2f36abeedfa546c530b07df93',
+    },
+    # spades H181
+    ('a0e7e98d143499fad423c2430aec061871015ee644b7d93d9cd0e29dc84c6c64', "synthetic", 'H181-b5fa1dcc06a421e4'): {
+        "replaced_evidence_sha256": '31d76ff90096e6f2d7ad3b7c9b7c96cadef82df75b06b5307c07fc0f9ae8ae86',
+        "replaced_outcome": 'failure',
+        "counted_evidence_sha256": '9effe83e216f4e7d49712709c469d6aa37c411a776d6acef31719b635f8daa57',
+        "counted_outcome": 'success',
+        "input_sha256": 'b5fa1dcc06a421e4b07f2162cdc23785bdafac6e7eeba501445fcb8f6697ab85',
+    },
+    # velvet H173
+    ('89ab32ea07c367d8823237c4e5d0b4801e55ba80cd24fa608f97c087514e051c', "synthetic", 'H173-a4214bb8961f4ea3'): {
+        "replaced_evidence_sha256": '3b3640b60fb09a23d81b05ac80c6338ededcd9ef6da0a9782cad3f613f6e2772',
+        "replaced_outcome": 'failure',
+        "counted_evidence_sha256": '1e66560050bd52d38d9c6bc4023d467c2c25b8b58ab6a882d90a096f14060757',
+        "counted_outcome": 'failure',
+        "input_sha256": 'a4214bb8961f4ea33f5ee741bcc9ada1760fb79eaab979ca18b0f782064cbeaa',
+    },
     # 2026-12-17 "Rerun them" (18:44:15Z, purged successes), "Rerun the 12" (19:27:14Z, kept roots)
     # and "Rerun them" (20:47:14Z, failed arms): the 261 frozen-rival reruns on intent 024
     # replacement inputs that reached a terminal, as published in snapshot d9f83819.
@@ -2047,12 +2170,13 @@ COUNTED_PURGED_RERUNS = {
         "counted_outcome": "success",
         "input_sha256": "2f84648b8b9bf6a0df941710bf1a5895b5ab691e67de71070907b104d62cb9fa",
     },
-    # velvet H161
+    # velvet H161 (its 2026-12-17 rerun 4f7d950c failed in the harness; "Count caps, rerun rest"
+    # ran it once more, and that run counts)
     ("89ab32ea07c367d8823237c4e5d0b4801e55ba80cd24fa608f97c087514e051c", "synthetic", "H161-74da9b96fd383825"): {
         "replaced_evidence_sha256": "3f384f319a2dbbba5e201416eb5ba3a437ccaa7f39cf92b5c665fdc6b2632ce4",
         "replaced_outcome": "success",
-        "counted_evidence_sha256": "4f7d950c64b150f5132bd9789b7269d88cee2b41dd690ef1a85ad13e04168c4d",
-        "counted_outcome": "failure",
+        "counted_evidence_sha256": "2b3dc9b48e7876d62e5758aa2d1cf6c0d62841ac0c549350abf0327f95f9b214",
+        "counted_outcome": "success",
         "input_sha256": "74da9b96fd3838259db8096f837d2bf22319aad9681a92abeb2a94f0aef40da4",
     },
     # velvet H162

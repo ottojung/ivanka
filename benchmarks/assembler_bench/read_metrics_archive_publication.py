@@ -345,6 +345,15 @@ def compatible_archive_implementation(old, current):
     if current.get(key) == "029289dd6c3032e125c2130bdbed0f6d9c6090d1d0e5aca4146b7be283138f18":
         variants += tuple({**v, key: "0302becd9489c6c80aaef494ff2d00e7b9c1fa2fe41d7f54174e2181a97ea3b3"}
                           for v in variants)
+    # ec7c8700 only taught the remap launcher to keep a measured case when
+    # Podman exits 127 after MiCall's own record authorizes exit 0; every other
+    # exit keeps its classification and no metric or source binding changed.
+    # Recognize the exact preceding module bytes while the current module is
+    # that reviewed replacement.
+    key = "benchmarks.assembler_bench.remap_guarded_exec"
+    if current.get(key) == "2ed8d97ea238efd66224b7ad9921aa2452fc0b925003e9d5b0af3d7c9633721e":
+        variants += tuple({**v, key: "c6d8ebb4d7f0731c739f8ed2a0fce33f0361d16503a77db35f2713f6e0b931e4"}
+                          for v in variants)
     return old in variants
 
 

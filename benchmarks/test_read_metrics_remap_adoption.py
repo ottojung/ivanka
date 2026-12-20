@@ -83,6 +83,17 @@ class RemapAdoptionTests(unittest.TestCase):
             self.assertFalse(pub.compatible_archive_implementation(
                 {**old,"benchmarks.read_metrics_oracle":"0"*64},current))
 
+    def test_remap_exit127_fix_is_compatible_only_for_exact_pair(self):
+        current=core.code_identity()
+        key="benchmarks.assembler_bench.remap_guarded_exec"
+        self.assertEqual(current[key],"2ed8d97ea238efd66224b7ad9921aa2452fc0b925003e9d5b0af3d7c9633721e")
+        old={**current,key:"c6d8ebb4d7f0731c739f8ed2a0fce33f0361d16503a77db35f2713f6e0b931e4"}
+        self.assertTrue(pub.compatible_archive_implementation(old,current))
+        self.assertFalse(pub.compatible_archive_implementation({**old,key:"0"*64},current))
+        self.assertFalse(pub.compatible_archive_implementation(old,{**current,key:"0"*64}))
+        self.assertFalse(pub.compatible_archive_implementation(
+            {**old,"benchmarks.read_metrics_oracle":"0"*64},current))
+
     def test_exact_previous_implementation_only(self):
         current=core.code_identity()
         prior={**current,"core_archive":"c2de2e7eec0c59d29e5d5417955ae814d24a641d38d09325bc0a8051d4a4c84a"}

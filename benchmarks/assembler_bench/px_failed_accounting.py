@@ -44,6 +44,12 @@ def extend(existing, candidate):
     if KEY not in candidate:
         return False
     validate(candidate[KEY], candidate.get("outcome"))
+    if existing.get("attempt") != candidate.get("attempt"):
+        # A later attempt of an already published arm (an intent 025 reissue
+        # that ended in another harness fault) is not this case's evidence.
+        # Ingest never lets an unauthorized extra attempt rewrite a published
+        # case, with or without a kernel observation; the receipt stays in PX.
+        return False
     if KEY in existing:
         if existing[KEY] != candidate[KEY]:
             raise ValueError("failed-attempt kernel observation changed")

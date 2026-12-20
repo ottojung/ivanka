@@ -55,6 +55,11 @@ class FailedAccountingTests(unittest.TestCase):
         old = {"outcome": "failure", "score": None, "image_sha256": "a"*64}
         with self.assertRaisesRegex(ValueError, "differs from published"):
             failed.extend(old, dict(old, image_sha256="b"*64, **{failed.KEY: value}))
+        # A later failed attempt of the same published arm leaves it unchanged.
+        later = dict(old, attempt=3, failure_reason="identity_lost", **{failed.KEY: value})
+        published = copy.deepcopy(old)
+        self.assertFalse(failed.extend(old, later))
+        self.assertEqual(old, published)
         self.assertNotIn(failed.KEY, old)
 
     def test_sample_modal_and_rankings_separate(self):

@@ -491,9 +491,12 @@ def _verified_record_v2(root, arm, attempt, *, live_guard=True):
         raise ValueError("retry authorization is unreadable") from exc
     if not isinstance(record, dict):
         raise ValueError("retry authorization does not bind this arm")
+    recorded = record.get("prior_receipt_sha256")
+    if not isinstance(recorded, str) or not sched.SHA256.fullmatch(recorded):
+        raise ValueError("retry authorization does not bind this arm")
     fields = None if live_guard else _recorded_guard_fields(record)
     bind = _binding_for(root, arm, attempt,
-                        prior_digest=record.get("prior_receipt_sha256"),
+                        prior_digest=recorded,
                         guard_fields=fields)
     digest = hashlib.sha256(_json_bytes(bind)).hexdigest()
     if (record.get("schema") != SCHEMA_V2

@@ -184,6 +184,30 @@ class ChainMintTests(ChainFixture):
         self.assertTrue(sched._receipt_accepted(
             sched.verify_receipt(self.root, ARM)))
 
+    def test_attempt4_history_survives_attempt5(self):
+        self.three_grants()
+        self.record_four()
+        auth.authorize_next(self.root, ARM)
+        auth.claim_attempt(self.root, ARM, 5)
+        self.fail(5)
+        self.assertEqual(auth.verify_spent_attempt(
+            self.root, ARM, 4)["attempt"], 4)
+        self.assertEqual(auth.verify_spent_attempt(
+            self.root, ARM, 5)["attempt"], 5)
+        # Recorded guard fields are historical; no live guard is consulted.
+        with patch.object(auth.guard_source, "verify",
+                          side_effect=AssertionError("live guard accessed")):
+            self.assertTrue(auth.verify_spent_attempt(self.root, ARM, 4))
+
+    def test_changed_attempt4_marker_invalidates_attempt5(self):
+        self.three_grants()
+        self.record_four()
+        auth.authorize_next(self.root, ARM)
+        marker = auth.dispatch_path_for(self.root, ARM, 4)
+        marker.write_bytes(marker.read_bytes() + b" ")
+        with self.assertRaises(ValueError):
+            auth.verify_spent_attempt(self.root, ARM, 5)
+
     def test_existing_v1_bytes_remain_byte_identical(self):
         self.three_grants()
         v1 = auth.authorization_path(self.root, ARM)

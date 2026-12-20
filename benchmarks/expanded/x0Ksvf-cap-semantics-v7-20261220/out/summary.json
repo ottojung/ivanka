@@ -1,0 +1,233 @@
+{
+  "arms": {
+    "off/pcr_jackpot-jackpot-m520-s24002": {
+      "bytes": 9607,
+      "elapsed_seconds": 9.975,
+      "rc": 0,
+      "sha256": "e4f3e7a8956fab2042fc8b41bbc39000bdc38803258e57ebed13fea3289f0030",
+      "stderr_sha256": "afc17fe5a39ce12319316ef7d8fd32b4a6ba91092096c097654c6e239a19c9d1"
+    },
+    "off/pcr_jackpot-s24003": {
+      "bytes": 330,
+      "elapsed_seconds": 0.129,
+      "rc": 0,
+      "sha256": "7c2fa8256d90048705afa544c51c02eebecb2c8c0ba1579a1cfecdbb8c2654f5",
+      "stderr_sha256": "26e7c88d30a4021acd4594dac7e82e3175a6a349dd34227a6f4c011305fbb97b"
+    },
+    "on128/pcr_jackpot-jackpot-m520-s24002": {
+      "bytes": 9598,
+      "elapsed_seconds": 11.768,
+      "rc": 0,
+      "sha256": "cf85b9ce8ce8782ef80a7c58e57f078015e806cd349fc1065791a90790940648",
+      "stderr_sha256": "81340b1ea144e38ba9620f0fd4883f6a312bb44919dcea78788de34f32b82f0a"
+    },
+    "on64/pcr_jackpot-jackpot-m520-s24002": {
+      "bytes": 9607,
+      "elapsed_seconds": 14.166,
+      "rc": 0,
+      "sha256": "87979d99cd659e57cb6100c324a727958a74c6e37fe2372d52dfb1fe5de7473b",
+      "stderr_sha256": "09618cb587048497bbb36a3e310c5d195acb5a8f03bb954f0f2959276174e92c"
+    },
+    "on64clamp-r/pcr_jackpot-jackpot-m520-s24002": {
+      "bytes": 9598,
+      "elapsed_seconds": 13.153,
+      "rc": 0,
+      "sha256": "cf85b9ce8ce8782ef80a7c58e57f078015e806cd349fc1065791a90790940648",
+      "stderr_sha256": "53a0199051488ddd68961a28b404a788c4816ac157a38f0fb23162e408ab288d"
+    },
+    "on64clamp/pcr_jackpot-jackpot-m520-s24002": {
+      "bytes": 9598,
+      "elapsed_seconds": 13.99,
+      "rc": 0,
+      "sha256": "cf85b9ce8ce8782ef80a7c58e57f078015e806cd349fc1065791a90790940648",
+      "stderr_sha256": "f1d8e5ba8cf525c205533227513f6499ea418216254b2d961affd4dd978a5fe6"
+    },
+    "on64clamp/pcr_jackpot-s24003": {
+      "bytes": 330,
+      "elapsed_seconds": 0.107,
+      "rc": 0,
+      "sha256": "7c2fa8256d90048705afa544c51c02eebecb2c8c0ba1579a1cfecdbb8c2654f5",
+      "stderr_sha256": "26e7c88d30a4021acd4594dac7e82e3175a6a349dd34227a6f4c011305fbb97b"
+    },
+    "trace/pcr_jackpot-jackpot-m520-s24002": {
+      "bytes": 9607,
+      "elapsed_seconds": 15.337,
+      "rc": 0,
+      "sha256": "87979d99cd659e57cb6100c324a727958a74c6e37fe2372d52dfb1fe5de7473b",
+      "stderr_sha256": "29c69674daf704c720c8177087c19ad6e5a9b411ca88a8d6a1b3d17151b79f78"
+    },
+    "traceclamp/pcr_jackpot-jackpot-m520-s24002": {
+      "bytes": 9598,
+      "elapsed_seconds": 17.126,
+      "rc": 0,
+      "sha256": "cf85b9ce8ce8782ef80a7c58e57f078015e806cd349fc1065791a90790940648",
+      "stderr_sha256": "c4a23be5c70d5ae85ff2475a4a76382e51754ae5b548f11117c547278398aa04"
+    }
+  },
+  "arms_ok": true,
+  "baseline_non_degenerate": true,
+  "binaries": {
+    "off": {
+      "path": "/tmp/opencode/1CF3eEmo-x0Ksvf-pcr-jackpot-20261220/evidence/bin/ivanka-off",
+      "sha256": "6c84df3c57977e3266d44cca62af76886f973d21474271f035c2967ec52e0854"
+    },
+    "on128": {
+      "path": "/tmp/opencode/1CF3eEmo-x0Ksvf-pcr-jackpot-20261220/evidence/bin/ivanka-on128",
+      "sha256": "cb335bc8d50d99c33069acd31057b724aaf90a25ce3c8cfadc79b0750c0c814f"
+    },
+    "on64": {
+      "path": "/tmp/opencode/1CF3eEmo-x0Ksvf-pcr-jackpot-20261220/evidence/bin/ivanka-on64",
+      "sha256": "ada1260455317da412e11b31aa6b8b9f30bb42484f2d4e81054626106f3967b9"
+    },
+    "on64clamp": {
+      "path": "/tmp/opencode/1CF3eEmo-x0Ksvf-pcr-jackpot-20261220/evidence/bin/ivanka-on64clamp",
+      "sha256": "f8ec30289e301ea217307adb87b712483fbf5ea825b05f9799f136903e80c086"
+    },
+    "trace": {
+      "path": "/tmp/opencode/1CF3eEmo-x0Ksvf-pcr-jackpot-20261220/evidence/bin/ivanka-trace",
+      "sha256": "bf40605f328054c25b3bb0544a77e3ad6f0d45ca6c8d6e1b0766be514ccd6d09"
+    },
+    "traceclamp": {
+      "path": "/tmp/opencode/1CF3eEmo-x0Ksvf-pcr-jackpot-20261220/evidence/bin/ivanka-traceclamp",
+      "sha256": "17c546b47381e5b5a4e9ae340024fbfaaa7139298caa80c99f13ab6cea3925eb"
+    }
+  },
+  "cap128_equivalence_applicable": true,
+  "cap128_equivalence_ok": true,
+  "copies_max": 103,
+  "copies_median": 77.0,
+  "decision": "V6-DEFECT-NOT-REPRODUCED",
+  "dense": {
+    "off": {
+      "contig_count": 1,
+      "fraction": 0.9946052495072103,
+      "max_contig_len": 9587,
+      "rc": 0,
+      "score": 9946.052495072103,
+      "sha256": "e4f3e7a8956fab2042fc8b41bbc39000bdc38803258e57ebed13fea3289f0030",
+      "truth31_union_recovery": 0.9945884067020502
+    },
+    "on128": {
+      "contig_count": 1,
+      "fraction": 0.9936715426911505,
+      "max_contig_len": 9578,
+      "rc": 0,
+      "score": 9936.715426911505,
+      "sha256": "cf85b9ce8ce8782ef80a7c58e57f078015e806cd349fc1065791a90790940648",
+      "truth31_union_recovery": 0.9936517847850973
+    },
+    "on64": {
+      "contig_count": 1,
+      "fraction": 0.9946052495072103,
+      "max_contig_len": 9587,
+      "rc": 0,
+      "score": 9946.052495072103,
+      "sha256": "87979d99cd659e57cb6100c324a727958a74c6e37fe2372d52dfb1fe5de7473b",
+      "truth31_union_recovery": 0.9945884067020502
+    },
+    "on64clamp": {
+      "contig_count": 1,
+      "fraction": 0.9936715426911505,
+      "max_contig_len": 9578,
+      "rc": 0,
+      "score": 9936.715426911505,
+      "sha256": "cf85b9ce8ce8782ef80a7c58e57f078015e806cd349fc1065791a90790940648",
+      "truth31_union_recovery": 0.9936517847850973
+    },
+    "on64clamp-r": {
+      "contig_count": 1,
+      "fraction": 0.9936715426911505,
+      "max_contig_len": 9578,
+      "rc": 0,
+      "score": 9936.715426911505,
+      "sha256": "cf85b9ce8ce8782ef80a7c58e57f078015e806cd349fc1065791a90790940648",
+      "truth31_union_recovery": 0.9936517847850973
+    },
+    "trace": {
+      "contig_count": 1,
+      "fraction": 0.9946052495072103,
+      "max_contig_len": 9587,
+      "rc": 0,
+      "score": 9946.052495072103,
+      "sha256": "87979d99cd659e57cb6100c324a727958a74c6e37fe2372d52dfb1fe5de7473b",
+      "truth31_union_recovery": 0.9945884067020502
+    },
+    "traceclamp": {
+      "contig_count": 1,
+      "fraction": 0.9936715426911505,
+      "max_contig_len": 9578,
+      "rc": 0,
+      "score": 9936.715426911505,
+      "sha256": "cf85b9ce8ce8782ef80a7c58e57f078015e806cd349fc1065791a90790940648",
+      "truth31_union_recovery": 0.9936517847850973
+    }
+  },
+  "dense_molecules": 520,
+  "dense_pairs": 40000,
+  "dense_seed": 24002,
+  "determinism_ok": true,
+  "noumi": {
+    "off": {
+      "contig_count": 1,
+      "fraction": 0.032281503010172304,
+      "max_contig_len": 311,
+      "score": 322.81503010172304,
+      "truth31_union_recovery": 0.029295246038365304
+    },
+    "off_sha256": "7c2fa8256d90048705afa544c51c02eebecb2c8c0ba1579a1cfecdbb8c2654f5",
+    "on64clamp": {
+      "contig_count": 1,
+      "fraction": 0.032281503010172304,
+      "max_contig_len": 311,
+      "score": 322.81503010172304,
+      "truth31_union_recovery": 0.029295246038365304
+    },
+    "on64clamp_sha256": "7c2fa8256d90048705afa544c51c02eebecb2c8c0ba1579a1cfecdbb8c2654f5"
+  },
+  "noumi_identity_ok": true,
+  "noumi_seed": 24003,
+  "origin_main": "f91a7cb2d6a2c0178cea6d8566e69d04173a7cfc",
+  "pmax": 103,
+  "predeclaration_sha256": "34b440e8cf7d2be172676361e2a15a4962282f82345962135bd764cbecb18782",
+  "reasons": [
+    "on64-recovers-truth"
+  ],
+  "schema": "ivanka.cap-semantics-dense-jackpot.summary.v1",
+  "source_tip": "aee37d6d69cc11b3c25e0dbc77da2f1beb84a808",
+  "trace": {
+    "copydist": [
+      {
+        "cap": 64,
+        "entries": 20800,
+        "maxcopies": 103,
+        "over": 19080
+      }
+    ],
+    "copydist_count": 1,
+    "decision_lines": 85210,
+    "ext_maxcopies": 96,
+    "reason_counts": {
+      "cap": 77605,
+      "single-coordinate": 6,
+      "single-molecule": 7599
+    }
+  },
+  "trace_wiring_ok": true,
+  "traceclamp": {
+    "copydist": [
+      {
+        "cap": 64,
+        "entries": 20800,
+        "maxcopies": 103,
+        "over": 19080
+      }
+    ],
+    "copydist_count": 1,
+    "decision_lines": 75865,
+    "ext_maxcopies": 101,
+    "reason_counts": {
+      "single-coordinate": 200,
+      "single-molecule": 75665
+    }
+  }
+}

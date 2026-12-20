@@ -216,25 +216,49 @@ class QualificationTests(unittest.TestCase):
                     abyss={resource: 1500})),))
                 self.assertEqual(Pass(qualification.evaluate(p)), ok)
 
-    def test_near_empty_rival_sets_no_ram_or_time_floor(self):
-        # iva is cheapest but built under half of the best rival: its 700 sets
-        # no floor, so the limit is 105% of the others' 1000, not 700/0.70.
-        for resource, qualification in (("peak_ram", q.QR0),
-                                        ("retired_instructions", q.QT0)):
+    def resource_pass(self, qualification, scope, **arms):
+        p = panel(**{scope: ("s",)}, rows=(row("s", complete_arms(**arms)),))
+        report = qualification.evaluate(p)
+        self.assertTrue(Complete(report))
+        return Pass(report)
+
+    def test_resource_checks_compare_cost_per_share_of_best(self):
+        # Founder decision 2026-12-20: cost / (share of the best output).
+        resources = (("peak_ram", q.QR0), ("retired_instructions", q.QT0))
+        for resource, qualification in resources:
             for scope, key in (("synthetic", "hybrid_alignment"),
                                ("physical", "covered_alignment")):
-                for built, n, ok in ((499, 1050, True), (499, 1051, False),
-                                     (500, 1000, True), (500, 1001, False)):
-                    arms = complete_arms(ivanka={resource: n},
-                                         iva={resource: 700, key: built})
-                    p = panel(**{scope: ("s",)}, rows=(row("s", arms),))
-                    self.assertEqual(Pass(qualification.evaluate(p)), ok,
-                                     (resource, scope, built, n))
-        # Dominance keeps every rival: the near-empty iva still wins QT+.
-        arms = complete_arms(ivanka={"retired_instructions": 1001},
-                             iva={"retired_instructions": 700,
-                                  "hybrid_alignment": 1})
-        self.assertFalse(Pass(q.QT_PLUS.evaluate(panel(
+                def ok(**arms):
+                    return self.resource_pass(qualification, scope, **arms)  # noqa: B023
+                # A near-empty cheap rival (1 point of 1000) costs 700 * 1000
+                # adjusted, so it sets no tight bound: the limit is 1000 / 0.70.
+                near_empty = {resource: 700, key: 1}
+                self.assertTrue(ok(ivanka={resource: 1428}, iva=near_empty))
+                self.assertFalse(ok(ivanka={resource: 1429}, iva=near_empty))
+                # Zero output counts as one point: finite, and the sample stays.
+                self.assertTrue(ok(ivanka={resource: 1428}, iva={resource: 700, key: 0}))
+                # Ivanka pays for its own lower output: half the best doubles its cost.
+                self.assertTrue(ok(ivanka={resource: 525, key: 500}))
+                self.assertFalse(ok(ivanka={resource: 526, key: 500}))
+        # Physical shares also count likelihood and unclipped bases; synthetic
+        # shares use only the known-truth alignment.
+        for resource, qualification in resources:
+            for factor in ({"likelihood": 40}, {"soft_clip_count": 510}):
+                def ok(scope, n, **extra):
+                    return self.resource_pass(qualification, scope,  # noqa: B023
+                                              ivanka={resource: n} | factor, **extra)  # noqa: B023
+                self.assertTrue(ok("physical", 525))
+                self.assertFalse(ok("physical", 526))
+                self.assertTrue(ok("synthetic", 1050))
+                # A factor missing for any arm is left out for every arm of
+                # that sample; the sample is still measured.
+                missing = {key: None for key in factor}
+                self.assertTrue(ok("physical", 1050, velvet=missing))
+                self.assertFalse(ok("physical", 1051, velvet=missing))
+        # Dominance: the near-empty rival no longer wins on raw cost.
+        arms = complete_arms(ivanka={"retired_instructions": 999},
+                             iva={"retired_instructions": 700, "hybrid_alignment": 1})
+        self.assertTrue(Pass(q.QT_PLUS.evaluate(panel(
             synthetic=("s",), rows=(row("s", arms),)))))
 
     def test_missing_rival_floor_vs_resource_row(self):

@@ -279,6 +279,83 @@ def ScaleByBest(metric: Metric, *, minimum) -> Metric:
     return Metric(f"ScaleByBest[{metric.name}]", 1, value, metric.full_row)
 
 
+def _successful(row):
+    return [tool for tool in ROSTER if row.success(tool)]
+
+
+def ShareOfBest(metric: Metric, *, minimum=0, least=0) -> Metric:
+    """Each arm's share of the best value on its sample, in (0, 1].
+
+    Higher-is-better: max(x, least) / max(minimum, best). Lower-is-better:
+    best / x. A share is unavailable on a sample where the best is not
+    positive, so the factor drops out for every arm there (see Product).
+    """
+    minimum, least = rational(minimum), rational(least)
+    if minimum < 0 or least < 0:
+        raise ValueError("invalid share of best")
+
+    def value(row, tool):
+        x = metric.get(row, tool)
+        observed = [v for v in (metric.get(row, b) for b in _successful(row)) if v is not None]
+        if x is None or not observed:
+            return None
+        if metric.direction == 1:
+            top = max(minimum, *observed)
+            return None if top <= 0 else max(x, least) / top
+        low = min(observed)
+        return None if low <= 0 or x <= 0 else low / x
+    return Metric(f"ShareOfBest[{metric.name}]", 1, value, metric.full_row)
+
+
+def Unclipped(metric: Metric) -> Metric:
+    """Unclipped bases per 1000 mapped bases, from a soft-clip density."""
+    if metric.direction != -1:
+        raise ValueError("Unclipped needs a lower-is-better clip density")
+
+    def value(row, tool):
+        x = metric.get(row, tool)
+        if x is None:
+            return None
+        if not 0 <= x <= 1000:
+            raise ValueError(f"soft clips outside 0..1000 per 1000 bases: {row.id}:{tool}")
+        return 1000 - x
+    return Metric(f"Unclipped[{metric.name}]", 1, value)
+
+
+def Product(required: Metric, *optional: Metric) -> Metric:
+    """required times every optional factor that every successful arm of the
+    sample has; a factor missing for any arm is left out for all of them, so
+    no sample is excluded by a missing factor (founder decision 2026-12-20)."""
+    def value(row, tool):
+        x = required.get(row, tool)
+        if x is None:
+            return None
+        arms = _successful(row)
+        for factor in optional:
+            values = [factor.get(row, b) for b in arms]
+            if None not in values:
+                x *= factor.get(row, tool)
+        return x
+    names = ",".join(m.name for m in (required, *optional))
+    return Metric(f"Product[{names}]", 1, value, required.full_row)
+
+
+def PerShare(cost: Metric, share: Metric) -> Metric:
+    """Quality-adjusted cost: raw cost divided by the arm's share of the best
+    output on the sample (founder decision 2026-12-20)."""
+    if cost.direction != -1 or share.direction != 1:
+        raise ValueError("PerShare needs a lower-is-better cost and a share")
+
+    def value(row, tool):
+        x, q = cost.get(row, tool), share.get(row, tool)
+        if x is None or q is None:
+            return None
+        if not 0 < q <= 1:
+            raise ValueError(f"share outside (0, 1]: {row.id}:{tool}")
+        return x / q
+    return Metric(f"PerShare[{cost.name},{share.name}]", -1, value, cost.full_row)
+
+
 def Weighted(expr: Metric | Delta) -> Metric | Delta:
     def value(row, tool):
         x, w = expr.get(row, tool), row.weight
@@ -339,27 +416,10 @@ class Objective:
     evaluate: Callable[[Panel], dict]
 
 
-def _setters(row, built, share):
-    """Rivals that may set a floor: with `built`, a rival whose output is under
-    `share` of the best rival's output on that sample sets nothing."""
-    if built is None:
-        return RIVALS
-    outputs = {a: built.get(row, a) for a in RIVALS}
-    known = [x for x in outputs.values() if x is not None]
-    top = max(known, default=None)
-    if top is None or top <= 0:
-        return RIVALS
-    return tuple(a for a, x in outputs.items() if x is None or x >= share * top)
-
-
-def Floor(best, worst, metric: Metric, *, over=All, built: Metric | None = None,
-          built_share="1/2") -> Predicate:
+def Floor(best, worst, metric: Metric, *, over=All) -> Predicate:
     best, worst = rational(best), rational(worst)
-    share = rational(Fraction(built_share))
     if metric.direction != 1 or not 0 <= best <= 1 or not 0 <= worst <= 1:
         raise ValueError("Floor needs a nonnegative higher-is-better metric")
-    if built is not None and (built.direction != 1 or not 0 < share <= 1):
-        raise ValueError("Floor needs a higher-is-better output measure")
 
     def evaluate(panel):
         rows = panel.select(over)
@@ -369,9 +429,7 @@ def Floor(best, worst, metric: Metric, *, over=All, built: Metric | None = None,
             rivals = [metric.get(row, a) for a in RIVALS]
             if i is None or (metric.full_row and None in rivals):
                 continue
-            setters = _setters(row, built, share)
-            observed = [metric.get(row, a) for a in setters]
-            observed = [x for x in observed if x is not None]
+            observed = [x for x in rivals if x is not None]
             if not observed:
                 continue
             measured.add(row.id)

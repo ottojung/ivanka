@@ -130,11 +130,15 @@ class WorkPlan(unittest.TestCase):
         self.assertEqual(GRAPH.query(Context(good_panel(), facts)), original)
 
     def test_parallel_frontier_and_standing_duties(self):
+        # Physical likelihood and soft clips stay good: they are part of the
+        # physical quality share of the resource checks, so worse ones there
+        # would also fail P2 (founder decision 2026-12-20). Instructions are
+        # high enough to lose even against the rivals' quality-adjusted cost.
         p = panel(physical=("p",), synthetic=("s",),
-                  rows=(row("p", good_arms(retired_instructions=1100, likelihood=100,
+                  rows=(row("p", good_arms(retired_instructions=3000,
                                            exact_coverage="0.1", kmer_precision="0.1",
-                                           kmer_recall="0.1", continuity=1, soft_clip_count=100)),
-                        row("s", good_arms(retired_instructions=1100, likelihood=100,
+                                           kmer_recall="0.1", continuity=1)),
+                        row("s", good_arms(retired_instructions=3000, likelihood=100,
                                            exact_coverage="0.1", kmer_precision="0.1",
                                            kmer_recall="0.1", continuity=1, soft_clip_count=100))))
         facts = frozenset(set(FACTS) - {"px_and_remap_complete"})

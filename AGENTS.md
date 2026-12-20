@@ -332,7 +332,33 @@ that binds a signed tag, its measured source and image, the snapshot, the
 evidence bundle, the work-graph result with every Release prerequisite done,
 and green check runs on the tag target. Neither command writes Git state.
 
-## Near-empty rivals set no RAM or time floor
+## Resource checks compare cost per share of best
+
+Founder decision, 2026-12-20 UTC ("With gentler factors", message
+cmsg_01HXcEhREUNnAc1NnrFquBucUzsVFvcnSArsC8tvvATso6; asked for at 00:04Z
+and 00:05Z as smooth quality-aware scoring for both the time and RAM
+checks, factors proposed at 03:35Z, and "i don't want the weighting to
+exclude any samples" at 03:48Z): QR0, QR+, QT0 and QT+ compare raw cost
+divided by each arm's share of the best output on that sample.
+
+- Synthetic samples: share = hybrid alignment / best hybrid alignment on the
+  sample (known truth).
+- Physical samples: share = covered alignment / max(100, best) times
+  best NLL / NLL (exact mean pair NLL) times unclipped share
+  ((1000 - soft clips) / (1000 - fewest soft clips)).
+- Zero output counts as one point, so no cost is infinite. A factor missing
+  for any arm is left out for every arm of that sample. No sample is
+  excluded by the weighting; only the existing rule that resource checks
+  compare complete seven-tool rows decides which rows are compared.
+
+Evidence at the decision: the literal product (likelihood ratio and
+fewest-clips / clips) collapsed shares (Ivanka's median 0.32 on physical
+samples) and failed 24 time and 116 RAM floors on synthetic rows; the
+tempered factors give physical median shares of 0.96-0.99. Not W: W(S) is
+one weight per sample; the share is per arm, the M(S) part of the Dec 3
+score. This supersedes the half-of-best cutoffs below.
+
+Superseded history:
 
 Founder decision, 2026-12-12 UTC: in QR0, a rival that built under half of
 what the best rival built on a sample (hybrid alignment on synthetic samples,

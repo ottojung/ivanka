@@ -1,8 +1,8 @@
 """Canonical executable catalogue; ordinary Python syntax, no eval or parser tricks."""
 from benchmarks.qualification_dsl import (
     Advantage, ByScope, Dominate, Efficiency, Floor, Input, Maximize,
-    MaybeNormalizedAlignmentScore, Normalize, Physical, PSI, Q, ScaleByBest,
-    Synthetic, Weighted,
+    MaybeNormalizedAlignmentScore, Normalize, PerShare, Physical, Product, PSI, Q,
+    ScaleByBest, ShareOfBest, Synthetic, Unclipped, Weighted,
 )
 
 Alignment = Input("hybrid_alignment")
@@ -41,14 +41,22 @@ QA0 = Q(Floor("0.90", "0.95", Alignment, over=Synthetic))
 QA_PHYSICAL = Dominate(Advantage(PhysicalAlign), over=Physical)
 QA_SYNTHETIC = Dominate(Advantage(Alignment), over=Synthetic)
 QA_PLUS = Q(QA_PHYSICAL, QA_SYNTHETIC)
-# Founder decision 2026-12-12: a rival that built under half of what the best
-# rival built on a sample does not set that sample's RAM floor.
-Built = ByScope(physical=CoveredAlignment, synthetic=Alignment)
-QR0 = Q(Floor("0.70", "20/21", Efficiency(RAM), built=Built, built_share="1/2"))
-QR_PLUS = Q(Dominate(Advantage(RAM)))
-# Founder decision 2026-12-19 ("Extend the rule"): the same rival sets no time floor.
-QT0 = Q(Floor("0.70", "20/21", Efficiency(Time), built=Built, built_share="1/2"))
-QT_PLUS = Q(Dominate(Advantage(Time)))
+# Founder decision 2026-12-20 ("With gentler factors"): every resource check
+# compares raw cost divided by the arm's share of the best output on its sample.
+# Synthetic: known-truth hybrid alignment. Physical: covered alignment x
+# (best NLL / NLL) x unclipped share; a factor missing for any arm is left out
+# for all arms of that sample, and zero output counts as one point. This
+# replaces the half-of-best cutoff of December 12 and 19; no sample is excluded.
+Share = ByScope(
+    physical=Product(ShareOfBest(CoveredAlignment, minimum=100, least=1),
+                     ShareOfBest(Likelihood), ShareOfBest(Unclipped(SoftClipCount))),
+    synthetic=ShareOfBest(Alignment, minimum=1, least=1))
+AdjustedRAM = PerShare(RAM, Share)
+AdjustedTime = PerShare(Time, Share)
+QR0 = Q(Floor("0.70", "20/21", Efficiency(AdjustedRAM)))
+QR_PLUS = Q(Dominate(Advantage(AdjustedRAM)))
+QT0 = Q(Floor("0.70", "20/21", Efficiency(AdjustedTime)))
+QT_PLUS = Q(Dominate(Advantage(AdjustedTime)))
 QMET_PLUS = Q(Dominate(MAG))
 QMET_MAX = Q(Maximize(MAG_EXTRA))
 

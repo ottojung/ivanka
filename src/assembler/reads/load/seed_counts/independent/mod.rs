@@ -8,10 +8,10 @@
 //! reads per independent placement; otherwise the ordinary cap gate applies.
 
 use super::strand::Coordinates;
-#[cfg(feature = "umi-copy-independent")]
+#[cfg(feature = "umi-copy-seed-independent")]
 use super::strand::COPY_CAP;
 
-#[cfg(feature = "umi-copy-independent")]
+#[cfg(feature = "umi-copy-seed-independent")]
 mod matching;
 
 /// Support for one k-mer after the coordinate gate. `support` is the ordinary
@@ -23,7 +23,7 @@ pub(super) fn weighted(
     support: u32,
     solid: u32,
 ) -> u32 {
-    #[cfg(feature = "umi-copy-independent")]
+    #[cfg(feature = "umi-copy-seed-independent")]
     {
         let independent = matching::matching(coordinates.entries(key));
         let bounded = reads.min(COPY_CAP.saturating_mul(independent));
@@ -32,7 +32,7 @@ pub(super) fn weighted(
         super::strand::trace::weight(key, reads, independent, support, bounded);
         return bounded;
     }
-    #[cfg(not(feature = "umi-copy-independent"))]
+    #[cfg(not(feature = "umi-copy-seed-independent"))]
     {
         let _ = solid;
         if coordinates.admissible(key) {
@@ -44,5 +44,5 @@ pub(super) fn weighted(
     }
 }
 
-#[cfg(all(test, feature = "umi-copy-independent"))]
+#[cfg(all(test, feature = "umi-copy-seed-independent"))]
 mod tests;

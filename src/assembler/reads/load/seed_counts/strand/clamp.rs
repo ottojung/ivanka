@@ -18,7 +18,10 @@ use super::support::Coordinates;
 #[cfg(test)]
 use super::HashMap;
 
-#[cfg(all(test, feature = "umi-copy-clamp"))]
+#[cfg(all(
+    test,
+    any(feature = "umi-copy-clamp", feature = "umi-copy-extension-clamp")
+))]
 mod tests {
     use super::*;
 
@@ -28,6 +31,7 @@ mod tests {
         Coordinates::new(HashMap::from([(0u64, support)]), copies)
     }
 
+    #[cfg(feature = "umi-copy-clamp")]
     #[test]
     fn clamp_keeps_over_cap_placements_as_evidence() {
         assert_eq!(evidence(COPY_CAP + 1), COPY_CAP);
@@ -35,5 +39,12 @@ mod tests {
         assert!(!coordinates(&[(3, 10, COPY_CAP + 1)]).admissible(0));
         assert!(!coordinates(&[(3, 10, COPY_CAP + 1), (4, 10, 1)]).admissible(0));
         assert!(!coordinates(&[(3, 10, COPY_CAP + 1), (3, 11, 1)]).admissible(0));
+    }
+
+    /// The extension-only attribution arm must not change the seed gate.
+    #[cfg(all(feature = "umi-copy-extension-clamp", not(feature = "umi-copy-clamp")))]
+    #[test]
+    fn extension_attribution_arm_leaves_seed_rejection() {
+        assert!(!coordinates(&[(3, 10, COPY_CAP + 1), (4, 11, 1)]).admissible(0));
     }
 }

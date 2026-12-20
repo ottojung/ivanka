@@ -21,9 +21,13 @@ pub(super) const COPY_CAP: u32 = if cfg!(feature = "umi-copy-cap-16") {
 };
 
 /// Copies that count as evidence: the raw count by default, or the count
-/// clamped to [`COPY_CAP`] under the `umi-copy-clamp` experiment.
+/// clamped to [`COPY_CAP`] under the `umi-copy-clamp` experiment or its
+/// extension-only attribution arm.
 pub(super) fn evidence(copies: u32) -> u32 {
-    if cfg!(feature = "umi-copy-clamp") {
+    if cfg!(any(
+        feature = "umi-copy-clamp",
+        feature = "umi-copy-extension-clamp"
+    )) {
         copies.min(COPY_CAP)
     } else {
         copies

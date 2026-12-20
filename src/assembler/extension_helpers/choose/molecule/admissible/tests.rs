@@ -4,7 +4,7 @@ fn copies(molecule: u32, at: u64, count: usize) -> Vec<(u32, u64)> {
     vec![(molecule, at); count]
 }
 
-#[cfg(not(feature = "umi-copy-clamp"))]
+#[cfg(not(any(feature = "umi-copy-clamp", feature = "umi-copy-extension-clamp")))]
 #[test]
 fn one_copy_past_the_cap_cannot_vouch() {
     let mut placements = copies(3, 10, COPY_CAP as usize + 1);
@@ -40,4 +40,16 @@ fn cap_128_sweep_admits_100_copies() {
     let mut placements = copies(3, 10, 100);
     placements.push((4, 11));
     assert!(admissible(&mut placements, &[]));
+}
+
+/// The seed-only attribution arm must not change the extension gate.
+#[cfg(all(
+    feature = "umi-copy-seed-independent",
+    not(any(feature = "umi-copy-clamp", feature = "umi-copy-extension-clamp"))
+))]
+#[test]
+fn seed_attribution_arm_leaves_extension_rejection() {
+    let mut placements = copies(3, 10, COPY_CAP as usize + 1);
+    placements.push((4, 11));
+    assert!(!admissible(&mut placements, &[]));
 }

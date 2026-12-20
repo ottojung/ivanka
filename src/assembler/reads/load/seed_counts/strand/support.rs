@@ -43,7 +43,7 @@ impl Coordinates {
     }
 
     /// Distinct (molecule, coordinate) placements supporting `key`.
-    #[cfg(feature = "umi-copy-independent")]
+    #[cfg(feature = "umi-copy-seed-independent")]
     pub(crate) fn entries(&self, key: u64) -> &[(u32, u64)] {
         self.support.get(&key).map_or(&[], Vec::as_slice)
     }

@@ -33,7 +33,7 @@ fn two_molecules_at_distinct_placements_extend() {
     assert_eq!(seq, b"ACGT");
 }
 
-#[cfg(not(feature = "umi-copy-clamp"))]
+#[cfg(not(any(feature = "umi-copy-clamp", feature = "umi-copy-extension-clamp")))]
 #[test]
 fn amplification_dominated_placement_cannot_vouch() {
     // One past the largest predeclared sweep cap, so this holds for every

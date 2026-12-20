@@ -43,7 +43,14 @@ umi-copy-clamp = ["umi-multimolecule-strand-experiment"]
 # A (molecule, coordinate) placement is one original fragment however many PCR
 # copies carry it, so support is bounded by a maximum matching between
 # molecules and coordinates, at most COPY_CAP reads each. Implies clamp.
-umi-copy-independent = ["umi-copy-clamp"]
+umi-copy-independent = ["umi-copy-clamp", "umi-copy-seed-independent"]
+# Attribution experiment: the independent-placement seed support alone, with
+# the extension gate left at ordinary cap rejection. Separates the seed
+# weighting from the extension clamp that `umi-copy-independent` enables.
+umi-copy-seed-independent = ["umi-multimolecule-strand-experiment"]
+# Attribution experiment: the extension clamp alone, with the seed gate left at
+# ordinary cap rejection. The mirror arm of `umi-copy-seed-independent`.
+umi-copy-extension-clamp = ["umi-multimolecule-strand-experiment"]
 # Diagnostic per-decision records of both admissibility gates (stderr only).
 # It implies the strand experiment at the primary cap 64 and changes no
 # assembled output.

@@ -399,6 +399,237 @@ class AttemptSealPolicyTests(unittest.TestCase):
             self.assertNotIn("terminal_evidence.attempt-002.json.sha256", names)
             self.assertIn("disposable.bin", names)
 
+    def test_seal_name_cannot_escape_the_arm(self):
+        with TemporaryDirectory() as td:
+            arm = Path(td).resolve()
+            with self.assertRaisesRegex(ValueError, "invalid evidence filename"):
+                r.seal_terminal_evidence(arm, {}, {}, name="../outside.json")
+            self.assertFalse((arm.parent / "outside.json").exists())
+
+
+class AttemptSealSymlinkTests(unittest.TestCase):
+    """A seal is evidence only as a regular file inside its own arm."""
+
+    def setUp(self):
+        temporary = TemporaryDirectory()
+        self.addCleanup(temporary.cleanup)
+        self.fixture = AttemptSealFixture(temporary.name)
+
+    def test_symlinked_canonical_seal_is_refused(self):
+        fixture = self.fixture
+        outside = fixture.root / "outside-evidence.json"
+        outside.write_bytes(fixture.canonical.read_bytes())
+        fixture.canonical.unlink()
+        fixture.canonical.symlink_to(outside)
+        with self.assertRaises(r.RetentionGateError):
+            run_retire(fixture)
+        self.assertFalse(fixture.attempt_seal.exists())
+
+    def test_symlinked_attempt_seal_is_refused(self):
+        fixture = self.fixture
+        outside = fixture.root / "outside-attempt.json"
+        outside.write_text("{}")
+        fixture.attempt_seal.symlink_to(outside)
+        with self.assertRaises(r.RetentionGateError):
+            run_retire(fixture)
+
+    def test_symlinked_seal_sidecar_is_refused(self):
+        fixture = self.fixture
+        sidecar = fixture.output / "terminal_evidence.json.sha256"
+        outside = fixture.root / "outside.sha256"
+        outside.write_bytes(sidecar.read_bytes())
+        sidecar.unlink()
+        sidecar.symlink_to(outside)
+        with self.assertRaises(r.RetentionGateError):
+            r.sealed_document(fixture.canonical)
+
+    def test_symlinked_arm_output_directory_is_refused(self):
+        fixture = self.fixture
+        real = fixture.output.with_name(fixture.output.name + "-real")
+        fixture.output.rename(real)
+        fixture.output.symlink_to(real, target_is_directory=True)
+        result, terminal = run_retire(fixture)
+        self.assertIsNone(result)
+        terminal.assert_not_called()
+
+
+class AttemptSealDeadlineTests(unittest.TestCase):
+    """Nothing is sealed or deleted while the exact container may be alive."""
+
+    def setUp(self):
+        temporary = TemporaryDirectory()
+        self.addCleanup(temporary.cleanup)
+        self.fixture = AttemptSealFixture(temporary.name)
+
+    def test_live_container_never_seals_or_retires(self):
+        fixture = self.fixture
+        canonical = fixture.canonical.read_bytes()
+        terminal = mock.Mock()
+        with mock.patch.object(px, "_observed_dead", return_value=False), \
+             mock.patch.object(px, "terminal_retire", terminal):
+            result = px.retire_finished_arm(
+                fixture.root, fixture.arm, fixture.current, fixture.report)
+        self.assertIsNone(result)
+        terminal.assert_not_called()
+        self.assertEqual(fixture.canonical.read_bytes(), canonical)
+        self.assertFalse(fixture.attempt_seal.exists())
+
+    def test_dead_probe_is_rechecked_inside_terminal_retire(self):
+        fixture = self.fixture
+        scratch = fixture.output / "scratch"
+        scratch.mkdir()
+        disposable = scratch / "temporary.fastq"
+        disposable.write_text("read")
+        with mock.patch.object(px, "_observed_dead",
+                               side_effect=[True, False]), \
+             mock.patch("benchmarks.podman_full_micall.score_outputs",
+                        return_value={"outputs": {sched.MAX_ARTIFACT: {
+                            "sha256": fixture.current["output_sha256"]}}}), \
+             mock.patch("benchmarks.assembler_bench.sam_metrics.public_diagnostics",
+                        return_value={"schema": "fixture.diagnostics.v1"}):
+            with self.assertRaisesRegex(r.RetentionGateError,
+                                        "container has not terminated"):
+                px.retire_finished_arm(
+                    fixture.root, fixture.arm, fixture.current, fixture.report)
+        self.assertTrue(disposable.exists())
+
+    def test_retirement_receives_an_on_disk_seal_bound_to_its_sources(self):
+        fixture = self.fixture
+        seen = {}
+
+        def terminal(arm, *, evidence_path, container_dead, source_hashes):
+            seen["path"] = Path(evidence_path)
+            seen["document"] = r.sealed_document(evidence_path)
+            seen["source"] = source_hashes
+            seen["dead"] = container_dead()
+            return {"retired": True}
+
+        run_retire(fixture, mock.Mock(side_effect=terminal))
+        self.assertEqual(seen["path"], fixture.attempt_seal)
+        self.assertEqual(seen["document"]["source_hashes"], seen["source"])
+        self.assertTrue(seen["dead"])
+
+    def test_consensus_digest_mismatch_is_refused_before_sealing(self):
+        fixture = self.fixture
+        canonical = fixture.canonical.read_bytes()
+        with mock.patch.object(px, "_observed_dead", return_value=True), \
+             mock.patch.object(px, "terminal_retire") as terminal, \
+             mock.patch("benchmarks.podman_full_micall.score_outputs",
+                        return_value={"outputs": {sched.MAX_ARTIFACT: {
+                            "sha256": "0" * 64}}}), \
+             mock.patch("benchmarks.assembler_bench.sam_metrics.public_diagnostics",
+                        return_value={"schema": "fixture.diagnostics.v1"}):
+            with self.assertRaisesRegex(ValueError,
+                                        "terminal PX consensus differs"):
+                px.retire_finished_arm(
+                    fixture.root, fixture.arm, fixture.current, fixture.report)
+        terminal.assert_not_called()
+        self.assertEqual(fixture.canonical.read_bytes(), canonical)
+        self.assertFalse(fixture.attempt_seal.exists())
+
+    def test_missing_publication_evidence_is_refused_before_sealing(self):
+        fixture = self.fixture
+        fixture.diagnostics.unlink()
+        (fixture.diagnostics.parent / (fixture.diagnostics.name + ".sha256")).unlink()
+        with self.assertRaisesRegex(ValueError, "attested before retention"):
+            run_retire(fixture)
+        self.assertFalse(fixture.attempt_seal.exists())
+
+
+class FailedAttemptFixture:
+    """One canonical arm whose indexed receipt is a failed attempt 2."""
+
+    def __init__(self, root):
+        self.root = Path(root).resolve()
+        self.tool, self.alias = "minia", "PX-R002"
+        self.cohort = "physical"
+        self.ident = f"{self.tool}-{self.cohort}-{self.alias}"
+        self.arm = {
+            "tool_id": self.tool, "cohort": self.cohort, "alias": self.alias,
+            "input_sha256": {"R1": "a" * 64, "R2": "b" * 64},
+            "source_commit": "c" * 64, "adapter_commit": "d" * 64,
+            "image_sha256": "e" * 64}
+        self.output = self.root / "outputs" / f"{self.tool}-{self.alias}"
+        self.output.mkdir(parents=True)
+        self.prior = sched.record_outcome(
+            self.root, self.arm, None, "failure",
+            failure_reason="disk_stop", runner_receipt_sha256=LOG1)
+        self.current = sched.record_outcome(
+            self.root, self.arm, None, "failure",
+            failure_reason="identity_lost", runner_receipt_sha256=LOG2)
+        self.receipt = sched.receipt_path(self.root, self.arm)
+        self.prior_path = sched.attempt_path(self.root, self.arm, 1)
+        self.cid = CID2
+        self.report = {"retention_container_id": CID2,
+                       "runner_receipt_sha256": LOG2}
+        (self.root / ".global-worker.lock").touch()
+
+    @property
+    def canonical(self):
+        return self.output / "terminal_evidence.json"
+
+    @property
+    def attempt_seal(self):
+        return self.output / "terminal_evidence.attempt-002.json"
+
+    def seal_canonical(self, receipt, receipt_path, log, cid):
+        r.seal_terminal_evidence(
+            self.output, {"failure": receipt, "native_outputs": {}},
+            {"receipt": digest(receipt_path), "launcher_log": log,
+             "launcher_container_id": cid})
+
+
+def run_failed_retire(fixture, terminal=None):
+    terminal = terminal or mock.Mock(return_value={"retired": True})
+    with mock.patch.object(px, "_observed_dead", return_value=True), \
+         mock.patch.object(px, "terminal_retire", terminal):
+        result = px.retire_finished_arm(
+            fixture.root, fixture.arm, fixture.current, fixture.report)
+    return result, terminal
+
+
+class AttemptSealFailureTests(unittest.TestCase):
+    """A failed later attempt is sealed only by evidence for that attempt."""
+
+    def setUp(self):
+        temporary = TemporaryDirectory()
+        self.addCleanup(temporary.cleanup)
+        self.fixture = FailedAttemptFixture(temporary.name)
+
+    def test_current_failure_seal_is_used_for_failure_receipt_retirement(self):
+        fixture = self.fixture
+        fixture.seal_canonical(fixture.current, fixture.receipt, LOG2, CID2)
+        before = fixture.canonical.read_bytes()
+        _, terminal = run_failed_retire(fixture)
+        self.assertEqual(terminal.call_args.kwargs["evidence_path"],
+                         fixture.canonical)
+        self.assertEqual(fixture.canonical.read_bytes(), before)
+        document = json.loads(fixture.canonical.read_text())
+        self.assertEqual(document["failure"], fixture.current)
+        self.assertEqual(
+            document["source_hashes"],
+            {"receipt": digest(fixture.receipt), "launcher_log": LOG2,
+             "launcher_container_id": CID2})
+
+    def test_stale_canonical_seal_cannot_retire_a_failed_later_attempt(self):
+        fixture = self.fixture
+        fixture.seal_canonical(fixture.prior, fixture.prior_path, LOG1, CID1)
+        before = fixture.canonical.read_bytes()
+        with self.assertRaisesRegex(ValueError,
+                                    "not bound to the current receipt"):
+            run_failed_retire(fixture)
+        self.assertEqual(fixture.canonical.read_bytes(), before)
+        self.assertFalse(fixture.attempt_seal.exists())
+
+    def test_terminal_retirement_failure_is_not_swallowed(self):
+        fixture = self.fixture
+        fixture.seal_canonical(fixture.current, fixture.receipt, LOG2, CID2)
+        before = fixture.canonical.read_bytes()
+        terminal = mock.Mock(side_effect=r.RetentionGateError("fixture refusal"))
+        with self.assertRaisesRegex(r.RetentionGateError, "fixture refusal"):
+            run_failed_retire(fixture, terminal)
+        self.assertEqual(fixture.canonical.read_bytes(), before)
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -192,6 +192,20 @@ class MetricCacheTests(unittest.TestCase):
                               unavailable_reasons={"ValueError:unavailable":1},
                               next_retry_seconds=300))
 
+    def test_cached_partial_archive_proof_is_not_reported_verified(self):
+        archive=Mock()
+        archive.collect_many.side_effect=ValueError("uncovered final source not yet verified")
+        cache=Mock()
+        cache.needs_measurement.return_value=True
+        cache.get.return_value={"stages":{"uncovered":{"status":"unavailable"}}}
+        job={**self.src,"kind":"archive","tool":"micall-remap","token":self.name,
+             "covered_score":1}
+        with patch.object(w,"STATE",(archive,cache,None,None,None)):
+            self.assertEqual(w.process_group([job]), [
+                (self.name,"unavailable",
+                 "ValueError:uncovered final source not yet verified")])
+        cache.put.assert_not_called()
+
     def test_archive_requires_two_equal_computations(self):
         archive_mock=Mock()
         job={**self.src,"token":self.name,"covered_score":1}

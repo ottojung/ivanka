@@ -371,6 +371,7 @@ class ObserverTests(unittest.TestCase):
             for broken in ('"unavailable": true', '"unavailable": -1',
                            '"unavailable_reasons": {"x": true}',
                            '"unavailable_reasons": []',
+                           '"unavailable": 2, "unavailable_reasons": {"x": 1}',
                            '"next_retry_seconds": "240"'):
                 worker.write_text(prefix + broken + "}\n")
                 bad = observer.collect(index, publisher, worker, {}, 0)

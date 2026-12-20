@@ -897,6 +897,9 @@ def collect(index, publisher, worker, previous, now, *, boundary_root=None, boun
                            or count < 1 for name, count in reasons.items())):
                 raise ValueError("invalid unavailable reasons")
             retry["unavailable_reasons"] = dict(sorted(reasons.items()))
+        if ("unavailable" in retry and "unavailable_reasons" in retry
+                and sum(retry["unavailable_reasons"].values()) != retry["unavailable"]):
+            raise ValueError("inconsistent unavailable backlog")
         if "next_retry_seconds" in counts:
             value = counts["next_retry_seconds"]
             if type(value) is not int or value < 0:

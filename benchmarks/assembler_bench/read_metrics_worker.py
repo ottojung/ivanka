@@ -141,7 +141,11 @@ def process_group(group):
                 except (ValueError,OSError,KeyError,TypeError,RuntimeError) as exc:
                     result.append((j["token"],"unavailable",unavailable_reason(exc)))
         for j in jobs:
-            if cache.get(kind,j["token"]) is not None:
+            # A readable proof is not progress while the job still needs
+            # measurement (an archive remap whose uncovered stage is
+            # unavailable keeps its retry): reporting it verified would
+            # clear the backoff and retry immediately forever.
+            if not cache.needs_measurement(j) and cache.get(kind,j["token"]) is not None:
                 result.append((j["token"],"verified",None))
     return result
 

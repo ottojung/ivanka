@@ -23,6 +23,7 @@ fn independent_coordinates_needs_two_molecules() {
     assert!(coordinates(&[(3, 10, 1), (4, 10, 1), (4, 11, 1)]).admissible(0));
 }
 
+#[cfg(not(feature = "umi-copy-clamp"))]
 #[test]
 fn amplification_dominated_placement_cannot_vouch() {
     use super::support::COPY_CAP;

@@ -35,6 +35,10 @@ umi-copy-cap-128 = ["umi-multimolecule-strand-experiment"]
 umi-copy-cap-256 = ["umi-multimolecule-strand-experiment"]
 umi-copy-cap-512 = ["umi-multimolecule-strand-experiment"]
 umi-copy-cap-1024 = ["umi-multimolecule-strand-experiment"]
+# Experiment: cap semantics. An over-cap placement is kept as evidence with
+# its copy count clamped to the cap instead of being rejected entirely. The
+# grouping and two-molecule/two-coordinate pairing requirement are unchanged.
+umi-copy-clamp = ["umi-multimolecule-strand-experiment"]
 # Diagnostic per-decision records of both admissibility gates (stderr only).
 # It implies the strand experiment at the primary cap 64 and changes no
 # assembled output.

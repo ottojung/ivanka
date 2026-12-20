@@ -1,3 +1,4 @@
+use super::clamp::evidence;
 use super::HashMap;
 
 /// Copies of one (molecule, coordinate) placement that still count as
@@ -51,9 +52,9 @@ impl Coordinates {
         };
         let count = |molecule: u32, at: u64| self.copies.get(&(molecule, at)).copied().unwrap_or(0);
         entries.iter().enumerate().any(|(i, &(molecule, at))| {
-            count(molecule, at) <= COPY_CAP
+            evidence(count(molecule, at)) <= COPY_CAP
                 && entries[i + 1..].iter().any(|&(other, there)| {
-                    molecule != other && at != there && count(other, there) <= COPY_CAP
+                    molecule != other && at != there && evidence(count(other, there)) <= COPY_CAP
                 })
         })
     }

@@ -17,6 +17,7 @@
 use super::walk::visit_positioned;
 use super::{HashMap, K};
 
+mod clamp;
 mod insert;
 mod position;
 mod support;

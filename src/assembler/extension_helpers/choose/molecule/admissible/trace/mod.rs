@@ -2,7 +2,7 @@
 
 mod format;
 
-use super::COPY_CAP;
+use super::{evidence, COPY_CAP};
 use format::{groups, summary, text};
 
 #[cfg(feature = "umi-decision-trace")]
@@ -11,7 +11,7 @@ pub(super) fn record(placements: &[(u32, u64)]) {
     let (molecules, coordinates, max, over) = summary(&groups);
     let eligible = groups
         .iter()
-        .filter(|g| g.2 <= COPY_CAP)
+        .filter(|g| evidence(g.2) <= COPY_CAP)
         .collect::<Vec<_>>();
     let reason = if eligible.is_empty() {
         "cap"

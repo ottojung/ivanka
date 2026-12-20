@@ -1,6 +1,6 @@
 //! Structural classification shared by the traced gate records.
 
-use super::COPY_CAP;
+use super::{evidence, COPY_CAP};
 
 /// `reason` names the first structural obstacle: no placement under the cap
 /// (`cap`), eligible placements from one molecule only (`single-molecule`),
@@ -12,7 +12,7 @@ pub(super) fn classify(groups: &[(u32, u64, u32)]) -> (&'static str, usize, usiz
     let coordinates = groups.iter().map(|g| g.1).collect::<BTreeSet<_>>().len();
     let max = groups.iter().map(|g| g.2).max().unwrap_or(0);
     let over = groups.iter().filter(|g| g.2 > COPY_CAP).count();
-    let eligible = || groups.iter().filter(|g| g.2 <= COPY_CAP);
+    let eligible = || groups.iter().filter(|g| evidence(g.2) <= COPY_CAP);
     let reason = if eligible().next().is_none() {
         "cap"
     } else {

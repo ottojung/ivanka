@@ -4,6 +4,7 @@ fn copies(molecule: u32, at: u64, count: usize) -> Vec<(u32, u64)> {
     vec![(molecule, at); count]
 }
 
+#[cfg(not(feature = "umi-copy-clamp"))]
 #[test]
 fn one_copy_past_the_cap_cannot_vouch() {
     let mut placements = copies(3, 10, COPY_CAP as usize + 1);

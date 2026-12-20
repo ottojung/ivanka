@@ -4,7 +4,7 @@
 #[cfg(feature = "umi-extension-coordinate-gate")]
 mod cap;
 #[cfg(feature = "umi-extension-coordinate-gate")]
-use cap::COPY_CAP;
+use cap::{evidence, COPY_CAP};
 #[cfg(all(
     not(feature = "umi-extension-umi-collapse-experiment"),
     feature = "umi-extension-coordinate-sum-experiment"

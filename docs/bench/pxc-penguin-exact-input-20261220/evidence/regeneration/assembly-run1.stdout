@@ -1,0 +1,450 @@
+nuclassemble ../trim/trimmed1.fastq ../trim/trimmed2.fastq penguin-contigs.fa penguin-tmp 
+
+MMseqs Version:                             	ac83d8fa2fd315738afe675609a3dea05837cfea
+Database type                               	0
+Shuffle input database                      	true
+Createdb mode                               	0
+Write lookup file                           	1
+Offset of numeric ids                       	0
+Compressed                                  	0
+Verbosity                                   	3
+Substitution matrix                         	nucl:nucleotide.out,aa:blosum62.out
+Alphabet size                               	5
+Seq. id. threshold                          	0.99
+k-mers per sequence                         	60
+Spaced k-mers                               	0
+Spaced k-mer pattern                        	
+Scale k-mers per sequence                   	0.100
+Adjust k-mer length                         	false
+Mask residues                               	0
+Mask lower case residues                    	0
+Coverage mode                               	0
+k-mer length                                	22
+Coverage threshold                          	0
+Max sequence length                         	200000
+Shift hash                                  	67
+Split memory limit                          	0
+Include only extendable                     	true
+Skip repeating k-mers                       	true
+Threads                                     	32
+Rescore mode                                	3
+Allow wrapped scoring                       	false
+Remove hits by seq. id. and coverage        	false
+E-value threshold                           	1e-05
+Add backtrace                               	false
+Min alignment length                        	0
+Seq. id. mode                               	0
+Include identical seq. id.                  	false
+Sort results                                	0
+Preload mode                                	0
+Keep target sequences for the next iteration	true
+Chop Cycle                                  	true
+Check for circular sequences                	true
+Minimum contig length                       	1000
+Contig output mode                          	1
+Search iterations                           	8
+Input is database                           	false
+Remove temporary files                      	false
+Delete temporary files incremental          	1
+MPI runner                                  	
+
+Path penguin-tmp does not exist or is not a directory.
+Created directory penguin-tmp
+PAIRED END MODE
+mergereads ../trim/trimmed1.fastq ../trim/trimmed2.fastq /tmp/opencode/0e0PVbek3ILgujJzCpYZm4-please-lOL3vq-20261220/work/penguin-run/penguin-tmp/12589920173031788716/nucl_reads -v 3 
+
+[Time for merging to nucl_reads: 0h 0m 0s 0ms
+Time for merging to nucl_reads_h: 0h 0m 0s 0ms
+
+Done.
+Time for processing: 0h 0m 0s 8ms
+STEP: 0
+kmermatcher /tmp/opencode/0e0PVbek3ILgujJzCpYZm4-please-lOL3vq-20261220/work/penguin-run/penguin-tmp/12589920173031788716/nucl_reads /tmp/opencode/0e0PVbek3ILgujJzCpYZm4-please-lOL3vq-20261220/work/penguin-run/penguin-tmp/12589920173031788716/pref_0 --sub-mat nucl:nucleotide.out,aa:blosum62.out --alph-size 5 --min-seq-id 0.99 --kmer-per-seq 60 --spaced-kmer-mode 0 --kmer-per-seq-scale 0.100 --adjust-kmer-len 0 --mask 0 --mask-lower-case 0 --cov-mode 0 -k 22 -c 0 --max-seq-len 200000 --hash-shift 67 --split-memory-limit 0 --include-only-extendable 1 --ignore-multi-kmer 1 --threads 32 --compressed 0 -v 3 
+
+kmermatcher /tmp/opencode/0e0PVbek3ILgujJzCpYZm4-please-lOL3vq-20261220/work/penguin-run/penguin-tmp/12589920173031788716/nucl_reads /tmp/opencode/0e0PVbek3ILgujJzCpYZm4-please-lOL3vq-20261220/work/penguin-run/penguin-tmp/12589920173031788716/pref_0 --sub-mat nucl:nucleotide.out,aa:blosum62.out --alph-size 5 --min-seq-id 0.99 --kmer-per-seq 60 --spaced-kmer-mode 0 --kmer-per-seq-scale 0.100 --adjust-kmer-len 0 --mask 0 --mask-lower-case 0 --cov-mode 0 -k 22 -c 0 --max-seq-len 200000 --hash-shift 67 --split-memory-limit 0 --include-only-extendable 1 --ignore-multi-kmer 1 --threads 32 --compressed 0 -v 3 
+
+Database size: 973 type: Nucleotide
+
+Generate k-mers list for 1 split
+[=================================================================] 973 0s 3ms
+
+Adjusted k-mer length 22
+Sort kmer 0h 0m 0s 3ms
+Sort by rep. sequence 0h 0m 0s 1ms
+Time for fill: 0h 0m 0s 0ms
+Time for merging to pref_0: 0h 0m 0s 0ms
+Time for processing: 0h 0m 0s 14ms
+rescorediagonal /tmp/opencode/0e0PVbek3ILgujJzCpYZm4-please-lOL3vq-20261220/work/penguin-run/penguin-tmp/12589920173031788716/nucl_reads /tmp/opencode/0e0PVbek3ILgujJzCpYZm4-please-lOL3vq-20261220/work/penguin-run/penguin-tmp/12589920173031788716/nucl_reads /tmp/opencode/0e0PVbek3ILgujJzCpYZm4-please-lOL3vq-20261220/work/penguin-run/penguin-tmp/12589920173031788716/pref_0 /tmp/opencode/0e0PVbek3ILgujJzCpYZm4-please-lOL3vq-20261220/work/penguin-run/penguin-tmp/12589920173031788716/aln_0 --sub-mat nucl:nucleotide.out,aa:blosum62.out --rescore-mode 3 --wrapped-scoring 0 --filter-hits 0 -e 1e-05 -c 0 -a 0 --cov-mode 0 --min-seq-id 0.99 --min-aln-len 0 --seq-id-mode 0 --add-self-matches 0 --sort-results 0 --db-load-mode 0 --threads 32 --compressed 0 -v 3 
+
+[=================================================================] 973 0s 2ms
+Time for merging to aln_0: 0h 0m 0s 1ms
+Time for processing: 0h 0m 0s 27ms
+nuclassembleresults /tmp/opencode/0e0PVbek3ILgujJzCpYZm4-please-lOL3vq-20261220/work/penguin-run/penguin-tmp/12589920173031788716/nucl_reads /tmp/opencode/0e0PVbek3ILgujJzCpYZm4-please-lOL3vq-20261220/work/penguin-run/penguin-tmp/12589920173031788716/aln_0 /tmp/opencode/0e0PVbek3ILgujJzCpYZm4-please-lOL3vq-20261220/work/penguin-run/penguin-tmp/12589920173031788716/assembly_0 --min-seq-id 0.99 --max-seq-len 200000 --keep-target 1 --threads 32 -v 3 --rescore-mode 3 
+
+Compute assembly.
+[=================================================================] 973 0s 3ms
+Time for merging to assembly_0: 0h 0m 0s 2ms
+
+Done.
+Time for processing: 0h 0m 0s 28ms
+cyclecheck /tmp/opencode/0e0PVbek3ILgujJzCpYZm4-please-lOL3vq-20261220/work/penguin-run/penguin-tmp/12589920173031788716/assembly_0 /tmp/opencode/0e0PVbek3ILgujJzCpYZm4-please-lOL3vq-20261220/work/penguin-run/penguin-tmp/12589920173031788716/assembly_0_cycle --max-seq-len 200000 --chop-cycle 1 --threads 32 -v 3 
+
+[=================================================================] 973 0s 4ms
+Time for merging to assembly_0_cycle: 0h 0m 0s 1ms
+Time for processing: 0h 0m 0s 29ms
+STEP: 1
+kmermatcher /tmp/opencode/0e0PVbek3ILgujJzCpYZm4-please-lOL3vq-20261220/work/penguin-run/penguin-tmp/12589920173031788716/assembly_0_noneCycle /tmp/opencode/0e0PVbek3ILgujJzCpYZm4-please-lOL3vq-20261220/work/penguin-run/penguin-tmp/12589920173031788716/pref_1 --sub-mat nucl:nucleotide.out,aa:blosum62.out --alph-size 5 --min-seq-id 0.99 --kmer-per-seq 60 --spaced-kmer-mode 0 --kmer-per-seq-scale 0.100 --adjust-kmer-len 0 --mask 0 --mask-lower-case 0 --cov-mode 0 -k 22 -c 0 --max-seq-len 200000 --hash-shift 67 --split-memory-limit 0 --include-only-extendable 1 --ignore-multi-kmer 1 --threads 32 --compressed 0 -v 3 
+
+kmermatcher /tmp/opencode/0e0PVbek3ILgujJzCpYZm4-please-lOL3vq-20261220/work/penguin-run/penguin-tmp/12589920173031788716/assembly_0_noneCycle /tmp/opencode/0e0PVbek3ILgujJzCpYZm4-please-lOL3vq-20261220/work/penguin-run/penguin-tmp/12589920173031788716/pref_1 --sub-mat nucl:nucleotide.out,aa:blosum62.out --alph-size 5 --min-seq-id 0.99 --kmer-per-seq 60 --spaced-kmer-mode 0 --kmer-per-seq-scale 0.100 --adjust-kmer-len 0 --mask 0 --mask-lower-case 0 --cov-mode 0 -k 22 -c 0 --max-seq-len 200000 --hash-shift 67 --split-memory-limit 0 --include-only-extendable 1 --ignore-multi-kmer 1 --threads 32 --compressed 0 -v 3 
+
+Database size: 973 type: Nucleotide
+
+Generate k-mers list for 1 split
+[=================================================================] 973 0s 4ms
+
+Adjusted k-mer length 22
+Sort kmer 0h 0m 0s 5ms
+Sort by rep. sequence 0h 0m 0s 2ms
+Time for fill: 0h 0m 0s 0ms
+Time for merging to pref_1: 0h 0m 0s 0ms
+Time for processing: 0h 0m 0s 19ms
+rmdb /tmp/opencode/0e0PVbek3ILgujJzCpYZm4-please-lOL3vq-20261220/work/penguin-run/penguin-tmp/12589920173031788716/pref_0 
+
+Time for processing: 0h 0m 0s 0ms
+rescorediagonal /tmp/opencode/0e0PVbek3ILgujJzCpYZm4-please-lOL3vq-20261220/work/penguin-run/penguin-tmp/12589920173031788716/assembly_0_noneCycle /tmp/opencode/0e0PVbek3ILgujJzCpYZm4-please-lOL3vq-20261220/work/penguin-run/penguin-tmp/12589920173031788716/assembly_0_noneCycle /tmp/opencode/0e0PVbek3ILgujJzCpYZm4-please-lOL3vq-20261220/work/penguin-run/penguin-tmp/12589920173031788716/pref_1 /tmp/opencode/0e0PVbek3ILgujJzCpYZm4-please-lOL3vq-20261220/work/penguin-run/penguin-tmp/12589920173031788716/aln_1 --sub-mat nucl:nucleotide.out,aa:blosum62.out --rescore-mode 3 --wrapped-scoring 0 --filter-hits 0 -e 1e-05 -c 0 -a 0 --cov-mode 0 --min-seq-id 0.99 --min-aln-len 0 --seq-id-mode 0 --add-self-matches 0 --sort-results 0 --db-load-mode 0 --threads 32 --compressed 0 -v 3 
+
+[=================================================================] 973 0s 2ms
+Time for merging to aln_1: 0h 0m 0s 1ms
+Time for processing: 0h 0m 0s 25ms
+rmdb /tmp/opencode/0e0PVbek3ILgujJzCpYZm4-please-lOL3vq-20261220/work/penguin-run/penguin-tmp/12589920173031788716/aln_0 
+
+Time for processing: 0h 0m 0s 0ms
+nuclassembleresults /tmp/opencode/0e0PVbek3ILgujJzCpYZm4-please-lOL3vq-20261220/work/penguin-run/penguin-tmp/12589920173031788716/assembly_0_noneCycle /tmp/opencode/0e0PVbek3ILgujJzCpYZm4-please-lOL3vq-20261220/work/penguin-run/penguin-tmp/12589920173031788716/aln_1 /tmp/opencode/0e0PVbek3ILgujJzCpYZm4-please-lOL3vq-20261220/work/penguin-run/penguin-tmp/12589920173031788716/assembly_1 --min-seq-id 0.99 --max-seq-len 200000 --keep-target 1 --threads 32 -v 3 --rescore-mode 3 
+
+Compute assembly.
+[=================================================================] 973 0s 4ms
+Time for merging to assembly_1: 0h 0m 0s 2ms
+
+Done.
+Time for processing: 0h 0m 0s 29ms
+rmdb /tmp/opencode/0e0PVbek3ILgujJzCpYZm4-please-lOL3vq-20261220/work/penguin-run/penguin-tmp/12589920173031788716/assembly_0_noneCycle 
+
+Time for processing: 0h 0m 0s 0ms
+rmdb /tmp/opencode/0e0PVbek3ILgujJzCpYZm4-please-lOL3vq-20261220/work/penguin-run/penguin-tmp/12589920173031788716/assembly_0 
+
+Time for processing: 0h 0m 0s 0ms
+cyclecheck /tmp/opencode/0e0PVbek3ILgujJzCpYZm4-please-lOL3vq-20261220/work/penguin-run/penguin-tmp/12589920173031788716/assembly_1 /tmp/opencode/0e0PVbek3ILgujJzCpYZm4-please-lOL3vq-20261220/work/penguin-run/penguin-tmp/12589920173031788716/assembly_1_cycle --max-seq-len 200000 --chop-cycle 1 --threads 32 -v 3 
+
+[=================================================================] 973 0s 7ms
+Time for merging to assembly_1_cycle: 0h 0m 0s 1ms
+Time for processing: 0h 0m 0s 33ms
+rmdb /tmp/opencode/0e0PVbek3ILgujJzCpYZm4-please-lOL3vq-20261220/work/penguin-run/penguin-tmp/12589920173031788716/assembly_0_cycle 
+
+Time for processing: 0h 0m 0s 0ms
+STEP: 2
+kmermatcher /tmp/opencode/0e0PVbek3ILgujJzCpYZm4-please-lOL3vq-20261220/work/penguin-run/penguin-tmp/12589920173031788716/assembly_1_noneCycle /tmp/opencode/0e0PVbek3ILgujJzCpYZm4-please-lOL3vq-20261220/work/penguin-run/penguin-tmp/12589920173031788716/pref_2 --sub-mat nucl:nucleotide.out,aa:blosum62.out --alph-size 5 --min-seq-id 0.99 --kmer-per-seq 60 --spaced-kmer-mode 0 --kmer-per-seq-scale 0.100 --adjust-kmer-len 0 --mask 0 --mask-lower-case 0 --cov-mode 0 -k 22 -c 0 --max-seq-len 200000 --hash-shift 67 --split-memory-limit 0 --include-only-extendable 1 --ignore-multi-kmer 1 --threads 32 --compressed 0 -v 3 
+
+kmermatcher /tmp/opencode/0e0PVbek3ILgujJzCpYZm4-please-lOL3vq-20261220/work/penguin-run/penguin-tmp/12589920173031788716/assembly_1_noneCycle /tmp/opencode/0e0PVbek3ILgujJzCpYZm4-please-lOL3vq-20261220/work/penguin-run/penguin-tmp/12589920173031788716/pref_2 --sub-mat nucl:nucleotide.out,aa:blosum62.out --alph-size 5 --min-seq-id 0.99 --kmer-per-seq 60 --spaced-kmer-mode 0 --kmer-per-seq-scale 0.100 --adjust-kmer-len 0 --mask 0 --mask-lower-case 0 --cov-mode 0 -k 22 -c 0 --max-seq-len 200000 --hash-shift 67 --split-memory-limit 0 --include-only-extendable 1 --ignore-multi-kmer 1 --threads 32 --compressed 0 -v 3 
+
+Database size: 973 type: Nucleotide
+
+Generate k-mers list for 1 split
+[=================================================================] 973 0s 10ms
+
+Adjusted k-mer length 22
+Sort kmer 0h 0m 0s 3ms
+Sort by rep. sequence 0h 0m 0s 1ms
+Time for fill: 0h 0m 0s 0ms
+Time for merging to pref_2: 0h 0m 0s 0ms
+Time for processing: 0h 0m 0s 23ms
+rmdb /tmp/opencode/0e0PVbek3ILgujJzCpYZm4-please-lOL3vq-20261220/work/penguin-run/penguin-tmp/12589920173031788716/pref_1 
+
+Time for processing: 0h 0m 0s 0ms
+rescorediagonal /tmp/opencode/0e0PVbek3ILgujJzCpYZm4-please-lOL3vq-20261220/work/penguin-run/penguin-tmp/12589920173031788716/assembly_1_noneCycle /tmp/opencode/0e0PVbek3ILgujJzCpYZm4-please-lOL3vq-20261220/work/penguin-run/penguin-tmp/12589920173031788716/assembly_1_noneCycle /tmp/opencode/0e0PVbek3ILgujJzCpYZm4-please-lOL3vq-20261220/work/penguin-run/penguin-tmp/12589920173031788716/pref_2 /tmp/opencode/0e0PVbek3ILgujJzCpYZm4-please-lOL3vq-20261220/work/penguin-run/penguin-tmp/12589920173031788716/aln_2 --sub-mat nucl:nucleotide.out,aa:blosum62.out --rescore-mode 3 --wrapped-scoring 0 --filter-hits 0 -e 1e-05 -c 0 -a 0 --cov-mode 0 --min-seq-id 0.99 --min-aln-len 0 --seq-id-mode 0 --add-self-matches 0 --sort-results 0 --db-load-mode 0 --threads 32 --compressed 0 -v 3 
+
+[=================================================================] 973 0s 3ms
+Time for merging to aln_2: 0h 0m 0s 1ms
+Time for processing: 0h 0m 0s 25ms
+rmdb /tmp/opencode/0e0PVbek3ILgujJzCpYZm4-please-lOL3vq-20261220/work/penguin-run/penguin-tmp/12589920173031788716/aln_1 
+
+Time for processing: 0h 0m 0s 0ms
+nuclassembleresults /tmp/opencode/0e0PVbek3ILgujJzCpYZm4-please-lOL3vq-20261220/work/penguin-run/penguin-tmp/12589920173031788716/assembly_1_noneCycle /tmp/opencode/0e0PVbek3ILgujJzCpYZm4-please-lOL3vq-20261220/work/penguin-run/penguin-tmp/12589920173031788716/aln_2 /tmp/opencode/0e0PVbek3ILgujJzCpYZm4-please-lOL3vq-20261220/work/penguin-run/penguin-tmp/12589920173031788716/assembly_2 --min-seq-id 0.99 --max-seq-len 200000 --keep-target 1 --threads 32 -v 3 --rescore-mode 3 
+
+Compute assembly.
+[=================================================================] 973 0s 6ms
+Time for merging to assembly_2: 0h 0m 0s 3ms
+
+Done.
+Time for processing: 0h 0m 0s 21ms
+rmdb /tmp/opencode/0e0PVbek3ILgujJzCpYZm4-please-lOL3vq-20261220/work/penguin-run/penguin-tmp/12589920173031788716/assembly_1_noneCycle 
+
+Time for processing: 0h 0m 0s 0ms
+rmdb /tmp/opencode/0e0PVbek3ILgujJzCpYZm4-please-lOL3vq-20261220/work/penguin-run/penguin-tmp/12589920173031788716/assembly_1 
+
+Time for processing: 0h 0m 0s 0ms
+cyclecheck /tmp/opencode/0e0PVbek3ILgujJzCpYZm4-please-lOL3vq-20261220/work/penguin-run/penguin-tmp/12589920173031788716/assembly_2 /tmp/opencode/0e0PVbek3ILgujJzCpYZm4-please-lOL3vq-20261220/work/penguin-run/penguin-tmp/12589920173031788716/assembly_2_cycle --max-seq-len 200000 --chop-cycle 1 --threads 32 -v 3 
+
+[=================================================================] 973 0s 9ms
+Time for merging to assembly_2_cycle: 0h 0m 0s 1ms
+Time for processing: 0h 0m 0s 29ms
+rmdb /tmp/opencode/0e0PVbek3ILgujJzCpYZm4-please-lOL3vq-20261220/work/penguin-run/penguin-tmp/12589920173031788716/assembly_1_cycle 
+
+Time for processing: 0h 0m 0s 0ms
+STEP: 3
+kmermatcher /tmp/opencode/0e0PVbek3ILgujJzCpYZm4-please-lOL3vq-20261220/work/penguin-run/penguin-tmp/12589920173031788716/assembly_2_noneCycle /tmp/opencode/0e0PVbek3ILgujJzCpYZm4-please-lOL3vq-20261220/work/penguin-run/penguin-tmp/12589920173031788716/pref_3 --sub-mat nucl:nucleotide.out,aa:blosum62.out --alph-size 5 --min-seq-id 0.99 --kmer-per-seq 60 --spaced-kmer-mode 0 --kmer-per-seq-scale 0.100 --adjust-kmer-len 0 --mask 0 --mask-lower-case 0 --cov-mode 0 -k 22 -c 0 --max-seq-len 200000 --hash-shift 67 --split-memory-limit 0 --include-only-extendable 1 --ignore-multi-kmer 1 --threads 32 --compressed 0 -v 3 
+
+kmermatcher /tmp/opencode/0e0PVbek3ILgujJzCpYZm4-please-lOL3vq-20261220/work/penguin-run/penguin-tmp/12589920173031788716/assembly_2_noneCycle /tmp/opencode/0e0PVbek3ILgujJzCpYZm4-please-lOL3vq-20261220/work/penguin-run/penguin-tmp/12589920173031788716/pref_3 --sub-mat nucl:nucleotide.out,aa:blosum62.out --alph-size 5 --min-seq-id 0.99 --kmer-per-seq 60 --spaced-kmer-mode 0 --kmer-per-seq-scale 0.100 --adjust-kmer-len 0 --mask 0 --mask-lower-case 0 --cov-mode 0 -k 22 -c 0 --max-seq-len 200000 --hash-shift 67 --split-memory-limit 0 --include-only-extendable 1 --ignore-multi-kmer 1 --threads 32 --compressed 0 -v 3 
+
+Database size: 973 type: Nucleotide
+
+Generate k-mers list for 1 split
+[=================================================================] 973 0s 12ms
+
+Adjusted k-mer length 22
+Sort kmer 0h 0m 0s 5ms
+Sort by rep. sequence 0h 0m 0s 2ms
+Time for fill: 0h 0m 0s 0ms
+Time for merging to pref_3: 0h 0m 0s 0ms
+Time for processing: 0h 0m 0s 28ms
+rmdb /tmp/opencode/0e0PVbek3ILgujJzCpYZm4-please-lOL3vq-20261220/work/penguin-run/penguin-tmp/12589920173031788716/pref_2 
+
+Time for processing: 0h 0m 0s 0ms
+rescorediagonal /tmp/opencode/0e0PVbek3ILgujJzCpYZm4-please-lOL3vq-20261220/work/penguin-run/penguin-tmp/12589920173031788716/assembly_2_noneCycle /tmp/opencode/0e0PVbek3ILgujJzCpYZm4-please-lOL3vq-20261220/work/penguin-run/penguin-tmp/12589920173031788716/assembly_2_noneCycle /tmp/opencode/0e0PVbek3ILgujJzCpYZm4-please-lOL3vq-20261220/work/penguin-run/penguin-tmp/12589920173031788716/pref_3 /tmp/opencode/0e0PVbek3ILgujJzCpYZm4-please-lOL3vq-20261220/work/penguin-run/penguin-tmp/12589920173031788716/aln_3 --sub-mat nucl:nucleotide.out,aa:blosum62.out --rescore-mode 3 --wrapped-scoring 0 --filter-hits 0 -e 1e-05 -c 0 -a 0 --cov-mode 0 --min-seq-id 0.99 --min-aln-len 0 --seq-id-mode 0 --add-self-matches 0 --sort-results 0 --db-load-mode 0 --threads 32 --compressed 0 -v 3 
+
+[=================================================================] 973 0s 3ms
+Time for merging to aln_3: 0h 0m 0s 1ms
+Time for processing: 0h 0m 0s 20ms
+rmdb /tmp/opencode/0e0PVbek3ILgujJzCpYZm4-please-lOL3vq-20261220/work/penguin-run/penguin-tmp/12589920173031788716/aln_2 
+
+Time for processing: 0h 0m 0s 0ms
+nuclassembleresults /tmp/opencode/0e0PVbek3ILgujJzCpYZm4-please-lOL3vq-20261220/work/penguin-run/penguin-tmp/12589920173031788716/assembly_2_noneCycle /tmp/opencode/0e0PVbek3ILgujJzCpYZm4-please-lOL3vq-20261220/work/penguin-run/penguin-tmp/12589920173031788716/aln_3 /tmp/opencode/0e0PVbek3ILgujJzCpYZm4-please-lOL3vq-20261220/work/penguin-run/penguin-tmp/12589920173031788716/assembly_3 --min-seq-id 0.99 --max-seq-len 200000 --keep-target 1 --threads 32 -v 3 --rescore-mode 3 
+
+Compute assembly.
+[=================================================================] 973 0s 8ms
+Time for merging to assembly_3: 0h 0m 0s 3ms
+
+Done.
+Time for processing: 0h 0m 0s 32ms
+rmdb /tmp/opencode/0e0PVbek3ILgujJzCpYZm4-please-lOL3vq-20261220/work/penguin-run/penguin-tmp/12589920173031788716/assembly_2_noneCycle 
+
+Time for processing: 0h 0m 0s 0ms
+rmdb /tmp/opencode/0e0PVbek3ILgujJzCpYZm4-please-lOL3vq-20261220/work/penguin-run/penguin-tmp/12589920173031788716/assembly_2 
+
+Time for processing: 0h 0m 0s 0ms
+cyclecheck /tmp/opencode/0e0PVbek3ILgujJzCpYZm4-please-lOL3vq-20261220/work/penguin-run/penguin-tmp/12589920173031788716/assembly_3 /tmp/opencode/0e0PVbek3ILgujJzCpYZm4-please-lOL3vq-20261220/work/penguin-run/penguin-tmp/12589920173031788716/assembly_3_cycle --max-seq-len 200000 --chop-cycle 1 --threads 32 -v 3 
+
+[=================================================================] 973 0s 15ms
+Time for merging to assembly_3_cycle: 0h 0m 0s 0ms
+Time for processing: 0h 0m 0s 37ms
+rmdb /tmp/opencode/0e0PVbek3ILgujJzCpYZm4-please-lOL3vq-20261220/work/penguin-run/penguin-tmp/12589920173031788716/assembly_2_cycle 
+
+Time for processing: 0h 0m 0s 0ms
+STEP: 4
+kmermatcher /tmp/opencode/0e0PVbek3ILgujJzCpYZm4-please-lOL3vq-20261220/work/penguin-run/penguin-tmp/12589920173031788716/assembly_3_noneCycle /tmp/opencode/0e0PVbek3ILgujJzCpYZm4-please-lOL3vq-20261220/work/penguin-run/penguin-tmp/12589920173031788716/pref_4 --sub-mat nucl:nucleotide.out,aa:blosum62.out --alph-size 5 --min-seq-id 0.99 --kmer-per-seq 60 --spaced-kmer-mode 0 --kmer-per-seq-scale 0.100 --adjust-kmer-len 0 --mask 0 --mask-lower-case 0 --cov-mode 0 -k 22 -c 0 --max-seq-len 200000 --hash-shift 67 --split-memory-limit 0 --include-only-extendable 1 --ignore-multi-kmer 1 --threads 32 --compressed 0 -v 3 
+
+kmermatcher /tmp/opencode/0e0PVbek3ILgujJzCpYZm4-please-lOL3vq-20261220/work/penguin-run/penguin-tmp/12589920173031788716/assembly_3_noneCycle /tmp/opencode/0e0PVbek3ILgujJzCpYZm4-please-lOL3vq-20261220/work/penguin-run/penguin-tmp/12589920173031788716/pref_4 --sub-mat nucl:nucleotide.out,aa:blosum62.out --alph-size 5 --min-seq-id 0.99 --kmer-per-seq 60 --spaced-kmer-mode 0 --kmer-per-seq-scale 0.100 --adjust-kmer-len 0 --mask 0 --mask-lower-case 0 --cov-mode 0 -k 22 -c 0 --max-seq-len 200000 --hash-shift 67 --split-memory-limit 0 --include-only-extendable 1 --ignore-multi-kmer 1 --threads 32 --compressed 0 -v 3 
+
+Database size: 973 type: Nucleotide
+
+Generate k-mers list for 1 split
+[=================================================================] 973 0s 15ms
+
+Adjusted k-mer length 22
+Sort kmer 0h 0m 0s 10ms
+Sort by rep. sequence 0h 0m 0s 2ms
+Time for fill: 0h 0m 0s 0ms
+Time for merging to pref_4: 0h 0m 0s 0ms
+Time for processing: 0h 0m 0s 37ms
+rmdb /tmp/opencode/0e0PVbek3ILgujJzCpYZm4-please-lOL3vq-20261220/work/penguin-run/penguin-tmp/12589920173031788716/pref_3 
+
+Time for processing: 0h 0m 0s 0ms
+rescorediagonal /tmp/opencode/0e0PVbek3ILgujJzCpYZm4-please-lOL3vq-20261220/work/penguin-run/penguin-tmp/12589920173031788716/assembly_3_noneCycle /tmp/opencode/0e0PVbek3ILgujJzCpYZm4-please-lOL3vq-20261220/work/penguin-run/penguin-tmp/12589920173031788716/assembly_3_noneCycle /tmp/opencode/0e0PVbek3ILgujJzCpYZm4-please-lOL3vq-20261220/work/penguin-run/penguin-tmp/12589920173031788716/pref_4 /tmp/opencode/0e0PVbek3ILgujJzCpYZm4-please-lOL3vq-20261220/work/penguin-run/penguin-tmp/12589920173031788716/aln_4 --sub-mat nucl:nucleotide.out,aa:blosum62.out --rescore-mode 3 --wrapped-scoring 0 --filter-hits 0 -e 1e-05 -c 0 -a 0 --cov-mode 0 --min-seq-id 0.99 --min-aln-len 0 --seq-id-mode 0 --add-self-matches 0 --sort-results 0 --db-load-mode 0 --threads 32 --compressed 0 -v 3 
+
+[=================================================================] 973 0s 2ms
+Time for merging to aln_4: 0h 0m 0s 1ms
+Time for processing: 0h 0m 0s 17ms
+rmdb /tmp/opencode/0e0PVbek3ILgujJzCpYZm4-please-lOL3vq-20261220/work/penguin-run/penguin-tmp/12589920173031788716/aln_3 
+
+Time for processing: 0h 0m 0s 0ms
+nuclassembleresults /tmp/opencode/0e0PVbek3ILgujJzCpYZm4-please-lOL3vq-20261220/work/penguin-run/penguin-tmp/12589920173031788716/assembly_3_noneCycle /tmp/opencode/0e0PVbek3ILgujJzCpYZm4-please-lOL3vq-20261220/work/penguin-run/penguin-tmp/12589920173031788716/aln_4 /tmp/opencode/0e0PVbek3ILgujJzCpYZm4-please-lOL3vq-20261220/work/penguin-run/penguin-tmp/12589920173031788716/assembly_4 --min-seq-id 0.99 --max-seq-len 200000 --keep-target 1 --threads 32 -v 3 --rescore-mode 3 
+
+Compute assembly.
+[=================================================================] 973 0s 5ms
+Time for merging to assembly_4: 0h 0m 0s 2ms
+
+Done.
+Time for processing: 0h 0m 0s 24ms
+rmdb /tmp/opencode/0e0PVbek3ILgujJzCpYZm4-please-lOL3vq-20261220/work/penguin-run/penguin-tmp/12589920173031788716/assembly_3_noneCycle 
+
+Time for processing: 0h 0m 0s 0ms
+rmdb /tmp/opencode/0e0PVbek3ILgujJzCpYZm4-please-lOL3vq-20261220/work/penguin-run/penguin-tmp/12589920173031788716/assembly_3 
+
+Time for processing: 0h 0m 0s 0ms
+cyclecheck /tmp/opencode/0e0PVbek3ILgujJzCpYZm4-please-lOL3vq-20261220/work/penguin-run/penguin-tmp/12589920173031788716/assembly_4 /tmp/opencode/0e0PVbek3ILgujJzCpYZm4-please-lOL3vq-20261220/work/penguin-run/penguin-tmp/12589920173031788716/assembly_4_cycle --max-seq-len 200000 --chop-cycle 1 --threads 32 -v 3 
+
+[=================================================================] 973 0s 19ms
+Time for merging to assembly_4_cycle: 0h 0m 0s 1ms
+Time for processing: 0h 0m 0s 47ms
+rmdb /tmp/opencode/0e0PVbek3ILgujJzCpYZm4-please-lOL3vq-20261220/work/penguin-run/penguin-tmp/12589920173031788716/assembly_3_cycle 
+
+Time for processing: 0h 0m 0s 0ms
+STEP: 5
+kmermatcher /tmp/opencode/0e0PVbek3ILgujJzCpYZm4-please-lOL3vq-20261220/work/penguin-run/penguin-tmp/12589920173031788716/assembly_4_noneCycle /tmp/opencode/0e0PVbek3ILgujJzCpYZm4-please-lOL3vq-20261220/work/penguin-run/penguin-tmp/12589920173031788716/pref_5 --sub-mat nucl:nucleotide.out,aa:blosum62.out --alph-size 5 --min-seq-id 0.99 --kmer-per-seq 60 --spaced-kmer-mode 0 --kmer-per-seq-scale 0.100 --adjust-kmer-len 0 --mask 0 --mask-lower-case 0 --cov-mode 0 -k 22 -c 0 --max-seq-len 200000 --hash-shift 67 --split-memory-limit 0 --include-only-extendable 1 --ignore-multi-kmer 1 --threads 32 --compressed 0 -v 3 
+
+kmermatcher /tmp/opencode/0e0PVbek3ILgujJzCpYZm4-please-lOL3vq-20261220/work/penguin-run/penguin-tmp/12589920173031788716/assembly_4_noneCycle /tmp/opencode/0e0PVbek3ILgujJzCpYZm4-please-lOL3vq-20261220/work/penguin-run/penguin-tmp/12589920173031788716/pref_5 --sub-mat nucl:nucleotide.out,aa:blosum62.out --alph-size 5 --min-seq-id 0.99 --kmer-per-seq 60 --spaced-kmer-mode 0 --kmer-per-seq-scale 0.100 --adjust-kmer-len 0 --mask 0 --mask-lower-case 0 --cov-mode 0 -k 22 -c 0 --max-seq-len 200000 --hash-shift 67 --split-memory-limit 0 --include-only-extendable 1 --ignore-multi-kmer 1 --threads 32 --compressed 0 -v 3 
+
+Database size: 973 type: Nucleotide
+
+Generate k-mers list for 1 split
+[=================================================================] 973 0s 20ms
+
+Adjusted k-mer length 22
+Sort kmer 0h 0m 0s 5ms
+Sort by rep. sequence 0h 0m 0s 1ms
+Time for fill: 0h 0m 0s 0ms
+Time for merging to pref_5: 0h 0m 0s 0ms
+Time for processing: 0h 0m 0s 35ms
+rmdb /tmp/opencode/0e0PVbek3ILgujJzCpYZm4-please-lOL3vq-20261220/work/penguin-run/penguin-tmp/12589920173031788716/pref_4 
+
+Time for processing: 0h 0m 0s 0ms
+rescorediagonal /tmp/opencode/0e0PVbek3ILgujJzCpYZm4-please-lOL3vq-20261220/work/penguin-run/penguin-tmp/12589920173031788716/assembly_4_noneCycle /tmp/opencode/0e0PVbek3ILgujJzCpYZm4-please-lOL3vq-20261220/work/penguin-run/penguin-tmp/12589920173031788716/assembly_4_noneCycle /tmp/opencode/0e0PVbek3ILgujJzCpYZm4-please-lOL3vq-20261220/work/penguin-run/penguin-tmp/12589920173031788716/pref_5 /tmp/opencode/0e0PVbek3ILgujJzCpYZm4-please-lOL3vq-20261220/work/penguin-run/penguin-tmp/12589920173031788716/aln_5 --sub-mat nucl:nucleotide.out,aa:blosum62.out --rescore-mode 3 --wrapped-scoring 0 --filter-hits 0 -e 1e-05 -c 0 -a 0 --cov-mode 0 --min-seq-id 0.99 --min-aln-len 0 --seq-id-mode 0 --add-self-matches 0 --sort-results 0 --db-load-mode 0 --threads 32 --compressed 0 -v 3 
+
+=================================================================] 973 0s 3ms
+[Time for merging to aln_5: 0h 0m 0s 1ms
+Time for processing: 0h 0m 0s 24ms
+rmdb /tmp/opencode/0e0PVbek3ILgujJzCpYZm4-please-lOL3vq-20261220/work/penguin-run/penguin-tmp/12589920173031788716/aln_4 
+
+Time for processing: 0h 0m 0s 0ms
+nuclassembleresults /tmp/opencode/0e0PVbek3ILgujJzCpYZm4-please-lOL3vq-20261220/work/penguin-run/penguin-tmp/12589920173031788716/assembly_4_noneCycle /tmp/opencode/0e0PVbek3ILgujJzCpYZm4-please-lOL3vq-20261220/work/penguin-run/penguin-tmp/12589920173031788716/aln_5 /tmp/opencode/0e0PVbek3ILgujJzCpYZm4-please-lOL3vq-20261220/work/penguin-run/penguin-tmp/12589920173031788716/assembly_5 --min-seq-id 0.99 --max-seq-len 200000 --keep-target 1 --threads 32 -v 3 --rescore-mode 3 
+
+Compute assembly.
+[=================================================================] 973 0s 10ms
+Time for merging to assembly_5: 0h 0m 0s 3ms
+
+Done.
+Time for processing: 0h 0m 0s 39ms
+rmdb /tmp/opencode/0e0PVbek3ILgujJzCpYZm4-please-lOL3vq-20261220/work/penguin-run/penguin-tmp/12589920173031788716/assembly_4_noneCycle 
+
+Time for processing: 0h 0m 0s 0ms
+rmdb /tmp/opencode/0e0PVbek3ILgujJzCpYZm4-please-lOL3vq-20261220/work/penguin-run/penguin-tmp/12589920173031788716/assembly_4 
+
+Time for processing: 0h 0m 0s 0ms
+cyclecheck /tmp/opencode/0e0PVbek3ILgujJzCpYZm4-please-lOL3vq-20261220/work/penguin-run/penguin-tmp/12589920173031788716/assembly_5 /tmp/opencode/0e0PVbek3ILgujJzCpYZm4-please-lOL3vq-20261220/work/penguin-run/penguin-tmp/12589920173031788716/assembly_5_cycle --max-seq-len 200000 --chop-cycle 1 --threads 32 -v 3 
+
+[=================================================================] 973 0s 20ms
+Time for merging to assembly_5_cycle: 0h 0m 0s 1ms
+Time for processing: 0h 0m 0s 41ms
+rmdb /tmp/opencode/0e0PVbek3ILgujJzCpYZm4-please-lOL3vq-20261220/work/penguin-run/penguin-tmp/12589920173031788716/assembly_4_cycle 
+
+Time for processing: 0h 0m 0s 0ms
+STEP: 6
+kmermatcher /tmp/opencode/0e0PVbek3ILgujJzCpYZm4-please-lOL3vq-20261220/work/penguin-run/penguin-tmp/12589920173031788716/assembly_5_noneCycle /tmp/opencode/0e0PVbek3ILgujJzCpYZm4-please-lOL3vq-20261220/work/penguin-run/penguin-tmp/12589920173031788716/pref_6 --sub-mat nucl:nucleotide.out,aa:blosum62.out --alph-size 5 --min-seq-id 0.99 --kmer-per-seq 60 --spaced-kmer-mode 0 --kmer-per-seq-scale 0.100 --adjust-kmer-len 0 --mask 0 --mask-lower-case 0 --cov-mode 0 -k 22 -c 0 --max-seq-len 200000 --hash-shift 67 --split-memory-limit 0 --include-only-extendable 1 --ignore-multi-kmer 1 --threads 32 --compressed 0 -v 3 
+
+kmermatcher /tmp/opencode/0e0PVbek3ILgujJzCpYZm4-please-lOL3vq-20261220/work/penguin-run/penguin-tmp/12589920173031788716/assembly_5_noneCycle /tmp/opencode/0e0PVbek3ILgujJzCpYZm4-please-lOL3vq-20261220/work/penguin-run/penguin-tmp/12589920173031788716/pref_6 --sub-mat nucl:nucleotide.out,aa:blosum62.out --alph-size 5 --min-seq-id 0.99 --kmer-per-seq 60 --spaced-kmer-mode 0 --kmer-per-seq-scale 0.100 --adjust-kmer-len 0 --mask 0 --mask-lower-case 0 --cov-mode 0 -k 22 -c 0 --max-seq-len 200000 --hash-shift 67 --split-memory-limit 0 --include-only-extendable 1 --ignore-multi-kmer 1 --threads 32 --compressed 0 -v 3 
+
+Database size: 973 type: Nucleotide
+
+Generate k-mers list for 1 split
+[=================================================================] 973 0s 22ms
+
+Adjusted k-mer length 22
+Sort kmer 0h 0m 0s 5ms
+Sort by rep. sequence 0h 0m 0s 1ms
+Time for fill: 0h 0m 0s 0ms
+Time for merging to pref_6: 0h 0m 0s 0ms
+Time for processing: 0h 0m 0s 36ms
+rmdb /tmp/opencode/0e0PVbek3ILgujJzCpYZm4-please-lOL3vq-20261220/work/penguin-run/penguin-tmp/12589920173031788716/pref_5 
+
+Time for processing: 0h 0m 0s 0ms
+rescorediagonal /tmp/opencode/0e0PVbek3ILgujJzCpYZm4-please-lOL3vq-20261220/work/penguin-run/penguin-tmp/12589920173031788716/assembly_5_noneCycle /tmp/opencode/0e0PVbek3ILgujJzCpYZm4-please-lOL3vq-20261220/work/penguin-run/penguin-tmp/12589920173031788716/assembly_5_noneCycle /tmp/opencode/0e0PVbek3ILgujJzCpYZm4-please-lOL3vq-20261220/work/penguin-run/penguin-tmp/12589920173031788716/pref_6 /tmp/opencode/0e0PVbek3ILgujJzCpYZm4-please-lOL3vq-20261220/work/penguin-run/penguin-tmp/12589920173031788716/aln_6 --sub-mat nucl:nucleotide.out,aa:blosum62.out --rescore-mode 3 --wrapped-scoring 0 --filter-hits 0 -e 1e-05 -c 0 -a 0 --cov-mode 0 --min-seq-id 0.99 --min-aln-len 0 --seq-id-mode 0 --add-self-matches 0 --sort-results 0 --db-load-mode 0 --threads 32 --compressed 0 -v 3 
+
+[=================================================================] 973 0s 2ms
+Time for merging to aln_6: 0h 0m 0s 1ms
+Time for processing: 0h 0m 0s 24ms
+rmdb /tmp/opencode/0e0PVbek3ILgujJzCpYZm4-please-lOL3vq-20261220/work/penguin-run/penguin-tmp/12589920173031788716/aln_5 
+
+Time for processing: 0h 0m 0s 0ms
+nuclassembleresults /tmp/opencode/0e0PVbek3ILgujJzCpYZm4-please-lOL3vq-20261220/work/penguin-run/penguin-tmp/12589920173031788716/assembly_5_noneCycle /tmp/opencode/0e0PVbek3ILgujJzCpYZm4-please-lOL3vq-20261220/work/penguin-run/penguin-tmp/12589920173031788716/aln_6 /tmp/opencode/0e0PVbek3ILgujJzCpYZm4-please-lOL3vq-20261220/work/penguin-run/penguin-tmp/12589920173031788716/assembly_6 --min-seq-id 0.99 --max-seq-len 200000 --keep-target 1 --threads 32 -v 3 --rescore-mode 3 
+
+Compute assembly.
+[=================================================================] 973 0s 8ms
+Time for merging to assembly_6: 0h 0m 0s 2ms
+
+Done.
+Time for processing: 0h 0m 0s 34ms
+rmdb /tmp/opencode/0e0PVbek3ILgujJzCpYZm4-please-lOL3vq-20261220/work/penguin-run/penguin-tmp/12589920173031788716/assembly_5_noneCycle 
+
+Time for processing: 0h 0m 0s 0ms
+rmdb /tmp/opencode/0e0PVbek3ILgujJzCpYZm4-please-lOL3vq-20261220/work/penguin-run/penguin-tmp/12589920173031788716/assembly_5 
+
+Time for processing: 0h 0m 0s 0ms
+cyclecheck /tmp/opencode/0e0PVbek3ILgujJzCpYZm4-please-lOL3vq-20261220/work/penguin-run/penguin-tmp/12589920173031788716/assembly_6 /tmp/opencode/0e0PVbek3ILgujJzCpYZm4-please-lOL3vq-20261220/work/penguin-run/penguin-tmp/12589920173031788716/assembly_6_cycle --max-seq-len 200000 --chop-cycle 1 --threads 32 -v 3 
+
+[=================================================================] 973 0s 23ms
+Time for merging to assembly_6_cycle: 0h 0m 0s 1ms
+Time for processing: 0h 0m 0s 41ms
+rmdb /tmp/opencode/0e0PVbek3ILgujJzCpYZm4-please-lOL3vq-20261220/work/penguin-run/penguin-tmp/12589920173031788716/assembly_5_cycle 
+
+Time for processing: 0h 0m 0s 0ms
+STEP: 7
+kmermatcher /tmp/opencode/0e0PVbek3ILgujJzCpYZm4-please-lOL3vq-20261220/work/penguin-run/penguin-tmp/12589920173031788716/assembly_6_noneCycle /tmp/opencode/0e0PVbek3ILgujJzCpYZm4-please-lOL3vq-20261220/work/penguin-run/penguin-tmp/12589920173031788716/pref_7 --sub-mat nucl:nucleotide.out,aa:blosum62.out --alph-size 5 --min-seq-id 0.99 --kmer-per-seq 60 --spaced-kmer-mode 0 --kmer-per-seq-scale 0.100 --adjust-kmer-len 0 --mask 0 --mask-lower-case 0 --cov-mode 0 -k 22 -c 0 --max-seq-len 200000 --hash-shift 67 --split-memory-limit 0 --include-only-extendable 1 --ignore-multi-kmer 1 --threads 32 --compressed 0 -v 3 
+
+kmermatcher /tmp/opencode/0e0PVbek3ILgujJzCpYZm4-please-lOL3vq-20261220/work/penguin-run/penguin-tmp/12589920173031788716/assembly_6_noneCycle /tmp/opencode/0e0PVbek3ILgujJzCpYZm4-please-lOL3vq-20261220/work/penguin-run/penguin-tmp/12589920173031788716/pref_7 --sub-mat nucl:nucleotide.out,aa:blosum62.out --alph-size 5 --min-seq-id 0.99 --kmer-per-seq 60 --spaced-kmer-mode 0 --kmer-per-seq-scale 0.100 --adjust-kmer-len 0 --mask 0 --mask-lower-case 0 --cov-mode 0 -k 22 -c 0 --max-seq-len 200000 --hash-shift 67 --split-memory-limit 0 --include-only-extendable 1 --ignore-multi-kmer 1 --threads 32 --compressed 0 -v 3 
+
+Database size: 973 type: Nucleotide
+
+Generate k-mers list for 1 split
+[=================================================================] 973 0s 29ms
+
+Adjusted k-mer length 22
+Sort kmer 0h 0m 0s 5ms
+Sort by rep. sequence 0h 0m 0s 1ms
+Time for fill: 0h 0m 0s 0ms
+Time for merging to pref_7: 0h 0m 0s 0ms
+Time for processing: 0h 0m 0s 45ms
+rmdb /tmp/opencode/0e0PVbek3ILgujJzCpYZm4-please-lOL3vq-20261220/work/penguin-run/penguin-tmp/12589920173031788716/pref_6 
+
+Time for processing: 0h 0m 0s 0ms
+rescorediagonal /tmp/opencode/0e0PVbek3ILgujJzCpYZm4-please-lOL3vq-20261220/work/penguin-run/penguin-tmp/12589920173031788716/assembly_6_noneCycle /tmp/opencode/0e0PVbek3ILgujJzCpYZm4-please-lOL3vq-20261220/work/penguin-run/penguin-tmp/12589920173031788716/assembly_6_noneCycle /tmp/opencode/0e0PVbek3ILgujJzCpYZm4-please-lOL3vq-20261220/work/penguin-run/penguin-tmp/12589920173031788716/pref_7 /tmp/opencode/0e0PVbek3ILgujJzCpYZm4-please-lOL3vq-20261220/work/penguin-run/penguin-tmp/12589920173031788716/aln_7 --sub-mat nucl:nucleotide.out,aa:blosum62.out --rescore-mode 3 --wrapped-scoring 0 --filter-hits 0 -e 1e-05 -c 0 -a 0 --cov-mode 0 --min-seq-id 0.99 --min-aln-len 0 --seq-id-mode 0 --add-self-matches 0 --sort-results 0 --db-load-mode 0 --threads 32 --compressed 0 -v 3 
+
+[================================================================] 973 0s 2ms
+=Time for merging to aln_7: 0h 0m 0s 1ms
+Time for processing: 0h 0m 0s 18ms
+rmdb /tmp/opencode/0e0PVbek3ILgujJzCpYZm4-please-lOL3vq-20261220/work/penguin-run/penguin-tmp/12589920173031788716/aln_6 
+
+Time for processing: 0h 0m 0s 0ms
+nuclassembleresults /tmp/opencode/0e0PVbek3ILgujJzCpYZm4-please-lOL3vq-20261220/work/penguin-run/penguin-tmp/12589920173031788716/assembly_6_noneCycle /tmp/opencode/0e0PVbek3ILgujJzCpYZm4-please-lOL3vq-20261220/work/penguin-run/penguin-tmp/12589920173031788716/aln_7 /tmp/opencode/0e0PVbek3ILgujJzCpYZm4-please-lOL3vq-20261220/work/penguin-run/penguin-tmp/12589920173031788716/assembly_7 --min-seq-id 0.99 --max-seq-len 200000 --keep-target 1 --threads 32 -v 3 --rescore-mode 3 
+
+Compute assembly.
+[=================================================================] 973 0s 5ms
+Time for merging to assembly_7: 0h 0m 0s 2ms
+
+Done.
+Time for processing: 0h 0m 0s 24ms
+rmdb /tmp/opencode/0e0PVbek3ILgujJzCpYZm4-please-lOL3vq-20261220/work/penguin-run/penguin-tmp/12589920173031788716/assembly_6_noneCycle 
+
+Time for processing: 0h 0m 0s 0ms
+rmdb /tmp/opencode/0e0PVbek3ILgujJzCpYZm4-please-lOL3vq-20261220/work/penguin-run/penguin-tmp/12589920173031788716/assembly_6 
+
+Time for processing: 0h 0m 0s 0ms
+cyclecheck /tmp/opencode/0e0PVbek3ILgujJzCpYZm4-please-lOL3vq-20261220/work/penguin-run/penguin-tmp/12589920173031788716/assembly_7 /tmp/opencode/0e0PVbek3ILgujJzCpYZm4-please-lOL3vq-20261220/work/penguin-run/penguin-tmp/12589920173031788716/assembly_7_cycle --max-seq-len 200000 --chop-cycle 1 --threads 32 -v 3 
+
+[=================================================================] 973 0s 24ms
+Time for merging to assembly_7_cycle: 0h 0m 0s 1ms
+Time for processing: 0h 0m 0s 42ms
+rmdb /tmp/opencode/0e0PVbek3ILgujJzCpYZm4-please-lOL3vq-20261220/work/penguin-run/penguin-tmp/12589920173031788716/assembly_6_cycle 
+
+Time for processing: 0h 0m 0s 0ms
+OUTPUT ONLY EXTENDED CONTIGS
+createsubdb /tmp/opencode/0e0PVbek3ILgujJzCpYZm4-please-lOL3vq-20261220/work/penguin-run/penguin-tmp/12589920173031788716/assembly_7_only_assembled_filtered.index /tmp/opencode/0e0PVbek3ILgujJzCpYZm4-please-lOL3vq-20261220/work/penguin-run/penguin-tmp/12589920173031788716/assembly_7 /tmp/opencode/0e0PVbek3ILgujJzCpYZm4-please-lOL3vq-20261220/work/penguin-run/penguin-tmp/12589920173031788716/assembly --subdb-mode 0 
+
+Time for merging to assembly: 0h 0m 0s 0ms
+Time for processing: 0h 0m 0s 2ms
+createhdb /tmp/opencode/0e0PVbek3ILgujJzCpYZm4-please-lOL3vq-20261220/work/penguin-run/penguin-tmp/12589920173031788716/assembly /tmp/opencode/0e0PVbek3ILgujJzCpYZm4-please-lOL3vq-20261220/work/penguin-run/penguin-tmp/12589920173031788716/assembly -v 3 
+
+Time for merging to assembly_h: 0h 0m 0s 0ms
+Time for processing: 0h 0m 0s 0ms
+convert2fasta /tmp/opencode/0e0PVbek3ILgujJzCpYZm4-please-lOL3vq-20261220/work/penguin-run/penguin-tmp/12589920173031788716/assembly /tmp/opencode/0e0PVbek3ILgujJzCpYZm4-please-lOL3vq-20261220/work/penguin-run/penguin-tmp/12589920173031788716/assembly.fasta -v 3 
+
+Start writing file to /tmp/opencode/0e0PVbek3ILgujJzCpYZm4-please-lOL3vq-20261220/work/penguin-run/penguin-tmp/12589920173031788716/assembly.fasta
+Time for processing: 0h 0m 0s 2ms

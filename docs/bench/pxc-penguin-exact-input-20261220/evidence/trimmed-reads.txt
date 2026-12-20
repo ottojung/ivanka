@@ -1,0 +1,13 @@
+# raw reads (manifest low_depth-s003, hash-match)
+48aef1984487c2af761a71a7d020e8e2a11fe43054883b6f2a782d113c7a8a0b  /workspace/ivanka-synthetic-abundance15-464-20261117/low_depth-s003/reads/R1.fastq.gz
+5a7f0cd123c9d52c36ea3c97a272f048546df74108a729bcfbdd87873ad9d16e  /workspace/ivanka-synthetic-abundance15-464-20261117/low_depth-s003/reads/R2.fastq.gz
+
+# trimmed reads reproduced with MiCall 8458f9e5 trim(): skip=('trim.censor',), project_code=None, cutadapt 5.2, adapter files micall/data/adapters_read{1,2}.fasta
+30401e95a81b1982ccc14f73d0b2da4a90eb1ea2305dd2adb5a0bbb9cd3babf4  trim/trimmed1.fastq
+f62454c24ac804907cb1bfc89bc623932d36221384e6715d05806c46e8bca157  trim/trimmed2.fastq
+
+read counts: R1=772 R2=772
+base counts: R1=115687 R2=115640
+
+# trim invocation:
+trim((R1,R2), 'bad-cycles-absent.csv', ('trimmed1.fastq','trimmed2.fastq'), use_gzip=True, skip=('trim.censor',), project_code=None)

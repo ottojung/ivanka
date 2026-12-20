@@ -80,6 +80,10 @@ umi-extension-umi-collapse-experiment = ["umi-multimolecule-strand-experiment"]
 # every distinct read-pair identity. Unplaceable pairs carry no component
 # information; the assigned sample keeps the old absolute floor of 100.
 umi-independent-placed-boundary-experiment = []
+# Experiment: extend the assigned-pair conditioning to the primary-support
+# branch, so the supplementary path is reachable when most pair identities are
+# unplaceable. Implies the placed-boundary decision.
+umi-independent-assigned-denominator-experiment = ["umi-independent-placed-boundary-experiment"]
 # Diagnostic: record only the Hamming-1 UMI collapse merges on stderr. It
 # changes no decision and no assembled output.
 umi-collapse-trace = ["umi-extension-umi-collapse-experiment"]

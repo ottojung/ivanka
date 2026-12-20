@@ -49,11 +49,6 @@ pub(super) fn additional(
     result
 }
 
-// Require distinct pair support for the already emitted sequence, too.
-pub(super) fn primary_supported(masks: &[u16], primary: usize) -> bool {
-    !masks.is_empty()
-        && masks.iter().filter(|&&m| m == 1 << primary).count() * 100 >= masks.len() * 15
-}
-
 mod cover;
-pub(super) use cover::replace;
+mod support;
+pub(super) use {cover::replace, support::primary_supported};

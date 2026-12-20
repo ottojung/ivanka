@@ -42,6 +42,13 @@ class MissingHistoryTests(unittest.TestCase):
                 self.assertFalse(prior.exists())
                 prior.write_bytes(original)
                 restored=s.build_plan(registry,source,root)
-                self.assertEqual(restored["blocked_arms"],0)
-                self.assertEqual(restored["accepted_arms"],1)
+                # The integrity block is gone; Intent 025 now keeps the arm
+                # visibly blocked until its next grant exists.
+                self.assertEqual(restored["blocked_arms"],1)
+                self.assertEqual(restored["blocked"][0]["reason"],
+                                 "retry_grant_missing")
+                self.assertEqual(restored["accepted_arms"],0)
+                self.assertEqual(restored["pending_arms"],1)
+                self.assertEqual([a["alias"] for a in s.resume(restored,root)],
+                                 ["PX-R002"])
                 self.assertNotEqual(s._plan_digest(plan),s._plan_digest(restored))

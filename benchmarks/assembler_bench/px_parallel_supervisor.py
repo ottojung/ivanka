@@ -146,7 +146,7 @@ def _terminal_evidence_proof(root, arm, prior):
     if not isinstance(runner, str) or not sched.SHA256.fullmatch(runner):
         raise ValueError("retry has no launcher log digest")
     attempt = prior.get("attempt")
-    if type(attempt) is not int or not 1 <= attempt <= sched.AUTHORIZED_EXTRA_ATTEMPT:
+    if type(attempt) is not int or not 1 <= attempt <= sched.MAX_ATTEMPT:
         raise ValueError("retry has no canonical attempt")
     output = arm_output_dir(root, arm)
     # Default-deny retirement moves a closed attempt's output into the
@@ -333,8 +333,9 @@ def prepare_parallel_retry(supervisor, arm, prior, request, fingerprint):
     attempt = prior.get("attempt")
     if (request.key != request_key(arm) or prior.get("outcome") != "failure"
             or prior.get("failure_reason") not in sched.INFRASTRUCTURE_FAILURE_REASONS
-            or type(attempt) is not int or not 1 <= attempt < sched.AUTHORIZED_EXTRA_ATTEMPT
-            or (attempt == sched.MAX_INFRA_ATTEMPTS and authz.verify(root,arm) is None)):
+            or type(attempt) is not int or not 1 <= attempt < sched.MAX_ATTEMPT
+            or (attempt >= sched.MAX_INFRA_ATTEMPTS
+                and authz.verify_for_attempt(root, arm, attempt + 1) is None)):
         return False
     try:
         with resource_pool.locked(root/".global-worker.lock",shared=True,blocking=False):
@@ -457,6 +458,14 @@ def execute_arm(supervisor, arm, plan, request, fingerprint):
                 if (sched._receipt_accepted(prior)
                         and not sched._authorized_retry_available(root,arm,prior)):
                     return "already"
+                if (not sched._receipt_accepted(prior)
+                        and not sched._authorized_retry_available(root,arm,prior)
+                        and not sched._ordinary_retry_pending(prior)
+                        and not sched.preserved_success_pending(root,arm,prior)):
+                    # A harness fault before the procedure bound with no next
+                    # grant is waiting, not finished. Never dispatch or
+                    # complete it silently.
+                    raise Deferred("retry_grant_missing")
                 if (not prepare_parallel_retry(supervisor,arm,prior,request,fingerprint)
                         and not supervisor._prepare_retry(arm,prior,prior.get("attempt",1))):
                     raise Deferred(RETRY_PRESERVATION_DEFERRED)

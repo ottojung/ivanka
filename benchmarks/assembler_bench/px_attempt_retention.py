@@ -296,7 +296,7 @@ def _watchdog_terminal(prior, report, cid):
     return (prior.get("outcome") == "failure"
             and prior.get("failure_reason") == "watchdog_evidence_unreadable"
             and type(attempt) is int
-            and 1 <= attempt <= sched.MAX_INFRA_ATTEMPTS
+            and 1 <= attempt <= sched.MAX_ATTEMPT
             and report.get("status") == "failed"
             and isinstance(error, str) and bool(error)
             and isinstance(guard, dict) and guard.get("cid") == cid

@@ -89,8 +89,9 @@ class TornReceiptIndexRecoveryTests(unittest.TestCase):
             torn, peer = arm("PX-R001"), arm("PX-R002")
             stale = torn_index(root, torn)
             plan = build_plan(root)
-            self.assertEqual(plan["blocked_arms"], 0)
-            self.assertEqual(plan["accepted_arms"], 1)
+            self.assertEqual(plan["blocked_arms"], 1)
+            self.assertEqual(plan["blocked"][0]["reason"], "retry_grant_missing")
+            self.assertEqual(plan["accepted_arms"], 0)
             self.assertEqual(plan["pending_arms"], 1)
             self.assertEqual(plan["recovered"], [{
                 "receipt_id": sched.receipt_id(torn),

@@ -168,7 +168,7 @@ class SuccessAdmissionTests(unittest.TestCase):
                                             superseded=superseded)
 
     def test_success_attempt_must_be_a_bounded_retry(self):
-        for attempt in (1, 0, 4, True, "2", None):
+        for attempt in (1, 0, 6, True, "2", None):
             with self.subTest(attempt=attempt):
                 with self.assertRaisesRegex(ValueError, "bounded attempt"):
                     fresh_absence_admission(self.receipt(attempt=attempt),
@@ -188,7 +188,7 @@ class SuccessAdmissionTests(unittest.TestCase):
             {"terminal": True, "outcome": "failure", "attempt": 1}, False)
         with self.assertRaisesRegex(ValueError, "bounded attempt"):
             fresh_absence_admission(
-                {"terminal": True, "outcome": "failure", "attempt": 3}, False)
+                {"terminal": True, "outcome": "failure", "attempt": 6}, False)
 
 
 class SuccessUnsealedIdentityTests(unittest.TestCase):

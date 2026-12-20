@@ -192,6 +192,30 @@ class MetricCacheTests(unittest.TestCase):
                               unavailable_reasons={"ValueError:unavailable":1},
                               next_retry_seconds=300))
 
+    def test_silent_incomplete_measurement_still_backs_off(self):
+        schedule=w.RetrySchedule()
+        cache=Mock()
+        cache.needs_measurement.return_value=True
+        job={**self.src,"kind":"archive","token":self.name}
+        w.apply_results(schedule,[job],[],cache,100)
+        self.assertFalse(schedule.due(self.name,101))
+        self.assertEqual(schedule.summary([self.name],101),
+                         {"unavailable":1,
+                          "unavailable_reasons":{"no_progress":1},
+                          "next_retry_seconds":299})
+        w.apply_results(schedule,[job],[(self.name,"verified",None)],cache,101)
+        self.assertTrue(schedule.due(self.name,102))
+
+    def test_reported_failure_is_scheduled_once(self):
+        schedule=w.RetrySchedule()
+        cache=Mock()
+        cache.needs_measurement.return_value=True
+        job={**self.src,"kind":"archive","token":self.name}
+        w.apply_results(schedule,[job],[(self.name,"unavailable","ValueError:x")],cache,0)
+        self.assertEqual(schedule.failures[self.name],1)
+        self.assertEqual(schedule.summary([self.name],0)["unavailable_reasons"],
+                         {"ValueError:x":1})
+
     def test_cached_partial_archive_proof_is_not_reported_verified(self):
         archive=Mock()
         archive.collect_many.side_effect=ValueError("uncovered final source not yet verified")

@@ -378,6 +378,23 @@ class ObserverTests(unittest.TestCase):
                 self.assertIn("worker_log: ValueError", bad["errors"])
                 self.assertTrue(bad["backlog_attention_needed"])
 
+    def test_carried_metrics_keeps_the_retry_count(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            index, publisher, worker = (root / name for name in ("index", "pub", "worker"))
+            index.write_text('{"entries": {}}')
+            publisher.write_text("VERIFIED_BENCHMARK_DATA_BRANCH " + "a" * 40
+                                 + "\nNEUTRAL_DATA_BRANCH_VERIFIED 2026-12-04T00:00:00Z\n")
+            worker.write_text("READ_METRICS_QUEUE_PROGRESS {not json}\n")
+            prior = {"metrics": {"last_change_epoch": 5, "unavailable": 2,
+                                 "unavailable_reasons": {"ValueError:x": 2}}}
+            result = observer.collect(index, publisher, worker, prior, 10)
+            self.assertEqual(result["metrics"]["unavailable"], 2)
+            self.assertEqual(result["metrics"]["unavailable_reasons"],
+                             {"ValueError:x": 2})
+            self.assertTrue(result["metrics"]["carried"])
+            self.assertIn("worker_log: JSONDecodeError", result["errors"])
+
     def test_metric_coverage_tracks_completed_publication(self):
         def report(measured):
             return "READ_METRICS_PUBLICATION_PROGRESS " + json.dumps({

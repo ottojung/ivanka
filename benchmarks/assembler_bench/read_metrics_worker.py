@@ -150,6 +150,25 @@ def process_group(group):
     return result
 
 
+def apply_results(schedule,group,records,cache,now):
+    """Update the schedule from one group's records without losing a token.
+
+    A measurement can succeed without completing the job (an unchanged
+    partial proof), in which case it reports nothing. That is not progress:
+    keep backing off instead of retrying immediately forever.
+    """
+    reported=set()
+    for token,status,reason in records:
+        reported.add(token)
+        if status=="unavailable":
+            schedule.failed(token,reason or "unknown",now)
+        else:
+            schedule.verified(token)
+    for j in group:
+        if j["token"] not in reported and cache.needs_measurement(j):
+            schedule.failed(j["token"],"no_progress",now)
+
+
 def grouped(cache,schedule,now):
     groups=defaultdict(list)
     for j in cache.jobs():
@@ -266,12 +285,10 @@ def run(options,cache_root,px_root,sibling_path,sibling_pin,workers,*,once=False
                     return
             futures={pool.submit(process_group,g):g for g in batch}
             for future in as_completed(futures):
-                for token,status,reason in future.result():
+                records=future.result()
+                for token,status,reason in records:
                     print("READ_METRICS",token,status,reason or "",flush=True)
-                    if status=="unavailable":
-                        schedule.failed(token,reason or "unknown",time.monotonic())
-                    else:
-                        schedule.verified(token)
+                apply_results(schedule,futures[future],records,cache,time.monotonic())
                 completed+=1
 
 

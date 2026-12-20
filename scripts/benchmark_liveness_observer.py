@@ -774,7 +774,12 @@ def carried_section(previous, name):
         carried["progress_gaps"] = [row for row in gaps
                                     if isinstance(row, dict)
                                     and type(row.get("seconds")) is int]
-    carried["unavailable"] = True
+    if type(carried.get("unavailable")) is int:
+        # The metrics section counts backing-off jobs under this name; keep
+        # the count and mark the carry separately instead of overwriting it.
+        carried["carried"] = True
+    else:
+        carried["unavailable"] = True
     return carried
 
 

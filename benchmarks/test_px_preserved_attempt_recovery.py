@@ -119,9 +119,8 @@ class PreservedAttemptRecoveryTests(unittest.TestCase):
         request = MagicMock(key=parallel.request_key(ARM))
         with patch.object(parallel.sup, "eligibility_fingerprint",
                           return_value="pin"):
-            self.assertEqual(
-                parallel.execute_arm(supervisor, ARM, {}, request, "pin"),
-                "already")
+            with self.assertRaises(parallel.Deferred):
+                parallel.execute_arm(supervisor, ARM, {}, request, "pin")
         supervisor._run_arm.assert_not_called()
         self.assertEqual(sched.verify_receipt(self.root, ARM)["attempt"], 2)
 
@@ -132,7 +131,10 @@ class PreservedAttemptRecoveryTests(unittest.TestCase):
         plan = build_plan(self.root)
         self.assertEqual(plan["retry_recovered"], [{
             "receipt_id": sched.receipt_id(ARM), "attempt": 2}])
-        self.assertEqual((plan["accepted_arms"], plan["pending_arms"]), (1, 0))
+        # The adopted attempt-2 harness fault is reissued under Intent 025,
+        # so it stays visibly blocked until its next grant exists.
+        self.assertEqual((plan["accepted_arms"], plan["pending_arms"]), (0, 0))
+        self.assertEqual(plan["blocked"][0]["reason"], "retry_grant_missing")
         self.assertEqual(sched.verify_receipt(self.root, ARM)["attempt"], 2)
         self.assertEqual(preserved.read_bytes(), preserved_bytes)
 
@@ -141,7 +143,8 @@ class PreservedAttemptRecoveryTests(unittest.TestCase):
         plan = build_plan(self.root)
         self.assertEqual(plan["retry_recovered"], [{
             "receipt_id": sched.receipt_id(ARM), "attempt": 3}])
-        self.assertEqual((plan["accepted_arms"], plan["pending_arms"]), (1, 0))
+        self.assertEqual((plan["accepted_arms"], plan["pending_arms"]), (0, 0))
+        self.assertEqual(plan["blocked"][0]["reason"], "retry_grant_missing")
         self.assertEqual(sched.verify_receipt(self.root, ARM)["attempt"], 3)
         self.assertEqual(preserved.read_bytes(), preserved_bytes)
 
@@ -209,7 +212,8 @@ class PreservedAttemptRecoveryTests(unittest.TestCase):
                                        attempt=1))
         self.resource_path().write_bytes(stale)
         plan = build_plan(self.root)
-        self.assertEqual(plan["accepted_arms"], 1)
+        self.assertEqual(plan["accepted_arms"], 0)
+        self.assertEqual(plan["blocked"][0]["reason"], "retry_grant_missing")
         record = json.loads(self.resource_path().read_bytes())
         self.assertEqual(record["attempt"], 2)
         # A second plan build finds the record current and writes nothing.
@@ -366,11 +370,12 @@ class PreservedSuccessRecoveryTests(unittest.TestCase):
         self.assertEqual(sched.verify_receipt(self.root, ARM)["attempt"], 2)
         self.assertEqual(preserved.read_bytes(), preserved_bytes)
 
-    def test_changed_artifact_keeps_spent_grant_arm_accepted(self):
+    def test_changed_artifact_blocks_spent_grant_arm(self):
         final, _, _ = self.interrupted_extra_success()
         final.write_text("MAX,seed,region,count\nchanged\n")
         plan = build_plan(self.root)
-        self.assertEqual((plan["accepted_arms"], plan["pending_arms"]), (1, 0))
+        self.assertEqual((plan["accepted_arms"], plan["pending_arms"]), (0, 0))
+        self.assertEqual(plan["blocked"][0]["reason"], "retry_grant_missing")
         self.assertEqual(sched.resume(plan, self.root), [])
 
     def test_execute_arm_adopts_spent_grant_success(self):

@@ -83,6 +83,10 @@ def closed_failure(folder, store, *, apply=False):
         else:
             path = sched.receipt_path(root, arm)
             prior = current
+        if number and attempt >= sched.MAX_INFRA_ATTEMPTS:
+            from . import px_retry_authorization as authz
+            if authz.pinned_by_chain(root, arm, attempt):
+                raise ValueError("attempt archive is pinned by a later retry grant")
         if prior.get("outcome") != "failure" or prior.get("output_sha256") is not None:
             raise ValueError("not a failed execution without measured output")
         if number is None and clean_run._retry_preserved(root, arm, prior):

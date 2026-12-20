@@ -532,7 +532,7 @@ def _case(root, name, receipt, assembler, real_data, bindings=None,
     fields["attempt"] = receipt.get("attempt", 1)
     if fields["attempt"] > sched.MAX_INFRA_ATTEMPTS:
         from . import px_retry_authorization as authz
-        record = authz.verify_spent(root, _arm_of(receipt))
+        record = authz.verify_spent_for_receipt(root, _arm_of(receipt), receipt)
         if record is None:
             raise ValueError("PX retry success has no consumed authorization")
         fields["retry_authorization_sha256"] = record["authorization_sha256"]
@@ -550,10 +550,10 @@ def _authorized_supersession(root, receipt, existing, case):
             and existing.get("failure_reason")
             in sched.INFRASTRUCTURE_FAILURE_REASONS
             and case.get("outcome") == "success"
-            and case.get("attempt") == sched.AUTHORIZED_EXTRA_ATTEMPT):
+            and case.get("attempt", 1) > sched.MAX_INFRA_ATTEMPTS):
         return False
     from . import px_retry_authorization as authz
-    record = authz.verify_spent(root, _arm_of(receipt))
+    record = authz.verify_spent_for_receipt(root, _arm_of(receipt), receipt)
     if (record is None
             or case.get("retry_authorization_sha256")
             != record["authorization_sha256"]):

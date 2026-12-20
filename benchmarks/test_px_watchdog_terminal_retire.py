@@ -92,7 +92,7 @@ class WatchdogTerminalBindingTests(unittest.TestCase):
     def test_attempt_outside_ordinary_budget_is_refused(self):
         with TemporaryDirectory() as td:
             root = Path(td).resolve()
-            prior, reports, leases = watchdog_root(root, attempt=3)
+            prior, reports, leases = watchdog_root(root, attempt=6)
             with self.assertRaisesRegex(ValueError, "terminal CID"):
                 attempts._bound_report(root, prior, reports, leases,
                                        allow_watchdog_terminal=True)

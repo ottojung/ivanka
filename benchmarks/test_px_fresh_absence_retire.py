@@ -83,7 +83,7 @@ class FreshAbsenceAdmissionTests(unittest.TestCase):
             fresh_absence_admission(self.receipt(terminal=False), False)
 
     def test_attempt_must_be_a_bounded_int(self):
-        for attempt in (0, 3, True, "1", None):
+        for attempt in (0, 6, True, "1", None):
             with self.assertRaisesRegex(ValueError, "bounded attempt"):
                 fresh_absence_admission(self.receipt(attempt=attempt), False)
 

@@ -206,7 +206,7 @@ def attempt_archive_binding(folder, store, evidence, source):
         raise ValueError("not an exact PX attempt archive")
     tool, alias, attempt = match.groups()
     attempt = int(attempt)
-    if not 1 <= attempt <= sched.AUTHORIZED_EXTRA_ATTEMPT:
+    if not 1 <= attempt <= sched.MAX_ATTEMPT:
         raise ValueError("PX attempt archive is not a bounded attempt")
     cohort = "physical" if alias.startswith("PX-R") else "synthetic"
     ident = f"{tool}-{cohort}-{alias}"
@@ -230,6 +230,10 @@ def attempt_archive_binding(folder, store, evidence, source):
             not in sched.INFRASTRUCTURE_FAILURE_REASONS):
         raise ValueError(
             "PX attempt archive is not a preserved infrastructure failure")
+    if attempt >= sched.MAX_INFRA_ATTEMPTS:
+        from benchmarks.assembler_bench import px_retry_authorization as authz
+        if authz.pinned_by_chain(root, arm, attempt):
+            raise ValueError("PX attempt archive is pinned by a later retry grant")
     sealed = [source[key] for key in ("attempt_receipt", "receipt")
               if key in source]
     if len(sealed) != 1 or sealed[0] != r._hash(receipt_path):
@@ -511,14 +515,14 @@ def fresh_absence_admission(receipt,retry_preserved,*,superseded=None):
     outcome=receipt.get("outcome")
     attempt=receipt.get("attempt")
     if outcome=="failure":
-        if type(attempt) is not int or not 1<=attempt<=sched.MAX_INFRA_ATTEMPTS:
+        if type(attempt) is not int or not 1<=attempt<=sched.MAX_ATTEMPT:
             raise ValueError("fresh absence requires a bounded attempt")
     elif outcome=="success":
         if superseded is not True:
             raise ValueError("fresh absence for success requires a "
                              "superseded canonical seal")
         if (type(attempt) is not int
-                or not 2<=attempt<=sched.AUTHORIZED_EXTRA_ATTEMPT):
+                or not 2<=attempt<=sched.MAX_ATTEMPT):
             raise ValueError("fresh absence requires a bounded attempt")
     else:
         raise ValueError("fresh absence requires a terminal outcome")

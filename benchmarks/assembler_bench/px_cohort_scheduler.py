@@ -103,6 +103,10 @@ FAILURE_REASONS = INFRASTRUCTURE_FAILURE_REASONS | frozenset((
 MAX_INFRA_ATTEMPTS = 2
 # One explicit, separately authorized attempt after the fixed budget is spent.
 AUTHORIZED_EXTRA_ATTEMPT = MAX_INFRA_ATTEMPTS + 1
+# Intent 025 caps an arm at five grants in total. Attempts 4 and 5 are v2 chain
+# authorizations; attempt 3 keeps the original v1 format.
+MAX_GRANTS = 5
+MAX_ATTEMPT = MAX_GRANTS
 MAX_RESERVE = 4 * 1024**3
 MIN_RESERVE = 1024**3
 # MiCall's frozen final MAX consensus artifact, never a raw assembler contig.
@@ -401,6 +405,8 @@ def receipt_path(root, arm):
 
 
 def attempt_path(root, arm, attempt):
+    if type(attempt) is not int or not 1 <= attempt <= MAX_ATTEMPT:
+        raise ValueError("PX attempt is outside the procedure bound")
     return Path(root) / "receipts" / "attempts" / (
         receipt_id(arm) + f".attempt-{attempt:03d}.json")
 
@@ -483,8 +489,8 @@ def _verify_receipt_data(data, arm):
             or data.get("input_sha256") != arm["input_sha256"]):
         raise ValueError("PX receipt is incomplete or not terminal")
     attempt = data.get("attempt", 1)
-    if (not isinstance(attempt, int) or attempt < 1
-            or attempt > AUTHORIZED_EXTRA_ATTEMPT):
+    if (not isinstance(attempt, int) or isinstance(attempt, bool)
+            or attempt < 1 or attempt > MAX_ATTEMPT):
         raise ValueError("PX receipt attempt is invalid")
     if data["outcome"] == "success":
         if not SHA256.fullmatch(data.get("output_sha256") or ""):
@@ -568,7 +574,7 @@ def _verified_receipt_data(root, arm, blob, actual):
 
 def _verify_retry_history(root, arm, data):
     attempt = data.get("attempt", 1)
-    for prior_attempt in range(1, min(attempt, AUTHORIZED_EXTRA_ATTEMPT)):
+    for prior_attempt in range(1, attempt):
         preserved = attempt_path(root, arm, prior_attempt)
         if not preserved.is_file():
             raise MissingRetryHistory(arm, prior_attempt)
@@ -585,9 +591,9 @@ def _verify_retry_history(root, arm, data):
                 or prior.get("outcome") != "failure"
                 or prior.get("failure_reason") not in INFRASTRUCTURE_FAILURE_REASONS):
             raise ValueError("only infrastructure failures may be retried")
-    if attempt == AUTHORIZED_EXTRA_ATTEMPT:
+    if attempt >= AUTHORIZED_EXTRA_ATTEMPT:
         from . import px_retry_authorization as authz
-        if authz.verify_spent(root, arm) is None:
+        if authz.verify_spent_for_receipt(root, arm, data) is None:
             raise ValueError("extra PX attempt is not authorized or consumed")
 
 
@@ -677,7 +683,7 @@ def _preserved_next(root, arm, prior, outcome, confirm=None):
             or prior.get("failure_reason") not in INFRASTRUCTURE_FAILURE_REASONS):
         return None
     attempt = prior.get("attempt", 1)
-    if attempt >= AUTHORIZED_EXTRA_ATTEMPT:
+    if attempt >= MAX_ATTEMPT:
         return None
     preserved = attempt_path(root, arm, attempt + 1)
     if preserved.is_symlink() or not preserved.is_file():
@@ -840,14 +846,18 @@ def _record_outcome(root, arm, output_path, outcome, seconds=None, peak_rss=None
             if not original.is_file():
                 _atomic_write(original, _json_bytes(existing))
             attempt = previous + 1
-        elif failed_infra and previous == MAX_INFRA_ATTEMPTS:
+        elif failed_infra and previous >= MAX_INFRA_ATTEMPTS:
             from . import px_retry_authorization as authz
-            if authz.verify_spent(root, arm) is None:
+            if previous >= MAX_ATTEMPT:
+                raise ValueError("PX procedure grant bound reached")
+            # The grant for the receipt being written must already be consumed
+            # by its pre-spawn marker; a receipt alone never proves a dispatch.
+            if authz.verify_spent_attempt(root, arm, previous + 1) is None:
                 raise ValueError("exhausted PX arm may not be retried without consumed authorization")
             original = attempt_path(root, arm, previous)
             if not original.is_file():
                 _atomic_write(original, _json_bytes(existing))
-            attempt = AUTHORIZED_EXTRA_ATTEMPT
+            attempt = previous + 1
         else:
             raise ValueError("terminal PX arm may not be recomputed or overwritten")
     if outcome not in TERMINAL_OUTCOMES:
@@ -1437,13 +1447,17 @@ def build_plan(registry, source, root, *, provenance_root=None):
                         "receipt_id": receipt_id(arm),
                         "attempt": adopted.get("attempt")})
                     receipt = adopted
+                if receipt is None:
+                    pending.append(arm)
+                    continue
                 accepted = _receipt_accepted(receipt)
-                if accepted and receipt.get("attempt", 1) > 1:
+                success_pending = preserved_success_pending(root, arm, receipt)
+                if receipt.get("attempt", 1) > 1:
                     # Repair derived resource evidence left behind by an
                     # interrupted receipt publication or an earlier adoption.
                     ensure_resource(root, arm, receipt)
                 try:
-                    authorized = accepted and _authorized_retry_available(
+                    authorized = _authorized_retry_available(
                         root, arm, receipt)
                 except ValueError as exc:
                     # A torn or unverifiable grant is authority for nothing.
@@ -1453,15 +1467,21 @@ def build_plan(registry, source, root, *, provenance_root=None):
                                     "reason": "retry_authorization_invalid",
                                     "detail": str(exc)})
                     continue
-                if accepted and not authorized:
-                    if preserved_success_pending(root, arm, receipt):
-                        # The preserved success still needs the dispatching
-                        # posthoc path, which plan construction cannot run.
-                        pending.append(arm)
-                    else:
-                        accepted_ids.append(receipt_id(arm))
-                else:
+                if success_pending:
+                    # The preserved success still needs the dispatching
+                    # posthoc path, which plan construction cannot run.
                     pending.append(arm)
+                elif accepted and not authorized:
+                    accepted_ids.append(receipt_id(arm))
+                elif authorized or _ordinary_retry_pending(receipt):
+                    pending.append(arm)
+                else:
+                    # A harness fault before the fifth grant with no consumed
+                    # or available grant is not a completed arm. Name the
+                    # missing grant so the backlog is observable.
+                    blocked.append({"arm": _arm_identity(arm),
+                                    "reason": "retry_grant_missing",
+                                    "attempt": receipt.get("attempt", 1)})
     plan = {
         "schema": SCHEMA, "qualifying": False,
         "registry_sha256": sha256_file(registry),
@@ -1501,22 +1521,40 @@ def write_checkpoint(root, plan, completed):
 
 
 def _receipt_accepted(receipt):
-    return isinstance(receipt, dict) and not (
-        receipt.get("outcome") == "failure"
-        and receipt.get("failure_reason") in INFRASTRUCTURE_FAILURE_REASONS
-        and receipt.get("attempt", 1) < MAX_INFRA_ATTEMPTS)
+    """Whether a terminal receipt ends the arm instead of awaiting a grant.
+
+    Under Intent 025 a harness fault before the fifth grant counts for
+    nothing: the arm is reissued, so it is neither complete nor a counted
+    outcome. At the five-grant bound P5 records it as unavailable.
+    """
+    if not isinstance(receipt, dict):
+        return False
+    if (receipt.get("outcome") != "failure"
+            or receipt.get("failure_reason") not in INFRASTRUCTURE_FAILURE_REASONS):
+        return True
+    return receipt.get("attempt", 1) >= MAX_ATTEMPT
 
 
 def _authorized_retry_available(root, arm, receipt):
-    """An exhausted infrastructure arm stays pending only once authorized."""
+    """A harness-faulted arm stays dispatchable only with its next grant."""
     if (not isinstance(receipt, dict)
             or receipt.get("outcome") != "failure"
             or receipt.get("failure_reason")
-            not in INFRASTRUCTURE_FAILURE_REASONS
-            or receipt.get("attempt") != MAX_INFRA_ATTEMPTS):
+            not in INFRASTRUCTURE_FAILURE_REASONS):
+        return False
+    attempt = receipt.get("attempt", 1)
+    if attempt < MAX_INFRA_ATTEMPTS or attempt >= MAX_ATTEMPT:
         return False
     from . import px_retry_authorization as authz
-    return authz.verify(root, arm) is not None
+    return authz.verify_next(root, arm) is not None
+
+
+def _ordinary_retry_pending(receipt):
+    """A first harness fault is retried inside the fixed two-attempt budget."""
+    return (isinstance(receipt, dict)
+            and receipt.get("outcome") == "failure"
+            and receipt.get("failure_reason") in INFRASTRUCTURE_FAILURE_REASONS
+            and receipt.get("attempt", 1) == 1)
 
 
 def resume(plan, root):

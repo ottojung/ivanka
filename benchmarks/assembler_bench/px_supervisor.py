@@ -345,14 +345,14 @@ class BackgroundSupervisor:
     def _run_arm(self, arm, plan, completed, *, parallel_request=None, retry_prepared=False):
         existing = sched.verify_receipt(self.root, arm)
         first = 1 if existing is None else existing.get("attempt", 1) + 1
-        for attempt in range(first, sched.AUTHORIZED_EXTRA_ATTEMPT + 1):
+        for attempt in range(first, sched.MAX_ATTEMPT + 1):
             if attempt > sched.MAX_INFRA_ATTEMPTS:
                 if self._stopped():
                     # A drain armed after a previous terminal outcome is not
                     # a completed arm. Leave the retry authorization untouched
                     # and report the explicit boundary to the caller.
                     return "stopped"
-                if authz.verify(self.root, arm) is None:
+                if authz.verify_for_attempt(self.root, arm, attempt) is None:
                     # The grant disappeared after the plan was built. Defer
                     # without marking the arm complete or spawning anything.
                     return "deferred"
@@ -424,7 +424,7 @@ class BackgroundSupervisor:
                 # the shared worker barrier, so admission above and this
                 # consumption are serialized in both dispatch modes.
                 try:
-                    authz.claim(self.root, arm)
+                    authz.claim_attempt(self.root, arm, attempt)
                 except ValueError as exc:
                     logging.warning("PX extra attempt deferred for %s: %s",
                                     sched.receipt_id(arm), exc)
@@ -460,14 +460,20 @@ class BackgroundSupervisor:
             retryable = (receipt.get("outcome") == "failure"
                          and receipt.get("failure_reason")
                          in sched.INFRASTRUCTURE_FAILURE_REASONS)
-            authorized = (retryable
-                          and receipt.get("attempt") == sched.MAX_INFRA_ATTEMPTS
-                          and authz.verify(self.root, arm) is not None)
-            if ((retryable and attempt < sched.MAX_INFRA_ATTEMPTS) or authorized):
-                if parallel_request is not None:
-                    return "retry"
-                if not (self.root / STOP_FILE).is_file():
-                    continue
+            if retryable and attempt < sched.MAX_ATTEMPT:
+                if attempt < sched.MAX_INFRA_ATTEMPTS:
+                    can_continue = True
+                else:
+                    can_continue = authz.verify_next(self.root, arm) is not None
+                if can_continue:
+                    if parallel_request is not None:
+                        return "retry"
+                    if not (self.root / STOP_FILE).is_file():
+                        continue
+                else:
+                    # A harness fault still awaiting its next grant is not a
+                    # completed arm. The plan reports it blocked instead.
+                    return "deferred"
             self._posthoc(arm, case, receipt)
             if receipt.get("outcome") == "success":
                 self._retire_terminal(arm, receipt, report, parallel_request)
@@ -513,11 +519,12 @@ class BackgroundSupervisor:
                 or prior.get("failure_reason")
                 not in sched.INFRASTRUCTURE_FAILURE_REASONS):
             raise ValueError("prior terminal receipt is not a retryable failure")
-        if (prior.get("attempt") == sched.MAX_INFRA_ATTEMPTS
-                and authz.verify(self.root, arm) is None):
+        if (prior.get("attempt") >= sched.MAX_INFRA_ATTEMPTS
+                and authz.verify_for_attempt(
+                    self.root, arm, prior.get("attempt", 1) + 1) is None):
             raise ValueError("exhausted PX attempt is not authorized")
-        if prior.get("attempt") >= sched.AUTHORIZED_EXTRA_ATTEMPT:
-            raise ValueError("no further attempts beyond the authorized retry")
+        if prior.get("attempt") >= sched.MAX_ATTEMPT:
+            raise ValueError("no further attempts beyond the procedure bound")
         # Moving an output directory is unsafe while an earlier invocation
         # may still write to its mounted tree. Use the existing worker lock
         # and durable lease reconciliation before touching any attempt bytes.
@@ -559,6 +566,8 @@ class BackgroundSupervisor:
         """
         base = self.root / "state" / "serial-unrecorded-attempts"
         if base.is_symlink() or (base.exists() and not base.is_dir()):
+            return False
+        if attempt >= sched.MAX_ATTEMPT:
             return False
         later = sched.attempt_path(self.root, arm, attempt + 1)
         if later.exists() or later.is_symlink():

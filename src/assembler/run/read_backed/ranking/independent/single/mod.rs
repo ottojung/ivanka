@@ -40,12 +40,13 @@ fn supplement(
     }
     let placed = masks.iter().filter(|&&m| m != 0).count();
     let exact = masks.iter().filter(|&&m| m == 1 << i).count();
+    #[cfg(not(feature = "umi-independent-placed-boundary-experiment"))]
     if exact < 100 || exact * 10 < placed {
         return None;
     }
     let counts = classify::classify(sequence, &contigs[i], reads, masks.len(), placed, exact, i);
     let repair_cycle = placed * 3 < masks.len() * 2;
-    threshold::accepted(counts, masks.len(), repair_cycle).then_some(Selected {
+    threshold::supplement(counts, masks.len(), placed, exact, repair_cycle).then_some(Selected {
         index: i,
         repair_cycle,
     })

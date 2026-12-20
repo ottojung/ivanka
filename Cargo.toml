@@ -75,6 +75,11 @@ umi-decision-trace-all = ["umi-multimolecule-strand-experiment"]
 # base and pass a copy-ratio guard are copies of one error-split molecule, so
 # they are collapsed before the coordinate gate counts independent evidence.
 umi-extension-umi-collapse-experiment = ["umi-multimolecule-strand-experiment"]
+# Experiment: judge a supplementary disjoint component by its share of the
+# pairs actually assigned to one of the components, not by a fixed fraction of
+# every distinct read-pair identity. Unplaceable pairs carry no component
+# information; the assigned sample keeps the old absolute floor of 100.
+umi-independent-placed-boundary-experiment = []
 # Diagnostic: record only the Hamming-1 UMI collapse merges on stderr. It
 # changes no decision and no assembled output.
 umi-collapse-trace = ["umi-extension-umi-collapse-experiment"]

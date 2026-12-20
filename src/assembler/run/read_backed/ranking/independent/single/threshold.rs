@@ -32,5 +32,33 @@ pub(super) fn accepted(counts: [usize; 4], total: usize, membership: bool) -> bo
     membership && possible_boundary(counts, total)
 }
 
+#[cfg(feature = "umi-independent-placed-boundary-experiment")]
+fn placed_boundary(counts: [usize; 4]) -> bool {
+    let assigned = counts[1] + counts[2];
+    assigned >= 100 && near_boundary(counts[2], assigned)
+}
+
+/// Supplementary-component decision. The historical path requires an absolute
+/// exact count and a majority of every distinct pair; the placed-boundary
+/// experiment keeps the sample floor but conditions abundance on assigned pairs.
+pub(super) fn supplement(
+    counts: [usize; 4],
+    total: usize,
+    placed: usize,
+    exact: usize,
+    repair_cycle: bool,
+) -> bool {
+    #[cfg(feature = "umi-independent-placed-boundary-experiment")]
+    {
+        let _ = (total, repair_cycle);
+        return exact > 0 && exact * 10 >= placed && placed_boundary(counts);
+    }
+    #[cfg(not(feature = "umi-independent-placed-boundary-experiment"))]
+    {
+        let _ = (placed, exact);
+        accepted(counts, total, repair_cycle)
+    }
+}
+
 #[cfg(test)]
 mod tests;

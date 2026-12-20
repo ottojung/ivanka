@@ -29,3 +29,23 @@ fn ambiguity_is_not_missing_evidence_and_high_missingness_is_rejected() {
     assert!(!accepted([400, 8550, 1050, 0], 10000, true));
     assert!(!accepted([100, 8500, 1400, 0], 9999, true));
 }
+
+#[cfg(feature = "umi-independent-placed-boundary-experiment")]
+use super::{placed_boundary, supplement};
+
+#[cfg(feature = "umi-independent-placed-boundary-experiment")]
+#[test]
+fn assigned_share_judges_a_supplementary_component() {
+    // counts = [unknown, primary, other, ambiguous]
+    assert!(placed_boundary([0, 411, 89, 0]));
+    assert!(placed_boundary([0, 440, 60, 0]));
+    assert!(!placed_boundary([0, 441, 59, 0]));
+    assert!(!placed_boundary([0, 40, 5, 0]));
+}
+
+#[cfg(feature = "umi-independent-placed-boundary-experiment")]
+#[test]
+fn supplement_keeps_a_nonzero_exact_floor() {
+    assert!(!supplement([0, 411, 89, 0], 10156, 500, 0, true));
+    assert!(supplement([0, 411, 89, 0], 10156, 500, 89, true));
+}

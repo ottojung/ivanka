@@ -1,9 +1,12 @@
 mod constructor;
+mod prepend;
+mod scan;
 use super::cycle::{next_anchor, repeats, CYCLE_MATCH, CYCLE_MIN_SPACING};
-use std::collections::HashMap;
+use super::FastMap;
 
-// Reuse scanned anchors while a contig only grows on the right. Any
-// left prepend invalidates positions and requires an exact full rescan.
+// Scanned anchors stay valid across growth at either end. Positions are kept
+// relative to an origin that moves with each left prepend, so the result is
+// the one an exact full rescan of the whole contig would return.
 // A repeat found wholly inside the already assembled path must never erase
 // that path's phased sequence when a new extension triggers a cycle scan.
 pub(crate) fn cycle_cut_keeps_prior_path(cut: usize, left: usize, prior: usize) -> bool {
@@ -11,41 +14,31 @@ pub(crate) fn cycle_cut_keeps_prior_path(cut: usize, left: usize, prior: usize) 
 }
 
 pub(crate) struct CycleTracker {
-    first: HashMap<u64, usize>,
+    /// Every scanned position of each anchor, ascending, as `actual - shift`.
+    seen: FastMap<u64, Vec<i64>>,
+    shift: i64,
     scanned: usize,
-    previous: Option<u64>,
 }
 impl CycleTracker {
+    /// `prepended` is the number of bases added at the left end since the
+    /// previous call on this contig (0 when it only grew on the right).
     pub(crate) fn check(
         &mut self,
         seq: &[u8],
         k: usize,
         encode: fn(&[u8]) -> Option<u64>,
-        prepended: bool,
+        prepended: usize,
     ) -> Option<usize> {
-        if prepended {
-            self.first.clear();
-            self.scanned = 0;
-            self.previous = None;
-        }
         if seq.len() < CYCLE_MIN_SPACING + CYCLE_MATCH {
+            *self = Self::new();
             return None;
         }
-        for i in self.scanned..=seq.len() - CYCLE_MATCH {
-            let anchor = next_anchor(seq, i, k, self.previous, encode);
-            self.previous = anchor;
-            let Some(anchor) = anchor else {
-                continue;
-            };
-            if let Some(&j) = self.first.get(&anchor) {
-                if repeats(seq, j, i, k, encode) {
-                    return Some(i + CYCLE_MATCH);
-                }
-            } else {
-                self.first.insert(anchor, i);
-            }
+        if prepended > 0 && self.scanned > 0 {
+            return self.prepend(seq, k, encode, prepended);
         }
-        self.scanned = seq.len() - CYCLE_MATCH + 1;
-        None
+        if prepended > 0 {
+            *self = Self::new();
+        }
+        self.scan_from(seq, k, encode, self.scanned)
     }
 }

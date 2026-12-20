@@ -15,7 +15,7 @@ fn cycle_inside_long_seed_must_not_erase_existing_phased_suffix() {
     seed[3000..3512].copy_from_slice(&motif);
     let mut next = seed.clone();
     next.extend_from_slice(b"ACGT");
-    let cut = CycleTracker::new().check(&next, 31, encode, false).unwrap();
+    let cut = CycleTracker::new().check(&next, 31, encode, 0).unwrap();
     assert!(
         cut < seed.len(),
         "the repeat is wholly inside the prior path"

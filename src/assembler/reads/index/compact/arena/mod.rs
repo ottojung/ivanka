@@ -1,5 +1,4 @@
-use super::{storage, visit_hits, Layout};
-use std::collections::HashMap;
+use super::{storage, visit_hits, FastMap, Layout};
 mod build;
 mod offset;
 use offset::Offset;
@@ -12,7 +11,7 @@ pub(super) struct Bucket<O> {
 }
 #[derive(Default)]
 pub(crate) struct Arena<O> {
-    pub(super) buckets: HashMap<u64, Bucket<O>>,
+    pub(super) buckets: FastMap<u64, Bucket<O>>,
     pub(super) hits: HitArena,
 }
 impl<O: Offset> Arena<O> {

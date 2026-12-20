@@ -1,3 +1,4 @@
+mod base;
 mod consensus;
 pub(crate) use consensus::choose_extension_forked;
 

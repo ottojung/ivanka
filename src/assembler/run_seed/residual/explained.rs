@@ -1,40 +1,47 @@
-use super::{rc, rolling_canonical_kmers, K};
-use std::collections::HashSet;
+use super::{encode, rc, FastMap, K};
 
 /// Exact containment test against the contigs emitted so far.
 pub(super) struct Filter<'a> {
     contigs: &'a [Vec<u8>],
-    kmers: HashSet<u64>,
+    /// Every forward 31-mer start of every contig: a contained read must
+    /// begin at one of the positions of its own first 31-mer.
+    starts: FastMap<u64, Vec<(u32, u32)>>,
 }
 
 impl<'a> Filter<'a> {
     pub(super) fn new(contigs: &'a [Vec<u8>]) -> Self {
-        let kmers = contigs
-            .iter()
-            .flat_map(|c| rolling_canonical_kmers(c))
-            .collect();
-        Self { contigs, kmers }
+        let mut starts: FastMap<u64, Vec<(u32, u32)>> = FastMap::default();
+        for (c, seq) in contigs.iter().enumerate() {
+            for (p, window) in seq.windows(K).enumerate() {
+                if let Some(code) = encode(window) {
+                    starts.entry(code).or_default().push((c as u32, p as u32));
+                }
+            }
+        }
+        Self { contigs, starts }
     }
 
     /// A mate is explained when it, or its reverse complement, occurs
-    /// verbatim in some contig; no approximate match is accepted. A read
-    /// sharing no 31-mer with the emitted contigs cannot be contained, so
-    /// the exact scan is skipped for almost every read.
+    /// verbatim in some contig; no approximate match is accepted.
     pub(super) fn contains(&self, read: &[u8]) -> bool {
-        if read.is_empty() || !self.shares_kmer(read) {
+        if read.is_empty() {
             return false;
         }
         let reverse = rc(read);
-        self.contigs
-            .iter()
-            .any(|c| contains(c, read) || contains(c, &reverse))
+        self.occurs(read) || self.occurs(&reverse)
     }
 
-    fn shares_kmer(&self, read: &[u8]) -> bool {
-        if read.len() < K {
-            return true;
-        }
-        rolling_canonical_kmers(read).any(|k| self.kmers.contains(&k))
+    /// Same answer as scanning every contig window: only positions whose
+    /// 31-mer equals the needle's first 31-mer can hold the needle.
+    fn occurs(&self, needle: &[u8]) -> bool {
+        let Some(code) = needle.get(..K).and_then(encode) else {
+            return self.contigs.iter().any(|c| contains(c, needle));
+        };
+        self.starts.get(&code).is_some_and(|starts| {
+            starts
+                .iter()
+                .any(|&(c, p)| self.contigs[c as usize][p as usize..].starts_with(needle))
+        })
     }
 }
 

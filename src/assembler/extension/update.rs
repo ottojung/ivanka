@@ -28,7 +28,7 @@ pub(super) fn step(
     next.extend_from_slice(&left);
     next.extend_from_slice(&seq);
     next.extend_from_slice(&right);
-    if let Some(cut) = cycles.check(&next, K, encode, !left.is_empty()) {
+    if let Some(cut) = cycles.check(&next, K, encode, left.len()) {
         if !cycle_cut_keeps_prior_path(cut, left.len(), seq.len()) {
             eprintln!("cycle within existing contig; preserving prior phased path");
             return Outcome::Stop(None);

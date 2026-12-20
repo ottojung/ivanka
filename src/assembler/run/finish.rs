@@ -1,11 +1,12 @@
 use super::{
     append_preserving_diversity, canonical_kmer, native_fragments, rolling_canonical_kmers,
-    select_supported_contigs_with_kmers, write_results, write_snv_audit, Reads,
+    select_supported_contigs_with_kmers, write_results, write_snv_audit, FastMap, Reads,
 };
 use std::error::Error;
 mod audit;
 mod reservoir;
 mod sequence;
+mod tandem;
 
 // Selection uses only read-supported contigs. The ordinary FASTA is
 // independent of the optional evidence-only SNV audit, which cannot infer
@@ -45,6 +46,7 @@ pub(super) fn write(
         late_phase_variants,
         mas,
     )?;
+    let count = tandem::split(out, count)?;
     audit::write(audit_path, &audit, &contigs, &reads.seed_counts)?;
     Ok(count)
 }

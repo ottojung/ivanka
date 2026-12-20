@@ -1,4 +1,4 @@
-use super::{visit_hits, Hit, K};
+use super::{visit_hits, FastMap, Hit, K};
 mod arena;
 mod storage;
 use arena::Arena;

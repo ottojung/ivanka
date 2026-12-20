@@ -274,6 +274,40 @@ def wall_seconds_from_attempt(attempt_dir, *, wall_limit=None,
     return float(seconds)
 
 
+WAIT_FAILURE = "podman_wait_exit_code_unavailable"
+
+
+def launcher_verdict(returncode, *, attempt_dir, stderr_path, wall_limit):
+    """Classify the Podman launcher's exit without discarding a real measurement.
+
+    Podman's ``ContainerRun`` discards the error from ``ctr.Wait`` and
+    ``ContainerWaitForExitCode`` substitutes ``ExecErrorCodeNotFound`` (127), so
+    a container that completed can leave the CLI exiting 127 with no diagnostic
+    on stderr. A nonzero exit alone is never success: the retained in-container
+    monotonic record must authorize MiCall exit 0 within the guard, and MiCall's
+    own terminal ``Done.`` line must close the retained log. The caller has
+    already proven exact-CID absence.
+    """
+    if returncode == 0:
+        return {"status": "finished"}
+    if returncode == 127:
+        digest = timing_digest_from_attempt(attempt_dir)
+        seconds = (wall_seconds_from_attempt(
+            attempt_dir, wall_limit=wall_limit, expected_sha256=digest)
+            if digest is not None else None)
+        if seconds is not None:
+            try:
+                lines = Path(stderr_path).read_text(
+                    errors="replace").rstrip().splitlines()
+            except OSError:
+                lines = []
+            if lines and lines[-1].endswith("micall.process_run(): Done."):
+                return {"status": "finished", "seconds": seconds,
+                        "podman_exit_code": 127,
+                        "postrun_wait_failure": WAIT_FAILURE}
+    return {"status": "failed", "failure_reason": f"exit_{returncode}"}
+
+
 def run_guarded_case(plan: dict, original_manifest: dict, *, output_dir, attempt_dir,
                      owner=None, stop_path=None, global_stop_path=None,
                      watchdog_ready=None,
@@ -461,11 +495,21 @@ def run_guarded_case(plan: dict, original_manifest: dict, *, output_dir, attempt
                 state["wall_seconds"] = measured
                 state["timing_sha256"] = timing_sha
                 state["timing_origin"] = TIMING_ORIGIN
-                if state["returncode"] == 0:
-                    state["status"] = "finished"
+                verdict = launcher_verdict(
+                    state["returncode"], attempt_dir=attempt_dir,
+                    stderr_path=stderr,
+                    wall_limit=int(plan["guard"]["wall_seconds"]))
+                state["status"] = verdict["status"]
+                if verdict["status"] == "finished":
+                    if verdict.get("podman_exit_code") is not None:
+                        # Preserve the launcher's real code: the measurement is
+                        # authorized by the independent in-container record.
+                        state["podman_exit_code"] = verdict["podman_exit_code"]
+                        state["postrun_wait_failure"] = verdict[
+                            "postrun_wait_failure"]
+                        state["returncode"] = 0
                 else:
-                    state.update(status="failed",
-                                 failure_reason=f"exit_{state['returncode']}")
+                    state["failure_reason"] = verdict["failure_reason"]
             except (ValueError, GuardExceeded, OSError) as exc:
                 state.update(status="failed",
                              failure_reason=f"unmount_unverified:{exc}"[:320])
@@ -518,6 +562,10 @@ def run_guarded_case(plan: dict, original_manifest: dict, *, output_dir, attempt
             log_hashes[path.name] = hashlib.sha256(path.read_bytes()).hexdigest()
     state["log_sha256"] = log_hashes
     state["log_observation"] = {"terminal": True, "reason": None}
+    if state.get("podman_exit_code") is not None:
+        state["log_observation"].update({
+            "launcher_exit_code": state["podman_exit_code"],
+            "postrun_wait_failure": state["postrun_wait_failure"]})
     return state
 
 

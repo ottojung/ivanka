@@ -108,6 +108,9 @@ No check in this table can be repaired by an agent in this increment:
 ## 4. Owner decisions (unchanged)
 
 1. `penguin-stitcher-memory`: `approve-corrected` / `approve-10GB` / `reject`.
+   `approve-10GB` covers H's assumed projection (`126,902,728 B` margin) but
+   not W's: `W = 9 GB` at that cap is `873,097,272 B` short, and covering W
+   needs `H >= 10,970,108,080 B` (`970,108,080 B` above the cap).
 2. `watchdog-wall-ceiling`: `approve-grant-bound` / `reject`.
 3. `stitcher-A-floor`: `restore-16GiB` / `amend-invariant`. The never-lower
    invariant was integrated at `9214e11` (2026-12-12T04:14:44Z) and says A may

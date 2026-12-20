@@ -95,9 +95,14 @@ like the wall and independently of it.
   over 0.5 s is `92,274,688 B` (1 s: `146,276,352 B`; 2 s: `150,290,432 B`;
   largest single 20 ms step: `47,185,920 B`). The separation needed to see the
   guard before the hard cap is therefore about one interval, not 10% of H.
-- Under the assumed projection, covering W requires `H > 9,873,097,272 B`
-  and at most `126,902,728 B` of separation: one interval fits
-  (`34,628,040 B` spare), two intervals do not (`57,646,648 B` short).
+- Under the assumed projection the 10 GB H cap covers it by
+  `126,902,728 B`: one watchdog interval fits (`34,628,040 B` spare), two
+  do not (`57,646,648 B` short). That margin belongs to H, not W. At the
+  same cap `W = floor(0.9 H) = 9,000,000,000 B` is `873,097,272 B` short of
+  the projection, and making W cover it requires
+  `H >= ceil(10 * 9,873,097,272 / 9) = 10,970,108,080 B`, which is
+  `970,108,080 B` above the cap. The `approve-10GB` option therefore
+  resolves the H projection only; it cannot resolve the W one.
 
 `0.9` is a policy margin roughly nine times the measured one-interval
 overshoot. It is defensible as conservatism, but it is not derived from the

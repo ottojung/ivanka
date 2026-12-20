@@ -366,3 +366,80 @@ policy, not data; A = 1.2 V is decided. The machine record is
 `evidence/parameter-derivation.json` (`derive_parameters.py`, 18 tests in
 `test_derive_parameters.py`). No benchmark resource profile, registry,
 receipt, image, frozen MiCall source or PX arm changed.
+
+## Exact-input checker continuation (2026-12-20): projection non-identifiability
+
+Owner: `agent-KiEDQwPxOFR78AvndsQWhp-theaters`
+Host: marceline-dev (verified)
+Policy base: origin/main `fae51c77fcc41c790caac21f857fcb9a45571710`
+`AGENTS.md` sha256 `a51b6a63...`; Intent 021 sha256 `9205af50...` (read)
+
+This continues the 2026-12-14 exact-input record. No sealed run was repeated:
+the 544-contig input `088a26ed...` is retained in
+`docs/bench/pxc-penguin-exact-input-20261220/unstitched_contigs.fasta`, and the
+checker reproduces the same `9 hold / 7 fail`.
+
+### The container projection is not identifiable
+
+The assumed container/host ratio pairs ONE censored container peak (the
+PX-H292 arm OOM-killed at its 4 GB cap) with a host peak of a DIFFERENT input.
+The measured host peak is not monotone in contig count, so no curve point is
+a privileged denominator. Exact ceilings for the exact-input host peak
+`6,451,040,256 B`:
+
+| curve point | host peak (B) | assumed ratio | projected container need (B) |
+|---|---:|---:|---:|
+| stitcher-20 | 793,300,992 | 5.0423x | 32,527,995,777 |
+| stitcher-50 | 1,661,792,256 | 2.4071x | 15,528,109,019 |
+| stitcher-100-abort9g | 2,725,310,464 | 1.4677x | 9,468,459,341 |
+| stitcher-100 | 2,901,581,824 | 1.3786x | 8,893,249,573 |
+| stitcher-full | 2,613,616,640 | 1.5305x | 9,873,097,272 |
+
+The projection spans `8,893,249,573..32,527,995,777 B`; `1.530466x` is one
+arbitrary choice, not a measurement. The checker now reports every pairing and
+`identifiable: false` (`check_exact_input.container_projection`), and
+`test_check_exact_input.py` pins the integers.
+
+### The 10 GB cap covers H's projection, not W's
+
+At the `10,000,000,000 B` H cap, `W = floor(0.9 H) = 9,000,000,000 B` is
+`873,097,272 B` below the `9,873,097,272 B` projection. Because
+`floor(0.9 H) >= projection` exactly when `H >= ceil(10 * projection / 9)`,
+covering W needs `H >= 10,970,108,080 B`, which is `970,108,080 B` above the
+cap. `approve-10GB` therefore resolves the H projection only. Two checks in
+`derive_parameters.py` used to be named for W while computing the H cap
+margin; they are now named `H.cap_minus_projection_*`, and the exact W checks
+`W.at_10GB_cap_covers_assumed_container_projection` and
+`H.required_for_W_to_cover_assumed_container_projection` are recorded. The
+`PARAMETER_DERIVATION.md` W bullet had repeated the H-margin/W conflation and
+is corrected.
+
+### The monotone failure is a data property, not a checker defect
+
+Completed points, sorted by contigs: 20 -> 793,300,992 B; 50 -> 1,661,792,256;
+100 -> 2,901,581,824; 526 -> 2,613,616,640; exact 544 -> 6,451,040,256. Both
+100 -> 526 and 526 -> 544 refute contig-count monotonicity. No rule can make
+the data monotone; the design response is the input-hash grant precondition.
+The check is computed from the data (including the exact input and naming the
+excluded non-zero-exit point), never hard-coded.
+
+### Watchdog: exact owner request
+
+The three watchdog failures are arithmetic facts under the deployed ceilings
+(`benchmarks/fail_closed_guard/watchdog.py`): `RSS_LIMIT = 4_000_000_000`
+(line 31), `DEFAULT_WALL_SECONDS = 2400` (line 32), clamped at lines 913-914;
+also `watchdog_contract.py:120` and `copy_overlay.py:440,443`. Measured
+`S0 = 2,685.2 s`, so even the stitcher alone exceeds the wall clamp by
+`285.2 s`; the corrected `T = 3,854 s` exceeds it by `1,454 s`. No agent may
+change a policy ceiling. The owner request is to add, at one named grant
+boundary: a wall ceiling `>= 3,854 s` (minimum sound `2,686 s`; `S0 + 900` is
+`3,586 s`) and an RSS ceiling `>= 8,063,800,320 B` (or `>= 10,000,000,000 B`
+if the 10 GB H option is chosen). Without both, no pilot on this input is
+realizable.
+
+New record: `evidence/exact-input-checks-retained-20261220.json` (same
+`9 hold / 7 fail`, with the projection range and cap arithmetic). The
+`test_derive_parameters.py` suite is now 21 tests and
+`test_check_exact_input.py` adds 15. No benchmark resource profile, guard
+ceiling, admission path, registry row, receipt, lease, STOP, image or frozen
+MiCall source was changed. SAVAGE remains P3-deferred.

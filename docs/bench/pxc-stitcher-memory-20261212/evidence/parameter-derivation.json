@@ -204,14 +204,24 @@
       "arithmetic": "H-W=806380032 vs 2*92274688=184549376"
     },
     {
-      "check": "W.cap_minus_projection_covers_one_interval",
+      "check": "H.cap_minus_projection_covers_one_interval",
       "holds": true,
       "arithmetic": "cap-projection=126902728 >= 92274688 (spare 34628040 B)"
     },
     {
-      "check": "W.cap_minus_projection_covers_two_intervals",
+      "check": "H.cap_minus_projection_covers_two_intervals",
       "holds": false,
       "arithmetic": "cap-projection=126902728 < 184549376 (short 57646648 B)"
+    },
+    {
+      "check": "W.at_10GB_cap_covers_assumed_container_projection",
+      "holds": false,
+      "arithmetic": "W at cap=floor(0.9*10000000000)=9000000000 vs projection=9873097272; shortfall=873097272 B"
+    },
+    {
+      "check": "H.required_for_W_to_cover_assumed_container_projection",
+      "holds": false,
+      "arithmetic": "smallest H with floor(0.9*H) >= projection: H=10970108080; cap=10000000000; above cap by 970108080 B"
     },
     {
       "check": "W.rule_is_data_derived",
@@ -308,7 +318,9 @@
       "H.inflation_has_measured_upper_bound",
       "H.sufficient_value_provable",
       "W.covers_assumed_container_projection",
-      "W.cap_minus_projection_covers_two_intervals",
+      "H.cap_minus_projection_covers_two_intervals",
+      "W.at_10GB_cap_covers_assumed_container_projection",
+      "H.required_for_W_to_cover_assumed_container_projection",
       "W.rule_is_data_derived",
       "H.realizable_under_watchdog_rss_ceiling",
       "W.realizable_under_watchdog_rss_ceiling",

@@ -29,6 +29,10 @@ PX_SUPERVISOR_STATUSES = ("advanced", "idle", "deferred", "stopped", "replan", "
 PX_SUPERVISOR_MODES = ("parallel", "serial")
 PX_SUPERVISOR_ROWS = 256
 PX_SUPERVISOR_TEXT = 160
+# One cycle document is a few kilobytes. Refuse a corrupt or unrelated file
+# before parsing it, and allow only ordinary clock skew in its timestamp.
+PX_SUPERVISOR_BYTES = 4 * 1024 * 1024
+PX_SUPERVISOR_SKEW = 5 * 60
 # The publisher keeps this bounded history itself; the observer re-bounds it
 # so a corrupt or foreign document cannot grow the status without limit.
 PUBLISHER_CYCLE_HISTORY = 20
@@ -286,7 +290,10 @@ def px_supervisor_observation(path, now):
     an arm's terminal state. A malformed document is reported as unavailable
     rather than repaired or trusted, and every list is re-bounded here.
     """
-    document = json.loads(Path(path).read_text())
+    path = Path(path)
+    if path.stat().st_size > PX_SUPERVISOR_BYTES:
+        raise ValueError("PX supervisor status document is too large")
+    document = json.loads(path.read_text())
     if (not isinstance(document, dict)
             or document.get("schema") != PX_SUPERVISOR_SCHEMA):
         raise ValueError("invalid PX supervisor status schema")
@@ -298,6 +305,8 @@ def px_supervisor_observation(path, now):
     if (type(epoch) is not int or epoch < 0
             or type(remaining) is not int or remaining < 0):
         raise ValueError("invalid PX supervisor clock or remaining count")
+    if epoch > now + PX_SUPERVISOR_SKEW:
+        raise ValueError("PX supervisor clock is in the future")
     fields = {"deferred": ("arm", "reason"),
               "blocked": ("arm", "reason", "missing_attempt"),
               "safety_gates": ("gate", "state", "stop", "reason")}
@@ -316,7 +325,8 @@ def px_supervisor_observation(path, now):
                     clean[key] = item[:PX_SUPERVISOR_TEXT]
                 elif key == "missing_attempt" and type(item) is int:
                     clean[key] = item
-            kept.append(clean)
+            if clean:
+                kept.append(clean)
         return kept
     deferred, blocked = rows("deferred"), rows("blocked")
     gates = rows("safety_gates")

@@ -566,12 +566,9 @@ def start_parallel(supervisor, *, dispatch_cls=Dispatcher):
         Only arms still deferred in this result keep a reason; a retry that
         completed after its cooldown is not a backlog entry.
         """
-        live = set(result.get("deferred") or ())
         supervisor_status.publish(
             root, result, mode="parallel", now=int(time.time()),
-            deferred_reasons={key: reason
-                              for key, reason in deferred_reasons.items()
-                              if key in live},
+            deferred_reasons=supervisor_status.live_reasons(result, deferred_reasons),
             safety_gates=safety_gates)
         return result
 

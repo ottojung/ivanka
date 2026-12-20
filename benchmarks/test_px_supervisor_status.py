@@ -78,6 +78,27 @@ class DocumentTests(unittest.TestCase):
             self.assertEqual([p.name for p in (root / "state").iterdir()],
                              ["supervisor-status.json"])
 
+    def test_failed_publish_is_advisory_and_leaves_no_temporary(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            result = {"status": "idle"}
+            with patch.object(status.sched.os, "replace",
+                              side_effect=OSError("no space")):
+                self.assertIsNone(status.publish(
+                    root, result, mode="parallel", now=1))
+            self.assertEqual(result, {"status": "idle"})
+            self.assertEqual(list((root / "state").iterdir()), [])
+
+    def test_reasons_of_no_longer_deferred_arms_are_dropped(self):
+        reasons = {"px:ray-physical-PX-R001": "retry preservation",
+                   "px:minia-physical-PX-R159": "deferred"}
+        self.assertEqual(
+            status.live_reasons({"deferred": ["px:minia-physical-PX-R159"]},
+                                reasons),
+            {"px:minia-physical-PX-R159": "deferred"})
+        self.assertEqual(status.live_reasons({"deferred": []}, reasons), {})
+        self.assertEqual(status.live_reasons({"deferred": ["px:x"]}, None), {})
+
 
 class ParallelPublicationTests(unittest.TestCase):
     def _supervisor(self, root):

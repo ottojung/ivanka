@@ -69,6 +69,19 @@ def blocked_rows(blocked):
     return rows
 
 
+def live_reasons(result, deferred_reasons):
+    """Keep reasons only for arms the cycle still reports as deferred.
+
+    A retry can be deferred, wait out its cooldown and complete in the same
+    long cycle; its old reason must not survive as a backlog entry.
+    """
+    live = set(result.get("deferred") or ()) if isinstance(result, dict) else set()
+    if not isinstance(deferred_reasons, dict):
+        return {}
+    return {key: reason for key, reason in deferred_reasons.items()
+            if key in live}
+
+
 def document(result, *, mode, now, deferred_reasons=(), safety_gates=()):
     """One validated cycle document; raises on a programmer error, never writes.
 

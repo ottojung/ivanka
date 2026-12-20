@@ -169,3 +169,29 @@ resource-policy owner decision as the wall and must be added to the
 grant-bound change surface before any pilot can run. The machine record is
 `evidence/parameter-derivation.json` (`bounds.RSS_ceiling`), pinned by
 `test_derive_parameters` and `test_design_validation`.
+
+## 7. Memory-honesty repairs to the runner (2026-12-15)
+
+Two defects in `bounded_stitcher.run_bounded`'s measure record were found and
+fixed here, each with a focused test. Neither changes a benchmark resource
+profile, a watchdog ceiling or a design parameter.
+
+1. **`child_ru_maxrss_bytes` was process-wide, not per-run.**
+   `resource.getrusage(RUSAGE_CHILDREN).ru_maxrss` is a high-water mark over
+   every child the interpreter ever reaped, so a second bounded run in the
+   same process inherited the first run's peak and could overstate its own.
+   The runner now reaps with `os.wait4` and records that child's own rusage.
+   Test: `test_child_ru_maxrss_is_per_run_not_cumulative`.
+2. **No fail-closed check for the RSS ceiling.** `require_realizable_wall`
+   refused a wall the watchdog clamps, but H and W are clamped by
+   `RSS_LIMIT = 4,000,000,000` for exactly the same reason (section 6).
+   `require_realizable_rss` (CLI `--require-realizable-rss`) now refuses
+   before any output directory is created when the hard or soft limit exceeds
+   that ceiling. Tests: `test_require_realizable_rss_refuses_before_start`,
+   `test_require_realizable_rss_refuses_when_only_hard_exceeds`,
+   `test_require_realizable_rss_allows_exact_ceiling`,
+   `test_cli_require_realizable_rss_refuses_before_creating_output`.
+
+The A floor conflict (the 12 GiB rule versus the 16 GiB never-lower
+invariant) is recorded as the open `stitcher-A-floor` owner decision in
+section 4, not silently resolved here.

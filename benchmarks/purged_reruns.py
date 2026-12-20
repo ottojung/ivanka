@@ -2327,26 +2327,60 @@ def _require(condition, message):
         raise ValueError(message)
 
 
+def _published_evidence(version):
+    """Every evidence digest the version publishes, as a case or later attempt."""
+    return {row.get("evidence_sha256")
+            for group in ("cases", "other_attempts")
+            for row in version.get(group, [])}
+
+
+def _is_pinned(row, evidence, outcome, variant):
+    return (row.get("evidence_sha256") == evidence
+            and row.get("outcome") == outcome
+            and row.get("input_sha256") == variant
+            and row.get("input_variant") == variant)
+
+
 def counted_cases(version, decisions=None):
-    """The version's primary cases with every pinned rerun swapped in."""
+    """The version's primary cases with every pinned rerun swapped in.
+
+    A pin can name a rerun published after this version was signed. When the
+    version has neither side of the pin, or still has the published primary
+    without the rerun, the pin does not apply and the primary is kept, so a
+    same-snapshot refresh does not fail on pins added later. Evidence that is
+    present but inconsistent still fails closed.
+    """
     decisions = COUNTED_PURGED_RERUNS if decisions is None else decisions
     cases = list(version.get("cases", []))
     identity = version.get("identity")
+    published = _published_evidence(version)
     for (key_identity, cohort, alias), pins in decisions.items():
         if key_identity != identity:
             continue
+        variant = pins["input_sha256"]
+        counted = pins["counted_evidence_sha256"]
+        replaced = pins["replaced_evidence_sha256"]
         where = [i for i, c in enumerate(cases)
                  if c.get("cohort") == cohort and c.get("canonical_alias") == alias]
+        if not where:
+            _require(counted not in published and replaced not in published,
+                     f"counted rerun {alias}: published case missing")
+            continue  # this signed version predates the pin
         _require(len(where) == 1, f"counted rerun {alias}: published case missing")
         current = cases[where[0]]
-        variant = pins["input_sha256"]
-        _require(current.get("evidence_sha256") == pins["replaced_evidence_sha256"]
-                 and current.get("outcome") == pins.get("replaced_outcome", "success")
-                 and current.get("input_sha256") == variant
-                 and current.get("input_variant") == variant,
-                 f"counted rerun {alias}: published case changed")
+        if not _is_pinned(current, replaced, pins.get("replaced_outcome", "success"),
+                          variant):
+            # A version that already carries the counted outcome as its primary
+            # has this pin applied; any other value is drift.
+            _require(_is_pinned(current, counted, pins["counted_outcome"], variant),
+                     f"counted rerun {alias}: published case changed")
+            continue
         later = [a for a in version.get("other_attempts", [])
-                 if a.get("evidence_sha256") == pins["counted_evidence_sha256"]]
+                 if a.get("evidence_sha256") == counted]
+        if not later:
+            _require(counted not in {c.get("evidence_sha256") for c in cases},
+                     f"counted rerun {alias}: rerun missing")
+            continue  # the version was signed before the rerun was published
         _require(len(later) == 1, f"counted rerun {alias}: rerun missing")
         later = later[0]
         _require(later.get("cohort") == cohort and later.get("canonical_alias") == alias

@@ -54,6 +54,37 @@ class PurgedRerunCountingTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "published case changed"):
             pr.counted_cases(self.version, self.decisions)
 
+    def test_pin_older_than_the_snapshot_keeps_the_primary(self):
+        # The replaced case is published but the rerun is not: keep the primary.
+        self.assertEqual(pr.counted_cases(dict(self.version, other_attempts=[]),
+                                          self.decisions), self.version["cases"])
+        # Neither side of the pin is published yet: keep the unrelated case.
+        self.assertEqual(pr.counted_cases(dict(self.version, cases=[self.other],
+                                              other_attempts=[]),
+                                          self.decisions), [self.other])
+
+    def test_present_pin_evidence_without_its_case_fails_closed(self):
+        # The counted rerun is present as an attempt under another alias.
+        with self.assertRaisesRegex(ValueError, "published case missing"):
+            pr.counted_cases(dict(self.version, cases=[self.other],
+                                  other_attempts=[dict(self.rerun, canonical_alias="H024")]),
+                             self.decisions)
+        # The replaced evidence is present although its case is gone.
+        with self.assertRaisesRegex(ValueError, "published case missing"):
+            pr.counted_cases(dict(self.version, cases=[self.other],
+                                  other_attempts=[self.primary]),
+                             self.decisions)
+
+    def test_duplicate_published_case_fails_closed(self):
+        version = dict(self.version, cases=[self.other, self.primary, dict(self.primary)])
+        with self.assertRaisesRegex(ValueError, "published case missing"):
+            pr.counted_cases(version, self.decisions)
+
+    def test_already_counted_primary_is_kept(self):
+        version = dict(self.version, cases=[self.other, self.rerun], other_attempts=[])
+        self.assertEqual(pr.counted_cases(version, self.decisions),
+                         [self.other, self.rerun])
+
     def test_drift_fails_closed(self):
         for change, message in (
                 ({"evidence_sha256": "9"*64}, "published case changed"),
@@ -63,10 +94,6 @@ class PurgedRerunCountingTests(unittest.TestCase):
                 version = dict(self.version, cases=[self.other, dict(self.primary, **change)])
                 with self.assertRaisesRegex(ValueError, message):
                     pr.counted_cases(version, self.decisions)
-        with self.assertRaisesRegex(ValueError, "rerun missing"):
-            pr.counted_cases(dict(self.version, other_attempts=[]), self.decisions)
-        with self.assertRaisesRegex(ValueError, "published case missing"):
-            pr.counted_cases(dict(self.version, cases=[self.other]), self.decisions)
         for change in ({"input_sha256": "9"*64}, {"canonical_alias": "H024"},
                        {"cohort": "real"}):
             with self.subTest(change=change):

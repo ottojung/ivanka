@@ -4,9 +4,10 @@ mod consensus;
 mod extend;
 mod nest;
 mod select;
+#[cfg(test)]
+mod tests;
 
-use extend::terminal;
-use select::longest;
+use {extend::terminal, select::longest};
 
 const MAX_POLISH: usize = 512;
 /// Short fragments have no near-complete terminal tract to recover, and a
@@ -14,7 +15,9 @@ const MAX_POLISH: usize = 512;
 const MIN_POLISH_LENGTH: usize = 1000;
 
 pub(in super::super) fn polish(entries: &mut [Entry], reads: &Reads) {
-    let Some(dominant) = longest(entries) else { return; };
+    let Some(dominant) = longest(entries) else {
+        return;
+    };
     for index in 0..entries.len() {
         if entries[index].1.len() >= MIN_POLISH_LENGTH {
             extend_entry(entries, index, reads);
@@ -48,5 +51,9 @@ fn extend_entry(entries: &mut [Entry], index: usize, reads: &Reads) {
         joined.append(&mut sequence);
         sequence = joined;
     }
-    if !entries.iter().enumerate().any(|(i, (_, other))| i != index && select::canonical(other) == select::canonical(&sequence)) { entries[index].1 = sequence; }
+    if !entries.iter().enumerate().any(|(i, (_, other))| {
+        i != index && select::canonical(other) == select::canonical(&sequence)
+    }) {
+        entries[index].1 = sequence;
+    }
 }

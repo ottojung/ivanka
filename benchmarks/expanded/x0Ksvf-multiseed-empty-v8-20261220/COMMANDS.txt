@@ -1,0 +1,75 @@
+# v8 command log (run on marceline-dev, 2026-12-20 UTC)
+
+ROOT=/tmp/opencode/6gk1lK2A-x0Ksvf-multiseed-20261220
+REPO=$ROOT/ivanka
+EVD=$ROOT/evidence
+VENV=/workspace/micall-frozen-seven-20261117/bench-ci-venv/bin/python
+
+hostname   # marceline-dev
+
+# isolated clone and branch
+git clone --filter=blob:none --no-checkout https://github.com/ottojung/ivanka.git $REPO
+cd $REPO
+git fetch origin main work/x0Ksvf-cap-semantics-v7-20261220
+git checkout -b work/x0Ksvf-multiseed-empty-v8-20261220 84611ffcd90fa224ad65136463558d8efefb45c3
+git rev-parse origin/main   # 3b80fc66abdc02be672c54390c9fa6666ab7ef5f
+sha256sum AGENTS.md docs/intents/021-alignment-ram-qualification.md
+
+# recovery-first: v7 bundle, read-only, no arm rerun
+cd /tmp/opencode/1CF3eEmo-x0Ksvf-pcr-jackpot-20261220/evidence
+sha256sum -c SHA256SUMS   # 45/45 OK, rc 0
+
+# predeclaration hash and board post BEFORE any v8 case or arm
+cd $REPO/benchmarks/expanded
+sha256sum PREDECLARATION-multiseed-empty-v8-20261220.md
+# bd2b8a9d127c28f6aa8b19c070b6b83831ee18ecf8bc9f1b95ad8bdadcaccf08
+antonina board comment --id x0KsvfS2hPqfj2ZTQlaQW7-cunning \
+  --author agent-6gk1lK2AZQuITujnMtVEgB-parted \
+  --body "$(cat $ROOT/prereg-comment.txt)" --json
+# posted 2026-12-20T12:51:49Z
+git add benchmarks/expanded/PREDECLARATION-multiseed-empty-v8-20261220.md \
+        benchmarks/expanded/PREDECLARATION-multiseed-empty-v8-20261220.sha256
+git commit -S   # 606118e8854d9626ed722a92ab7863d66b9d5719
+git push -u origin work/x0Ksvf-multiseed-empty-v8-20261220
+
+# release binaries from 84611ff, CARGO_TARGET_DIR outside the repo
+export CARGO_TARGET_DIR=$ROOT/target CARGO_INCREMENTAL=0
+cargo build --release --bin ivanka
+cargo build --release --bin ivanka --features umi-multimolecule-strand-experiment
+cargo build --release --bin ivanka --features umi-copy-cap-128
+cargo build --release --bin ivanka --features umi-decision-trace
+# copied to $EVD/bin/ivanka-{off,on64,on128,trace}
+
+# 51 declared arms (50 cells plus one determinism repeat)
+cd $REPO
+PYTHONPATH=.:benchmarks python3 -m benchmarks.expanded.multiseed_empty_v8 \
+  --data-root $ROOT/data --out $EVD/out \
+  --off-bin $EVD/bin/ivanka-off --on64-bin $EVD/bin/ivanka-on64 \
+  --on128-bin $EVD/bin/ivanka-on128 --trace-bin $EVD/bin/ivanka-trace
+# one host SIGKILL after 34 records; identical command relaunched per the
+# predeclared kill rule, digest-verified records skipped, remaining arms ran
+PYTHONPATH=.:benchmarks python3 -m benchmarks.expanded.multiseed_empty_v8 \
+  --data-root $ROOT/data --out $EVD/out \
+  --off-bin $EVD/bin/ivanka-off --on64-bin $EVD/bin/ivanka-on64 \
+  --on128-bin $EVD/bin/ivanka-on128 --trace-bin $EVD/bin/ivanka-trace
+# first scoring attempt failed (no Biopython in default python); no arm rerun
+PYTHONPATH=.:benchmarks $VENV -m benchmarks.expanded.multiseed_empty_v8 \
+  --data-root $ROOT/data --out $EVD/out \
+  --off-bin $EVD/bin/ivanka-off --on64-bin $EVD/bin/ivanka-on64 \
+  --on128-bin $EVD/bin/ivanka-on128 --trace-bin $EVD/bin/ivanka-trace
+
+# seal verified before truth was opened
+cd $EVD/out && sha256sum -c SEAL.sha256   # 51/51 OK
+
+# full per-arm observables (presentation only)
+cd $REPO
+PYTHONPATH=.:benchmarks $VENV $EVD/scripts/score_dump_v8.py
+
+# validation
+PYTHONPATH=.:benchmarks python3 -m unittest benchmarks.test_multiseed_empty_v8
+cargo fmt --check
+cargo test --bin ivanka
+$VENV benchmarks/reference_isolation.py
+
+# bundle digest
+cd $EVD && sha256sum -c SHA256SUMS

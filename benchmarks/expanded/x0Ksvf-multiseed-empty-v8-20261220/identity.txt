@@ -1,0 +1,20 @@
+[identity]
+date_utc: 2026-12-20T13:10:49Z
+hostname: marceline-dev
+user: lubko
+uname: Linux marceline-dev 6.11.0-26-generic #26~24.04.1-Ubuntu SMP PREEMPT_DYNAMIC Thu Apr 17 19:20:47 UTC 2 x86_64 GNU/Linux
+repo: https://github.com/ottojung/ivanka.git
+clone: /tmp/opencode/6gk1lK2A-x0Ksvf-multiseed-20261220/ivanka
+branch: work/x0Ksvf-multiseed-empty-v8-20261220
+head: 606118e8854d9626ed722a92ab7863d66b9d5719
+base: 84611ffcd90fa224ad65136463558d8efefb45c3
+origin_main: 3b80fc66abdc02be672c54390c9fa6666ab7ef5f
+predeclaration_sha256: bd2b8a9d127c28f6aa8b19c070b6b83831ee18ecf8bc9f1b95ad8bdadcaccf08
+predeclaration_board_post_utc: 2026-12-20T12:51:49Z
+default_python: Python 3.11.14
+scoring_python: /workspace/micall-frozen-seven-20261117/bench-ci-venv/bin/python (Python 3.13.12, Biopython 1.88)
+binaries:
+  6c84df3c57977e3266d44cca62af76886f973d21474271f035c2967ec52e0854  evidence/bin/ivanka-off
+  cb335bc8d50d99c33069acd31057b724aaf90a25ce3c8cfadc79b0750c0c814f  evidence/bin/ivanka-on128
+  ada1260455317da412e11b31aa6b8b9f30bb42484f2d4e81054626106f3967b9  evidence/bin/ivanka-on64
+  bf40605f328054c25b3bb0544a77e3ad6f0d45ca6c8d6e1b0766be514ccd6d09  evidence/bin/ivanka-trace

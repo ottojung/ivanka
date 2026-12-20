@@ -145,6 +145,179 @@ class ObserverTests(unittest.TestCase):
             self.assertTrue(invalid["px"]["unavailable"])
             self.assertEqual(invalid["px"]["cohorts"]["physical"]["high_water"], 2)
 
+    def test_px_supervisor_backlog_explains_an_unchanged_index(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            index, publisher, worker = (root / name for name in ("index", "pub", "worker"))
+            index.write_text(json.dumps({"entries": {"a": "digest"}}))
+            publisher.write_text("VERIFIED_BENCHMARK_DATA_BRANCH " + "a" * 40
+                                 + "\nNEUTRAL_DATA_BRANCH_VERIFIED 2026-12-04T00:00:00Z\n")
+            worker.write_text('READ_METRICS_QUEUE_PROGRESS {"queued": 0, '
+                              '"pending_compute": 0, "cached_awaiting_publication": 0}\n')
+            first = observer.collect(index, publisher, worker, {}, 0)
+            path = root / "supervisor-status.json"
+            path.write_text(json.dumps({
+                "schema": observer.PX_SUPERVISOR_SCHEMA,
+                "observed_epoch": 3601, "mode": "parallel",
+                "cycle_status": "deferred", "remaining": 22, "completed": 0,
+                "deferred": [{"arm": "ray-physical-PX-R001",
+                              "reason": "retry preservation needs exact arm proof or idle boundary"}],
+                "blocked": [{"arm": "savage-denovo-physical-PX-R040",
+                             "reason": "missing_retry_history", "missing_attempt": 1}],
+                "safety_gates": [{"gate": "startup_recovery", "state": "refused",
+                                  "stop": "STOP.abc",
+                                  "reason": "stale_stop_lease_ambiguous"}]}))
+            report = observer.collect(index, publisher, worker, first, 3601,
+                                      px_supervisor_status_path=path)
+            self.assertIn("px_safety_deferred_backlog", report["warnings"])
+            self.assertNotIn("px_no_observed_progress", report["warnings"])
+            supervisor = report["px_supervisor"]
+            self.assertEqual(supervisor["deferred_reasons"],
+                             ["retry preservation needs exact arm proof or idle boundary"])
+            self.assertEqual(supervisor["blocked_reasons"], ["missing_retry_history"])
+            self.assertEqual(supervisor["safety_gate_reasons"],
+                             ["stale_stop_lease_ambiguous"])
+
+    def test_unusable_px_supervisor_status_keeps_the_generic_stall(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            index, publisher, worker = (root / name for name in ("index", "pub", "worker"))
+            index.write_text(json.dumps({"entries": {"a": "digest"}}))
+            publisher.write_text("VERIFIED_BENCHMARK_DATA_BRANCH " + "a" * 40
+                                 + "\nNEUTRAL_DATA_BRANCH_VERIFIED 2026-12-04T00:00:00Z\n")
+            worker.write_text('READ_METRICS_QUEUE_PROGRESS {"queued": 0, '
+                              '"pending_compute": 0, "cached_awaiting_publication": 0}\n')
+            first = observer.collect(index, publisher, worker, {}, 0)
+            path = root / "supervisor-status.json"
+            valid = {"schema": observer.PX_SUPERVISOR_SCHEMA, "observed_epoch": 3601,
+                     "mode": "parallel", "cycle_status": "deferred", "remaining": 1,
+                     "completed": 0, "deferred": [], "blocked": [], "safety_gates": []}
+            malformed = ('{"schema": "wrong"}', "[]",
+                         json.dumps({**valid, "deferred": [{}] * 257}),
+                         json.dumps({**valid, "observed_epoch": "3601"}),
+                         json.dumps({**valid, "observed_epoch":
+                                     3601 + observer.PX_SUPERVISOR_SKEW + 1}))
+            for document in malformed:
+                with self.subTest(document=document[:40]):
+                    path.write_text(document)
+                    report = observer.collect(
+                        index, publisher, worker, first, 3601,
+                        px_supervisor_status_path=path)
+                    self.assertIn("px_supervisor_status_unavailable",
+                                  report["warnings"])
+                    self.assertIn("px_no_observed_progress", report["warnings"])
+                    self.assertNotIn("px_safety_deferred_backlog",
+                                     report["warnings"])
+            from unittest.mock import patch
+            with patch.object(observer, "PX_SUPERVISOR_BYTES", 10):
+                path.write_text(json.dumps(valid))
+                report = observer.collect(index, publisher, worker, first,
+                                          3601, px_supervisor_status_path=path)
+                self.assertIn("px_supervisor_status_unavailable",
+                              report["warnings"])
+
+    def test_empty_supervisor_rows_are_not_backlog_evidence(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            index, publisher, worker = (root / name for name in ("index", "pub", "worker"))
+            index.write_text(json.dumps({"entries": {"a": "digest"}}))
+            publisher.write_text("VERIFIED_BENCHMARK_DATA_BRANCH " + "a" * 40
+                                 + "\nNEUTRAL_DATA_BRANCH_VERIFIED 2026-12-04T00:00:00Z\n")
+            worker.write_text('READ_METRICS_QUEUE_PROGRESS {"queued": 0, '
+                              '"pending_compute": 0, "cached_awaiting_publication": 0}\n')
+            first = observer.collect(index, publisher, worker, {}, 0)
+            path = root / "supervisor-status.json"
+            path.write_text(json.dumps({
+                "schema": observer.PX_SUPERVISOR_SCHEMA, "observed_epoch": 3601,
+                "mode": "parallel", "cycle_status": "deferred", "remaining": 1,
+                "completed": 0, "deferred": [{}], "blocked": [{}],
+                "safety_gates": [{}]}))
+            report = observer.collect(index, publisher, worker, first, 3601,
+                                      px_supervisor_status_path=path)
+            self.assertNotIn("px_safety_deferred_backlog", report["warnings"])
+            self.assertIn("px_no_observed_progress", report["warnings"])
+            self.assertEqual(report["px_supervisor"]["deferred"], [])
+
+    def test_complete_roster_idle_is_not_a_stall(self):
+        from benchmarks.assembler_bench import (exploratory_policy,
+                                                px_cohort_scheduler as sched)
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            index, publisher, worker = (root / name for name in ("index", "pub", "worker"))
+            entries = {}
+            for tool in sorted(exploratory_policy.EXPERIMENTAL):
+                for number in range(1, sched.EXPECTED_COUNTS["physical"] + 1):
+                    entries[f"{tool}-physical-PX-R{number:03d}"] = "a" * 64
+                for number in range(1, sched.EXPECTED_COUNTS["synthetic"] + 1):
+                    entries[f"{tool}-synthetic-PX-H{number:03d}"] = "b" * 64
+            index.write_text(json.dumps({
+                "schema": sched.INDEX_SCHEMA, "entries": entries}))
+            publisher.write_text("VERIFIED_BENCHMARK_DATA_BRANCH " + "a" * 40
+                                 + "\nNEUTRAL_DATA_BRANCH_VERIFIED 2026-12-04T00:00:00Z\n")
+            worker.write_text('READ_METRICS_QUEUE_PROGRESS {"queued": 0, '
+                              '"pending_compute": 0, "cached_awaiting_publication": 0}\n')
+            first = observer.collect(index, publisher, worker, {}, 0)
+            path = root / "supervisor-status.json"
+            path.write_text(json.dumps({
+                "schema": observer.PX_SUPERVISOR_SCHEMA, "observed_epoch": 3601,
+                "mode": "parallel", "cycle_status": "idle", "remaining": 0,
+                "completed": 0, "deferred": [], "blocked": [],
+                "safety_gates": []}))
+            report = observer.collect(index, publisher, worker, first, 3601,
+                                      px_supervisor_status_path=path)
+            self.assertIn("px_complete_roster_idle", report["warnings"])
+            self.assertNotIn("px_no_observed_progress", report["warnings"])
+            self.assertNotIn("px_physical_no_new_indexed_arm", report["warnings"])
+            self.assertNotIn("px_synthetic_no_new_indexed_arm", report["warnings"])
+
+    def test_stale_px_supervisor_status_cannot_explain_progress(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            index, publisher, worker = (root / name for name in ("index", "pub", "worker"))
+            index.write_text(json.dumps({"entries": {"a": "digest"}}))
+            publisher.write_text("VERIFIED_BENCHMARK_DATA_BRANCH " + "a" * 40
+                                 + "\nNEUTRAL_DATA_BRANCH_VERIFIED 2026-12-04T00:00:00Z\n")
+            worker.write_text('READ_METRICS_QUEUE_PROGRESS {"queued": 0, '
+                              '"pending_compute": 0, "cached_awaiting_publication": 0}\n')
+            first = observer.collect(index, publisher, worker, {}, 0)
+            path = root / "supervisor-status.json"
+            path.write_text(json.dumps({
+                "schema": observer.PX_SUPERVISOR_SCHEMA, "observed_epoch": 0,
+                "mode": "parallel", "cycle_status": "deferred", "remaining": 1,
+                "completed": 0,
+                "deferred": [{"arm": "ray-physical-PX-R001",
+                              "reason": "retry preservation needs exact arm proof or idle boundary"}],
+                "blocked": [], "safety_gates": []}))
+            report = observer.collect(index, publisher, worker, first, 3601,
+                                      px_supervisor_status_path=path)
+            self.assertIn("px_supervisor_status_stale", report["warnings"])
+            self.assertIn("px_no_observed_progress", report["warnings"])
+            self.assertNotIn("px_safety_deferred_backlog", report["warnings"])
+
+    def test_px_progress_classification_distinguishes_idle_from_backlog(self):
+        complete = {"physical": {"indexed_arms": 1980, "expected_arms": 1980},
+                    "synthetic": {"indexed_arms": 4640, "expected_arms": 4640}}
+        idle = {"status": "observed", "age_seconds": 1, "cycle_status": "idle",
+                "deferred": [], "blocked": []}
+        self.assertEqual(
+            observer.px_progress_classification(idle, {"cohorts": complete}),
+            "px_complete_roster_idle")
+        backlog = {**idle, "cycle_status": "deferred",
+                   "deferred": [{"arm": "x"}]}
+        self.assertEqual(
+            observer.px_progress_classification(backlog, {"cohorts": complete}),
+            "px_safety_deferred_backlog")
+        self.assertIsNone(observer.px_progress_classification(
+            idle, {"cohorts": {"physical": {"indexed_arms": 1979,
+                                            "expected_arms": 1980}}}))
+        self.assertIsNone(observer.px_progress_classification(
+            {**idle, "age_seconds": observer.PX_SUPERVISOR_STALE},
+            {"cohorts": complete}))
+        # A safety gate alone does not turn healthy idleness into a backlog.
+        self.assertEqual(observer.px_progress_classification(
+            {**idle, "safety_gates": [{"reason": "stale_stop_lease_active"}]},
+            {"cohorts": complete}), "px_complete_roster_idle")
+
     def test_backlog_attention_is_fail_visible(self):
         attention = observer.backlog_attention_needed
         self.assertTrue(attention({"queued": 11}))

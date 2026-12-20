@@ -90,6 +90,25 @@ cycle it launches is killed; these observations make that difference
 visible instead of reporting only an unchanged signed snapshot. They are
 telemetry only and never admit, retry, stop or reclassify a workload.
 
+## PX supervisor cycle status
+
+Optionally pass `--px-supervisor-status` with the PX supervisor's
+`state/supervisor-status.json` (`ivanka.px.supervisor-status.v1`). Each
+document is one supervisor cycle: its cycle status, remaining arms, the
+deferred arms with their bounded refusal reason, blocked arms and startup
+safety gates that were refused rather than retired.
+
+The receipt index proves durable progress but not why an arm made none:
+a safety-deferred retry, a blocked arm and an idle complete roster all
+leave it unchanged. When a fresh document explains an unchanged index,
+the observer replaces the generic `px_no_observed_progress` with
+`px_safety_deferred_backlog` (deferred or blocked arms) or
+`px_complete_roster_idle` (idle with every cohort fully indexed). A
+stale, malformed, oversized or future-dated document, an empty row, or a
+status that does not explain the state keeps the generic warning. The
+observer only reads the document; it never dispatches, retries or stops
+an arm, and the supervisor treats a failed status write as advisory.
+
 ## Optional peer mount-view observation
 
 Pass `--mount-view-pidfile /run/user/1001/libpod/tmp/pause.pid` together with

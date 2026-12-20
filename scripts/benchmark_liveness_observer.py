@@ -21,6 +21,18 @@ PUBLICATION_STALE = 45 * 60
 METRICS_STALE = 15 * 60
 COLLECTOR_STALE = 15 * 60
 PUBLISHER_CYCLE_SCHEMA = "ivanka.publisher-cycle-status.v1"
+# The PX supervisor's bounded cycle account. A cycle runs every few seconds,
+# so a document older than a few minutes cannot explain the current backlog.
+PX_SUPERVISOR_SCHEMA = "ivanka.px.supervisor-status.v1"
+PX_SUPERVISOR_STALE = 15 * 60
+PX_SUPERVISOR_STATUSES = ("advanced", "idle", "deferred", "stopped", "replan", "error")
+PX_SUPERVISOR_MODES = ("parallel", "serial")
+PX_SUPERVISOR_ROWS = 256
+PX_SUPERVISOR_TEXT = 160
+# One cycle document is a few kilobytes. Refuse a corrupt or unrelated file
+# before parsing it, and allow only ordinary clock skew in its timestamp.
+PX_SUPERVISOR_BYTES = 4 * 1024 * 1024
+PX_SUPERVISOR_SKEW = 5 * 60
 # The publisher keeps this bounded history itself; the observer re-bounds it
 # so a corrupt or foreign document cannot grow the status without limit.
 PUBLISHER_CYCLE_HISTORY = 20
@@ -269,6 +281,95 @@ def px_cohort_progress(document, prior, now):
             else prior_epoch(old, now, "last_receipt_change_epoch"),
         }
     return result
+
+
+def px_supervisor_observation(path, now):
+    """Validate the PX supervisor's bounded cycle account as durable input.
+
+    The document explains why the receipt index may not move; it never proves
+    an arm's terminal state. A malformed document is reported as unavailable
+    rather than repaired or trusted, and every list is re-bounded here.
+    """
+    path = Path(path)
+    if path.stat().st_size > PX_SUPERVISOR_BYTES:
+        raise ValueError("PX supervisor status document is too large")
+    document = json.loads(path.read_text())
+    if (not isinstance(document, dict)
+            or document.get("schema") != PX_SUPERVISOR_SCHEMA):
+        raise ValueError("invalid PX supervisor status schema")
+    if document.get("cycle_status") not in PX_SUPERVISOR_STATUSES:
+        raise ValueError("invalid PX supervisor cycle status")
+    if document.get("mode") not in PX_SUPERVISOR_MODES:
+        raise ValueError("invalid PX supervisor mode")
+    epoch, remaining = document.get("observed_epoch"), document.get("remaining")
+    if (type(epoch) is not int or epoch < 0
+            or type(remaining) is not int or remaining < 0):
+        raise ValueError("invalid PX supervisor clock or remaining count")
+    if epoch > now + PX_SUPERVISOR_SKEW:
+        raise ValueError("PX supervisor clock is in the future")
+    fields = {"deferred": ("arm", "reason"),
+              "blocked": ("arm", "reason", "missing_attempt"),
+              "safety_gates": ("gate", "state", "stop", "reason")}
+    def rows(name):
+        value = document.get(name)
+        if not isinstance(value, list) or len(value) > PX_SUPERVISOR_ROWS:
+            raise ValueError("invalid PX supervisor " + name)
+        kept = []
+        for row in value:
+            if not isinstance(row, dict):
+                raise ValueError("invalid PX supervisor " + name + " row")
+            clean = {}
+            for key in fields[name]:
+                item = row.get(key)
+                if isinstance(item, str):
+                    clean[key] = item[:PX_SUPERVISOR_TEXT]
+                elif key == "missing_attempt" and type(item) is int:
+                    clean[key] = item
+            if clean:
+                kept.append(clean)
+        return kept
+    deferred, blocked = rows("deferred"), rows("blocked")
+    gates = rows("safety_gates")
+    return {
+        "status": "observed", "observed_epoch": epoch,
+        "age_seconds": max(0, now - epoch),
+        "cycle_status": document["cycle_status"], "mode": document["mode"],
+        "remaining": remaining, "deferred": deferred, "blocked": blocked,
+        "safety_gates": gates,
+        "deferred_reasons": sorted({row["reason"] for row in deferred
+                                    if "reason" in row}),
+        "blocked_reasons": sorted({row["reason"] for row in blocked
+                                   if "reason" in row}),
+        "safety_gate_reasons": sorted({row["reason"] for row in gates
+                                       if "reason" in row}),
+    }
+
+
+def px_progress_classification(supervisor, px):
+    """Explain an unchanged PX index from fresh supervisor status, or None.
+
+    A safety-deferred retry, a blocked arm and an idle complete roster all
+    leave the receipt index unchanged. The first two need attention, the
+    third is healthy idleness, and an unexplained stall keeps its generic
+    no-progress warning.
+    """
+    if not isinstance(supervisor, dict) or supervisor.get("status") != "observed":
+        return None
+    if supervisor.get("age_seconds", PX_SUPERVISOR_STALE) >= PX_SUPERVISOR_STALE:
+        return None
+    if supervisor.get("deferred") or supervisor.get("blocked"):
+        return "px_safety_deferred_backlog"
+    cohorts = prior_mapping(px.get("cohorts"))
+    complete = bool(cohorts) and all(
+        isinstance(state, dict)
+        and type(state.get("indexed_arms")) is int
+        and type(state.get("expected_arms")) is int
+        and state["expected_arms"] > 0
+        and state["indexed_arms"] >= state["expected_arms"]
+        for state in cohorts.values())
+    if supervisor.get("cycle_status") == "idle" and complete:
+        return "px_complete_roster_idle"
+    return None
 
 
 def publication_observation(lines):
@@ -681,7 +782,7 @@ def collect(index, publisher, worker, previous, now, *, boundary_root=None, boun
             require_likelihood_coverage=False, require_support_coverage=False,
             storage_path=None, storage_probe=None, version_collection_path=None,
             memory_cgroup=None, publisher_cycle_status_path=None,
-            mount_view_pidfile=None):
+            mount_view_pidfile=None, px_supervisor_status_path=None):
     observations = {}
     errors = []
     previous = prior_mapping(previous)
@@ -808,6 +909,22 @@ def collect(index, publisher, worker, previous, now, *, boundary_root=None, boun
         if age >= limit:
             warnings.append(kind + "_no_observed_progress")
     px = observations.get("px", {})
+    if px_supervisor_status_path is not None:
+        try:
+            supervisor = px_supervisor_observation(px_supervisor_status_path, now)
+        except (OSError, ValueError, TypeError, AttributeError) as exc:
+            supervisor = {"status": "unavailable", "observed_epoch": now,
+                          "error_type": type(exc).__name__}
+            warnings.append("px_supervisor_status_unavailable")
+        else:
+            if supervisor["age_seconds"] >= PX_SUPERVISOR_STALE:
+                warnings.append("px_supervisor_status_stale")
+        observations["px_supervisor"] = supervisor
+        if "px_no_observed_progress" in warnings:
+            classification = px_progress_classification(supervisor, px)
+            if classification is not None:
+                warnings.remove("px_no_observed_progress")
+                warnings.append(classification)
     for cohort, state in prior_mapping(px.get("cohorts")).items():
         if not isinstance(state, dict):
             continue
@@ -1004,6 +1121,8 @@ def main():
                         help="optional completed version-collection status document")
     parser.add_argument("--publisher-cycle-status", type=Path, default=None,
                         help="optional publisher supervisor cycle status document")
+    parser.add_argument("--px-supervisor-status", type=Path, default=None,
+                        help="optional PX supervisor cycle status document")
     parser.add_argument("--require-likelihood-coverage", action="store_true",
                         help="warn even on first observation without a likelihood marker")
     parser.add_argument("--require-support-coverage", action="store_true",
@@ -1022,7 +1141,8 @@ def main():
                          version_collection_path=args.version_collection_path,
                          memory_cgroup=args.memory_cgroup,
                          publisher_cycle_status_path=args.publisher_cycle_status,
-                         mount_view_pidfile=args.mount_view_pidfile)
+                         mount_view_pidfile=args.mount_view_pidfile,
+                         px_supervisor_status_path=args.px_supervisor_status)
         try:
             write_status(args.status, report)
         except (OSError, ValueError) as exc:

@@ -213,11 +213,18 @@ def _atomic_write(path, data):
     target = Path(path)
     target.parent.mkdir(parents=True, exist_ok=True)
     temp = target.with_name("." + target.name + "." + uuid.uuid4().hex)
-    with temp.open("xb") as stream:
-        stream.write(data)
-        stream.flush()
-        os.fsync(stream.fileno())
-    os.replace(temp, target)
+    try:
+        with temp.open("xb") as stream:
+            stream.write(data)
+            stream.flush()
+            os.fsync(stream.fileno())
+        os.replace(temp, target)
+    except BaseException:
+        # A failed publish must not accumulate hidden temporaries beside the
+        # durable target, especially when its caller treats the error as
+        # advisory and continues.
+        temp.unlink(missing_ok=True)
+        raise
     directory = os.open(target.parent, os.O_RDONLY)
     try:
         os.fsync(directory)

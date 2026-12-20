@@ -70,7 +70,7 @@ class MetricCacheTests(unittest.TestCase):
         self.assertEqual(next(j for j in jobs if j["tool"]=="ivanka")["covered_score"],4)
         self.cache.queue(jobs)
         self.assertEqual(self.cache.jobs(),jobs)
-        self.assertEqual(w.grouped(self.cache,set()),[jobs])
+        self.assertEqual(w.grouped(self.cache,w.RetrySchedule(),0),[jobs])
         with self.assertRaises(ValueError):
             self.cache.queue(jobs+jobs)
         values=dict.fromkeys(read_metrics_sidecar.PUBLIC_VALUES,0.0)
@@ -105,7 +105,10 @@ class MetricCacheTests(unittest.TestCase):
         with patch.object(w.time,"sleep") as sleep:
             w.wait_for_queue(self.cache,original,100)
             sleep.assert_not_called()
-        self.assertEqual(w.grouped(self.cache,{self.name}),[])
+        schedule=w.RetrySchedule()
+        schedule.failed(self.name,"ValueError:unavailable",0)
+        self.assertEqual(w.grouped(self.cache,schedule,0),[])
+        self.assertEqual(w.grouped(self.cache,schedule,w.RETRY_SECONDS),[[job]])
         before=w.queue_progress(self.cache,[job])
         self.assertEqual({k:v for k,v in before.items() if k!="queue_state_sha256"},
                          dict(queued=1,pending_compute=1,cached_awaiting_publication=0))
@@ -138,6 +141,56 @@ class MetricCacheTests(unittest.TestCase):
         (self.cache.root/"queue.json").symlink_to(self.root/"missing")
         with self.assertRaisesRegex(ValueError,"unsafe metric queue"):
             self.cache.queue_revision()
+
+    def test_retry_schedule_backs_off_and_reports_reasons(self):
+        schedule=w.RetrySchedule()
+        name=self.name
+        self.assertTrue(schedule.due(name,0))
+        delays=[]
+        for _ in range(6):
+            schedule.failed(name,"ValueError:unavailable",0)
+            delays.append(schedule.next_retry[name])
+        self.assertEqual(delays,[300,600,1200,2400,3600,3600])
+        self.assertFalse(schedule.due(name,3599))
+        self.assertTrue(schedule.due(name,3600))
+        self.assertEqual(schedule.summary([name,"other"],3600),
+                         {"unavailable":1,
+                          "unavailable_reasons":{"ValueError:unavailable":1},
+                          "next_retry_seconds":0})
+        schedule.verified(name)
+        self.assertEqual(schedule.summary([name],3600),
+                         {"unavailable":0,"unavailable_reasons":{},
+                          "next_retry_seconds":0})
+        self.assertTrue(schedule.due(name,3600))
+
+    def test_retry_schedule_resets_on_queue_revision(self):
+        schedule=w.RetrySchedule()
+        schedule.failed(self.name,"OSError:gone",100)
+        self.assertFalse(schedule.due(self.name,101))
+        schedule.reset()
+        self.assertTrue(schedule.due(self.name,101))
+        self.assertEqual(schedule.summary([self.name],101),
+                         {"unavailable":0,"unavailable_reasons":{},
+                          "next_retry_seconds":0})
+
+    def test_unavailable_reason_is_bounded_and_stable(self):
+        self.assertEqual(w.unavailable_reason(ValueError("first line\nsecond")),
+                         "ValueError:first line")
+        self.assertEqual(w.unavailable_reason(KeyError()),"KeyError")
+        self.assertEqual(w.unavailable_reason(ValueError("x"*500)),
+                         "ValueError:"+"x"*120)
+
+    def test_queue_progress_reports_unavailable_backlog(self):
+        job={**self.src,"kind":"archive","token":self.name}
+        self.cache.queue([job])
+        schedule=w.RetrySchedule()
+        schedule.failed(self.name,"ValueError:unavailable",10)
+        progress=w.queue_progress(self.cache,[job],schedule,10)
+        self.assertEqual({k:v for k,v in progress.items() if k!="queue_state_sha256"},
+                         dict(queued=1,pending_compute=1,cached_awaiting_publication=0,
+                              unavailable=1,
+                              unavailable_reasons={"ValueError:unavailable":1},
+                              next_retry_seconds=300))
 
     def test_archive_requires_two_equal_computations(self):
         archive_mock=Mock()

@@ -40,7 +40,8 @@ class SnapshotAdoptionTests(unittest.TestCase):
                     "old_sha256": self.old_sha, "proposed_sha256": self.new_sha,
                     "record_count": len(self.new["records"]),
                     "qualification_claim": False, "omitted_candidate_records": [],
-                    "superseded_records": {"metric_records": 0, "batch_members": 0}}
+                    "superseded_records": {"metric_records": 0, "batch_members": 0,
+                                           "resolution_records": 0}}
         (self.proposal / "readback.json").write_text(
             json.dumps({**readback, **readback_changes}))
 
@@ -86,6 +87,11 @@ class SnapshotAdoptionTests(unittest.TestCase):
 
     def test_reject_partial_refresh_or_wrong_digest(self):
         for change in ({"superseded_records": {"metric_records": 1, "batch_members": 0}},
+                       {"superseded_records": {"metric_records": 0, "batch_members": 0,
+                                               "resolution_records": 1}},
+                       {"superseded_records": {"metric_records": 0, "batch_members": 0,
+                                               "resolution_records": 0, "future": 0}},
+                       {"superseded_records": {"metric_records": False, "batch_members": 0}},
                        {"omitted_candidate_records": ["fixture"]},
                        {"proposed_sha256": "f" * 64}):
             with self.subTest(change=change):
@@ -93,6 +99,10 @@ class SnapshotAdoptionTests(unittest.TestCase):
                 with self.assertRaises(ValueError):
                     self.invoke(adopt=True)
         self.assertEqual(self.current.read_bytes(), self.raw)
+
+    def test_accept_legacy_two_counter_readback(self):
+        self.prepare(superseded_records={"metric_records": 0, "batch_members": 0})
+        self.assertTrue(self.invoke(adopt=True)["adopted"])
 
     def test_publication_advance_before_replace_refuses(self):
         snapshots = iter([NEW, "e" * 40])

@@ -73,6 +73,22 @@ def exact_equal(a, b):
     return a == b
 
 
+def no_superseded(readback):
+    """No record was superseded, in the legacy or the current readback shape.
+
+    The refresh readback carries the resolution counter as well as the metric
+    and batch-member counters; an older readback has only the latter two. Both
+    shapes are accepted, every counter must be exactly integer zero, and an
+    unknown counter is refused rather than ignored.
+    """
+    superseded = readback.get("superseded_records")
+    shapes = ({"metric_records", "batch_members"},
+              {"metric_records", "batch_members", "resolution_records"})
+    return (isinstance(superseded, dict) and set(superseded) in shapes
+            and all(type(value) is int and value == 0
+                    for value in superseded.values()))
+
+
 def document(raw):
     def bad_constant(value):
         raise ValueError("nonfinite JSON constant: " + value)
@@ -148,8 +164,7 @@ def adopt_snapshot(root, proposal, *, expected_old, expected_new,
             and readback["record_count"] == len(new["records"])
             and readback.get("qualification_claim") is False
             and readback.get("omitted_candidate_records") == []
-            and exact_equal(readback.get("superseded_records"),
-                            {"metric_records": 0, "batch_members": 0}),
+            and no_superseded(readback),
             "not a complete snapshot-only refresh")
     with (adoption_lock(root) if adopt else nullcontext()) as lock:
         current = root / "current.json"

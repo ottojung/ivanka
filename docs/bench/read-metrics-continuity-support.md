@@ -349,13 +349,36 @@ is written.
   the two lengths are `0`, and the junction fraction is unavailable because
   no junction between two consecutive reliable assembly k-mers is observed.
   Missing is never reported as zero.
-* Exact equality with retained signed evidence: for all three arms and both
-  stages (12 arm/family/stage comparisons), every version 2 value in each
-  freshly recomputed k-mer and continuity proof equals the retained signed
-  version 2 proof, with no differing key. The version 3 continuity proof
-  adds `junction_supported_fraction` and the two junction counts; the
-  version 3 k-mer proof adds the two contig counts. The retained version 2
+* Exact equality with retained signed evidence, re-verified 2026-12-20: for
+  all three arms and both stages (12 arm/family/stage comparisons), every
+  version 2 value and count in each freshly recomputed k-mer and continuity
+  proof equals the retained signed version 2 proof, with no differing key.
+  The version 3 continuity proof adds exactly
+  `junction_supported_fraction` and the `observed_junctions` and
+  `supported_junctions` counts; the version 3 k-mer proof adds exactly
+  `assembly_contigs` and `assembly_short_contigs`. The retained version 2
   proofs stay valid under their own schema and are never relabelled.
+
+## Equality re-verification (2026-12-20)
+
+The rolling `benchmark-data` branch is force-rewritten on every publication,
+so the pilot's original snapshot commit is no longer reachable. The 12
+claimed slots were therefore re-measured against the signed snapshot tip
+`ca7eeb0c` (current at the time) on marceline-dev, through the ordinary
+`read_support_service` backfill path with a fresh isolated cache, the
+retained stage outputs and the common original paired reads. Each group is
+read twice and a proof is written only when the two independent readings
+agree.
+
+The re-verification covers exactly the 12 claimed arm/family/stage slots:
+R001 Ivanka, H001 Ivanka and R001 skesa, each covered and uncovered, each in
+both the k-mer and continuity families. Every version 2 value and every
+version 2 count equals the retained signed version 2 proof, with no
+differing key (12 EQUAL, 0 mismatches). The same bounded R001 group also
+reproduced the other five R001 tools in both families and stages: 28 R001
+tool/family/stage slots in all, 20 beyond the claimed ones, all equal. The
+version 3 key additions are checked as exact set differences, not inferred
+from containment, on every comparison.
 
 These are three retained arms, not cohort behavior. The junction fraction is
 1.0 on the two Ivanka arms and unavailable on the empty/fragmented skesa

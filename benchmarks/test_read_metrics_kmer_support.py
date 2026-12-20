@@ -7,7 +7,7 @@ from tempfile import TemporaryDirectory
 
 from benchmarks import read_metrics_oracle
 from benchmarks.read_metrics_kmer_support import (
-    COUNTS, SCHEMA, VALUES, evaluate, validate,
+    COUNTS, COUNTS_V2, SCHEMA, VALUES, evaluate, validate,
 )
 from benchmarks.read_metrics_oracle import ADAPTERS, Config, bounded_fasta, rc
 
@@ -281,6 +281,17 @@ class KmerSupportTests(unittest.TestCase):
         bad["counts"]["assembly_kmers_reliable"] = 0
         with self.assertRaises(ValueError):
             validate(bad)
+
+    def test_v3_adds_exactly_the_contig_counts(self):
+        # The bounded-pilot claim names these additions; keep them exact
+        # rather than inferred from key containment.
+        self.assertEqual(set(COUNTS) - set(COUNTS_V2),
+                         {"assembly_contigs", "assembly_short_contigs"})
+        self.assertLessEqual(set(COUNTS_V2), set(COUNTS))
+        self.assertEqual(set(VALUES),
+                         {"molecule_kmer_recall", "molecule_kmer_precision",
+                          "assembly_kmer_observed_fraction",
+                          "read_kmer_reliable_fraction"})
 
     def test_production_thresholds_explicit(self):
         from benchmarks.read_metrics_oracle import Config as OracleConfig

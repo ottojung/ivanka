@@ -356,6 +356,16 @@ class ContinuitySupportTests(unittest.TestCase):
             c.validate({**r, "values": {**r["values"],
                                         "junction_supported_fraction": None}})
 
+    def test_v3_adds_exactly_the_junction_fields(self):
+        # The bounded-pilot claim names these additions; keep them exact
+        # rather than inferred from key containment.
+        self.assertEqual(set(c.VALUES) - set(c.V2_VALUES),
+                         {"junction_supported_fraction"})
+        self.assertEqual(set(c.COUNTS) - set(c.V2_COUNTS),
+                         {"observed_junctions", "supported_junctions"})
+        self.assertLessEqual(set(c.V2_VALUES), set(c.VALUES))
+        self.assertLessEqual(set(c.V2_COUNTS), set(c.COUNTS))
+
 
 if __name__ == "__main__":
     unittest.main()

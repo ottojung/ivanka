@@ -14,6 +14,34 @@ class Deferred(Exception):
     """Admission did not run this request; it remains pending."""
 
 
+class FairOrder:
+    """Least-served rotation among requests of one priority.
+
+    Capacity admission decides *whether* work can run; this ledger only
+    refines the order of otherwise equal requests. A key that stays pending
+    across calls (a retry) must not monopolize the engine while an equally
+    ranked peer waits. Keys are opaque: prior service counts break ties,
+    never names, and the caller's neutral catch-up order breaks exact ties.
+    """
+
+    def __init__(self):
+        self.served = {}
+
+    def order(self, pending, active=()):
+        pending = list(pending)
+        # Only keys that can still be dispatched carry fairness history;
+        # completed arms are forgotten so a long-lived engine stays bounded.
+        keep = {r.key for r in pending} | {r.key for r in active}
+        self.served = {key: count for key, count in self.served.items()
+                       if key in keep}
+        return sorted(pending, key=lambda r: (
+            r.priority, self.served.get(r.key, 0)))
+
+    def record(self, chosen):
+        for request in chosen:
+            self.served[request.key] = self.served.get(request.key, 0) + 1
+
+
 class Dispatcher:
     def __init__(self, budget, execute):
         if not isinstance(budget, Budget):
@@ -21,6 +49,7 @@ class Dispatcher:
         self.budget = budget
         self.execute = execute
         self.inflight = {}
+        self.fairness = FairOrder()
         self.pool = ThreadPoolExecutor(
             max_workers=budget.core_slots + budget.background_slots)
         self.closed = False
@@ -44,11 +73,13 @@ class Dispatcher:
         pending = list(pending)
         if not all(isinstance(r, Request) for r in pending):
             raise ValueError("invalid dispatch request")
+        active = [row[0] for row in self.inflight.values()]
         chosen = self.budget.decide(
-            [row[0] for row in self.inflight.values()], pending)
+            active, self.fairness.order(pending, active))
         for request in chosen:
             self.inflight[request.key] = (
                 request, self.pool.submit(self.execute, request))
+            self.fairness.record([request])
         return chosen
 
     def collect(self, *, timeout=0):

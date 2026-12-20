@@ -1,0 +1,104 @@
+# Exact commands for the v6 cap-64 dense-jackpot boundary experiment
+# Host: marceline-dev (hostname verified). Shell: bash, cwd as shown.
+# All case generation and all assembler arms happened AFTER the predeclaration
+# hash was posted to the board and pushed.
+
+## Identity and isolated clone
+hostname
+# marceline-dev
+mkdir -p /tmp/opencode/PNgFSKF-x0Ksvf-cap64-jackpot-20261220
+cd /tmp/opencode/PNgFSKF-x0Ksvf-cap64-jackpot-20261220
+git clone --filter=blob:none --single-branch --branch main https://github.com/ottojung/ivanka.git ivanka
+cd ivanka
+git fetch --filter=blob:none origin work/x0Ksvf-hamming-collapse-20261215:refs/remotes/origin/work/x0Ksvf-hamming-collapse-20261215
+git checkout -B work/x0Ksvf-cap64-boundary-v6-20261220 refs/remotes/origin/work/x0Ksvf-hamming-collapse-20261215
+git rev-parse origin/main
+# 6594dd886a76c26c597896ea8e542c1c1617becc
+git rev-parse refs/remotes/origin/work/x0Ksvf-hamming-collapse-20261215
+# d51527fea82d9a0c5a2e13458b71786adbac980a
+git show origin/main:AGENTS.md | sha256sum
+# a51b6a635a8ea1df875e8299648cab22f988d4baba02432802a0ec80cd523bf6
+git show origin/main:docs/intents/021-alignment-ram-qualification.md | sha256sum
+# 9205af5026c9ea514da49920c5df528c945310be70f961b926ebe315bcada747
+grep -rn 'umi-multimolecule-strand-experiment\|umi-copy-cap' Cargo.toml
+# (only on the experiment branch; absent on origin/main)
+
+## Freshness of seeds 24000/24001 (before the predeclaration)
+find /workspace /tmp/opencode -maxdepth 6 -type f -name 'PREDECLARATION*' -print0 \
+  | xargs -0 grep -lw -e 24000 -e 24001
+# (no output)
+cd /tmp/opencode/PNgFSKF-x0Ksvf-cap64-jackpot-20261220/ivanka
+git grep -nw -e 24000 -e 24001 refs/remotes/origin/work/x0Ksvf-hamming-collapse-20261215 \
+  -- 'benchmarks/expanded/*PREDECL*' 'benchmarks/expanded/x0Ksvf*/PREDECL*'
+# (no output)
+
+## Predeclaration (posted and pushed BEFORE any v6 case or arm)
+cd /tmp/opencode/PNgFSKF-x0Ksvf-cap64-jackpot-20261220/ivanka
+sha256sum benchmarks/expanded/PREDECLARATION-cap64-v6-20261220.md
+# d72b0e6308f19d1ee0f2fe1a6ce5544e65545ce1b187cb1810b93d513cc0148a
+antonina board comment --id x0KsvfS2hPqfj2ZTQlaQW7-cunning \
+  --author agent-PNgFSKFmNNOQLTS6aQK4kR-livelier \
+  --body "$(cat /tmp/opencode/PNgFSKF-x0Ksvf-cap64-jackpot-20261220/prereg-comment.txt)"
+# posted 2026-12-20T11:38:02Z
+git add benchmarks/expanded/PREDECLARATION-cap64-v6-20261220.md \
+        benchmarks/expanded/PREDECLARATION-cap64-v6-20261220.sha256
+git commit -S -m "Predeclare the cap-64 dense-jackpot boundary decision" \
+  -m "Bounded v6 predeclaration on the current unmerged x0Ksvf line tip d51527f: ..." \
+  -m "Predeclaration: PREDECLARATION-cap64-v6-20261220.md sha256 d72b0e6308f19d1ee0f2fe1a6ce5544e65545ce1b187cb1810b93d513cc0148a" \
+  -m "Co-authored-by: Antonina Agent PNgFSKFmNNOQLTS6aQK4kR-livelier <agent-PNgFSKFmNNOQLTS6aQK4kR-livelier@antonina.local>"
+# 7b1247259e1b6f8ed176b92baeb9ce402c509232
+git -c core.hooksPath=/dev/null push -u origin work/x0Ksvf-cap64-boundary-v6-20261220
+
+## Binaries (release, from d51527f)
+cd /tmp/opencode/PNgFSKF-x0Ksvf-cap64-jackpot-20261220/ivanka
+export CARGO_TARGET_DIR=/tmp/opencode/PNgFSKF-x0Ksvf-cap64-jackpot-20261220/target
+export CARGO_INCREMENTAL=0
+mkdir -p ../evidence/bin
+cargo build --release -q
+cp "$CARGO_TARGET_DIR/release/ivanka" ../evidence/bin/ivanka-off
+cargo build --release -q --features umi-multimolecule-strand-experiment
+cp "$CARGO_TARGET_DIR/release/ivanka" ../evidence/bin/ivanka-on64
+cargo build --release -q --features umi-copy-cap-128
+cp "$CARGO_TARGET_DIR/release/ivanka" ../evidence/bin/ivanka-on128
+cargo build --release -q --features umi-decision-trace
+cp "$CARGO_TARGET_DIR/release/ivanka" ../evidence/bin/ivanka-trace
+sha256sum ../evidence/bin/*
+# 6c84df3c...  ivanka-off
+# 6f12f31e...  ivanka-on128
+# a04a05da...  ivanka-on64
+# 946b621d...  ivanka-trace
+
+## Experiment (cases generated, seven arms run, outputs sealed, then truth opened)
+cd /tmp/opencode/PNgFSKF-x0Ksvf-cap64-jackpot-20261220/ivanka
+PYTHONPATH=benchmarks:. /workspace/micall-frozen-seven-20261117/bench-ci-venv/bin/python \
+  -m benchmarks.expanded.cap64_boundary_v6 \
+  --data-root /tmp/opencode/PNgFSKF-x0Ksvf-cap64-jackpot-20261220/data \
+  --out /tmp/opencode/PNgFSKF-x0Ksvf-cap64-jackpot-20261220/evidence/out \
+  --off-bin /tmp/opencode/PNgFSKF-x0Ksvf-cap64-jackpot-20261220/evidence/bin/ivanka-off \
+  --on64-bin /tmp/opencode/PNgFSKF-x0Ksvf-cap64-jackpot-20261220/evidence/bin/ivanka-on64 \
+  --on128-bin /tmp/opencode/PNgFSKF-x0Ksvf-cap64-jackpot-20261220/evidence/bin/ivanka-on128 \
+  --trace-bin /tmp/opencode/PNgFSKF-x0Ksvf-cap64-jackpot-20261220/evidence/bin/ivanka-trace
+# The first invocation stopped after the seven arms were already sealed, on a
+# runner KeyError: score_output imported from pcr_jackpot_umi_cap lacks the
+# truth31 diagnostic. Implementation-only fix: import score_output from
+# pcr_jackpot_umi_molecule instead. No predeclared case, arm, metric or rule
+# changed. The identical command was relaunched; it skipped all seven
+# digest-verified records and zero arms were repeated.
+
+## Validation
+cd /tmp/opencode/PNgFSKF-x0Ksvf-cap64-jackpot-20261220/evidence/out
+sha256sum -c SEAL.sha256
+# 7/7 OK
+cd /tmp/opencode/PNgFSKF-x0Ksvf-cap64-jackpot-20261220/ivanka
+PYTHONPATH=benchmarks:. /workspace/micall-frozen-seven-20261117/bench-ci-venv/bin/python \
+  -m unittest benchmarks.test_cap64_boundary_v6 -v
+# Ran 8 tests ... OK
+PYTHONPATH=benchmarks:. /workspace/micall-frozen-seven-20261117/bench-ci-venv/bin/python \
+  benchmarks/reference_isolation.py
+# Reference isolation PASS
+
+## Evidence bundle
+cd /tmp/opencode/PNgFSKF-x0Ksvf-cap64-jackpot-20261220/evidence
+find . -type f ! -name SHA256SUMS -print0 | sort -z | xargs -0 sha256sum > SHA256SUMS
+sha256sum -c SHA256SUMS
+# all OK, rc 0

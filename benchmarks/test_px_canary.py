@@ -388,15 +388,24 @@ class TestCanaryPlan(unittest.TestCase):
         with self.assertRaises(px_canary.CanaryError):
             px_canary.render(document, self.cases["physical"], self.tmp.name)
 
-    def test_image_identity_requires_the_attested_digest(self):
-        good = mock.Mock(stdout=self.plan["final_image_id"] + " sha256:"
+    def _good_final(self):
+        return mock.Mock(stdout=self.plan["final_image_id"] + " sha256:"
                          + self.plan["final_image_sha256"] + "\n")
-        with mock.patch.object(px_canary.subprocess, "run", return_value=good):
+
+    def _good_donor(self):
+        return mock.Mock(stdout=self.plan["donor_image_id"] + " "
+                         + self.plan["donor_image_sha256"] + "\n")
+
+    def test_image_identity_requires_the_attested_digest(self):
+        with mock.patch.object(px_canary.subprocess, "run",
+                               side_effect=[self._good_final(),
+                                            self._good_donor()]):
             identity = px_canary.image_identity(self.plan, "/dev/null")
         self.assertEqual(identity["image_digest"],
                          "sha256:" + self.plan["final_image_sha256"])
         bad = mock.Mock(stdout=self.plan["final_image_id"] + " sha256:" + "0" * 64)
-        with mock.patch.object(px_canary.subprocess, "run", return_value=bad):
+        with mock.patch.object(px_canary.subprocess, "run",
+                               side_effect=[bad, self._good_donor()]):
             with self.assertRaises(px_canary.CanaryError):
                 px_canary.image_identity(self.plan, "/dev/null")
         missing = subprocess.CalledProcessError(
@@ -404,13 +413,52 @@ class TestCanaryPlan(unittest.TestCase):
         with mock.patch.object(px_canary.subprocess, "run",
                                side_effect=missing):
             with self.assertRaisesRegex(px_canary.CanaryError,
-                                        "not inspectable"):
+                                        "attested image is not inspectable"):
                 px_canary.image_identity(self.plan, "/dev/null")
         truncated = mock.Mock(stdout=self.plan["final_image_id"])
         with mock.patch.object(px_canary.subprocess, "run",
-                               return_value=truncated):
+                               side_effect=[truncated, self._good_donor()]):
             with self.assertRaises(px_canary.CanaryError):
                 px_canary.image_identity(self.plan, "/dev/null")
+
+    def test_image_identity_verifies_the_attested_donor(self):
+        with mock.patch.object(px_canary.subprocess, "run",
+                               side_effect=[self._good_final(),
+                                            self._good_donor()]):
+            identity = px_canary.image_identity(self.plan, "/dev/null")
+        self.assertEqual(identity["donor_image_id"],
+                         self.plan["donor_image_id"])
+        self.assertEqual(identity["donor_image_digest"],
+                         self.plan["donor_image_sha256"])
+
+    def test_image_identity_rejects_a_donor_only_loss(self):
+        missing = subprocess.CalledProcessError(
+            125, ["podman"], stderr="image not known")
+        with mock.patch.object(px_canary.subprocess, "run",
+                               side_effect=[self._good_final(), missing]):
+            with self.assertRaisesRegex(px_canary.CanaryError,
+                                        "attested donor image is not "
+                                        "inspectable"):
+                px_canary.image_identity(self.plan, "/dev/null")
+
+    def test_image_identity_rejects_a_donor_mismatch(self):
+        wrong = mock.Mock(stdout=self.plan["donor_image_id"] + " sha256:"
+                          + "0" * 64 + "\n")
+        with mock.patch.object(px_canary.subprocess, "run",
+                               side_effect=[self._good_final(), wrong]):
+            with self.assertRaisesRegex(px_canary.CanaryError,
+                                        "local donor image digest differs"):
+                px_canary.image_identity(self.plan, "/dev/null")
+
+    def test_image_identity_skips_a_plan_without_a_donor(self):
+        loaded = self._load_packet(*self._tool_packet())
+        good = mock.Mock(stdout=loaded["final_image_id"] + " sha256:"
+                         + loaded["final_image_sha256"] + "\n")
+        with mock.patch.object(px_canary.subprocess, "run",
+                               return_value=good) as run:
+            identity = px_canary.image_identity(loaded, "/dev/null")
+        self.assertEqual(run.call_count, 1)
+        self.assertNotIn("donor_image_id", identity)
 
     def _admission(self, results, operate, evidence):
         baseline = Path(self.tmp.name) / "baseline.json"

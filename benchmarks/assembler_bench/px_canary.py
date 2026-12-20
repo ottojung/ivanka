@@ -330,29 +330,53 @@ def _assert_guarded(plan, argv):
     assert_reference_blind(argv)
 
 
-def image_identity(plan, storage_conf, *, podman="podman", env=None,
-                   timeout=60):
-    """Read-only local-store identity check; never starts a container."""
-    environment = {**(env or os.environ),
-                   "CONTAINERS_STORAGE_CONF": str(Path(storage_conf).resolve())}
+def _inspect_identity(podman, image, environment, timeout, role):
+    """One read-only local-store inspect; ``role`` names the failed identity."""
     try:
         result = subprocess.run(
             [podman, "image", "inspect", "--format", "{{.Id}} {{.Digest}}",
-             plan["final_image_id"]],
+             image],
             env=environment, check=True, text=True, capture_output=True,
             timeout=timeout)
     except subprocess.SubprocessError as exc:
         detail = (getattr(exc, "stderr", None) or getattr(exc, "stdout", None)
                   or str(exc)).strip().splitlines()
-        raise CanaryError("attested image is not inspectable in the pinned "
+        raise CanaryError(role + " image is not inspectable in the pinned "
                           "store" + (": " + detail[0] if detail else "")) from exc
     fields = result.stdout.split()
     _require(len(fields) == 2, "image inspect did not return id and digest")
+    return fields
+
+
+def image_identity(plan, storage_conf, *, podman="podman", env=None,
+                   timeout=60):
+    """Read-only local-store identity check; never starts a container.
+
+    Every image the plan binds is verified: the attested final image and, when
+    the lineage attests one, its donor. A donor-only loss is a lineage loss
+    even while the final image still runs, so it must not pass silently.
+    """
+    environment = {**(env or os.environ),
+                   "CONTAINERS_STORAGE_CONF": str(Path(storage_conf).resolve())}
+    fields = _inspect_identity(podman, plan["final_image_id"], environment,
+                               timeout, "attested")
     _require(fields[0] == plan["final_image_id"],
              "local image id differs from the canary plan")
     _require(fields[1] == "sha256:" + plan["final_image_sha256"],
              "local image digest differs from the canary plan")
-    return {"image_id": fields[0], "image_digest": fields[1]}
+    identity = {"image_id": fields[0], "image_digest": fields[1]}
+    donor = plan.get("donor_image_id")
+    if donor is not None:
+        donor_fields = _inspect_identity(podman, donor, environment, timeout,
+                                         "attested donor")
+        _require(donor_fields[0] == donor,
+                 "local donor image id differs from the canary plan")
+        if plan.get("donor_image_sha256") is not None:
+            _require(donor_fields[1] == plan["donor_image_sha256"],
+                     "local donor image digest differs from the canary plan")
+        identity["donor_image_id"] = donor_fields[0]
+        identity["donor_image_digest"] = donor_fields[1]
+    return identity
 
 
 def admission(plan, registry, baseline, source, results_root, *,

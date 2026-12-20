@@ -265,6 +265,55 @@ class AttemptSealBindingTests(unittest.TestCase):
         self.assertEqual(collided.read_text(),"unrelated occupant")
         self.assertEqual((fixture.output/"scratch_nuc.csv").read_text(),"retained variant")
 
+    def test_collated_path_refuses_an_uncollated_native_scratch_output(self):
+        fixture = self.fixture
+        fixture.write_attempt_seal()
+        scratch=fixture.output/"scratch"
+        scratch.mkdir()
+        (fixture.output/"nuc.csv").write_text("collated")
+        (fixture.output/"scratch_nuc.csv").write_text("retained variant")
+        third = "third intermediate"
+        (scratch/"nuc.csv").write_text(third)
+        collided = self._collided_third_copy(content=third)
+        native = scratch/"assembly_minia/contigs.fasta"
+        native.parent.mkdir()
+        native.write_text("native contigs")
+        with self.assertRaisesRegex(ValueError,"native scratch output not collated"):
+            self._clean_sealed()
+        self.assertEqual(native.read_text(),"native contigs")
+        self.assertEqual((scratch/"nuc.csv").read_text(),third)
+        self.assertEqual(collided.read_text(),"unrelated occupant")
+
+    def test_collated_path_accepts_a_sealed_native_root_copy(self):
+        fixture = self.fixture
+        native = "native contigs"
+        digest = hashlib.sha256(native.encode()).hexdigest()
+        r.seal_terminal_evidence(
+            fixture.output,
+            {"metrics": {"outputs": {sched.MAX_ARTIFACT: {
+                "sha256": fixture.current["output_sha256"]}}},
+             "native_outputs": {"assembly_minia/contigs.fasta": digest}},
+            fixture.current_source(), name=fixture.attempt_seal.name)
+        scratch=fixture.output/"scratch"
+        scratch.mkdir()
+        (fixture.output/"nuc.csv").write_text("collated")
+        (fixture.output/"scratch_nuc.csv").write_text("retained variant")
+        third = "third intermediate"
+        (scratch/"nuc.csv").write_text(third)
+        collided = self._collided_third_copy(content=third)
+        scratch_native = scratch/"assembly_minia/contigs.fasta"
+        scratch_native.parent.mkdir()
+        scratch_native.write_text(native)
+        root_native = fixture.output/"assembly_minia/contigs.fasta"
+        root_native.parent.mkdir()
+        root_native.write_text(native)
+        row=self._clean_sealed()
+        self.assertEqual(row["status"],"cleaned")
+        self.assertTrue(row["policy_verified"])
+        self.assertFalse(scratch.exists())
+        self.assertEqual(root_native.read_text(),native)
+        self.assertEqual(collided.read_text(),"unrelated occupant")
+
     def test_stale_canonical_seal_alone_is_never_accepted(self):
         with self.assertRaisesRegex(ValueError,
                                     "PX terminal seal differs"):

@@ -1,0 +1,32 @@
+attested PenguiN native binary
+recorded native_binary_sha256 (frozen_penguin_lineage.json): a175c7af8bed75b9add8229b30ee57380eaa4ffb67e351a8f5e91e43584bec0a
+primary path: /workspace/ivanka-exploratory-ten-20261121/native/penguin-pinned/penguin
+a175c7af8bed75b9add8229b30ee57380eaa4ffb67e351a8f5e91e43584bec0a  /workspace/ivanka-exploratory-ten-20261121/native/penguin-pinned/penguin
+secondary path: /workspace/ivanka-exploratory-ten-20261121/native/penguin-image/penguin
+a175c7af8bed75b9add8229b30ee57380eaa4ffb67e351a8f5e91e43584bec0a  /workspace/ivanka-exploratory-ten-20261121/native/penguin-image/penguin
+PX-store layer copy: /workspace/ivanka-exploratory-podman-20261121/store/overlay/52de85fb804e9a0d1c0d3f0661bec2de766a28dfecb611ebfe11a5515b1ecd42/diff/usr/local/bin/penguin
+a175c7af8bed75b9add8229b30ee57380eaa4ffb67e351a8f5e91e43584bec0a  /workspace/ivanka-exploratory-podman-20261121/store/overlay/52de85fb804e9a0d1c0d3f0661bec2de766a28dfecb611ebfe11a5515b1ecd42/diff/usr/local/bin/penguin
+
+runtime libraries used by the native binary (no container):
+{
+  "ld_library_path": [
+    "/tmp/opencode/0e0PVbek3ILgujJzCpYZm4-please-lOL3vq-20261220/work/libshim"
+  ],
+  "chosen": {
+    "libatomic.so.1": "/workspace/ivanka-exploratory-podman-20261121/store/overlay/a321b748656037a8dea6b96c5077c7d9c9282dcbd54e14302ed5f9acafc956a4/diff/usr/lib/x86_64-linux-gnu/libatomic.so.1.2.0",
+    "libbz2.so.1.0": "/workspace/ivanka-exploratory-podman-20261121/store/overlay/1d7b9dd8778ebc4d9bf2f64436dd358640718cb349f5640b33bebaea4ffd62c2/diff/usr/lib/x86_64-linux-gnu/libbz2.so.1.0.4"
+  }
+}
+binary self-reported version:
+
+binary self-reported version (no-arg invocation):
+protein-guided nucleotide assembler.
+
+PenguiN Version: ac83d8fa2fd315738afe675609a3dea05837cfea
+© Annika Jochheim (annika.jochheim@mpinat.mpg.de)
+
+runtime library hashes:
+107ab9f7661a1c47cddfb5cd1def99ec537a50a9a537fbe38cdde1b34b8ba280  /workspace/ivanka-exploratory-podman-20261121/store/overlay/a321b748656037a8dea6b96c5077c7d9c9282dcbd54e14302ed5f9acafc956a4/diff/usr/lib/x86_64-linux-gnu/libatomic.so.1.2.0
+e4f501c8bd22390e42422691093d8af4e744a3e854809b809948055e8b08bda5  /workspace/ivanka-exploratory-podman-20261121/store/overlay/1d7b9dd8778ebc4d9bf2f64436dd358640718cb349f5640b33bebaea4ffd62c2/diff/usr/lib/x86_64-linux-gnu/libbz2.so.1.0.4
+
+note: libshim contains only symlinks named by soname to these two attested files.

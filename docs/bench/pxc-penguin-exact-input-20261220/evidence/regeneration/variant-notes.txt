@@ -1,0 +1,15 @@
+Variant characterization (same trimmed reads, same attested binary, same host)
+
+Thread-count variants:
+  --threads 1, run 1: df4b65ed24430f10...  (544 contigs)
+  --threads 1, run 2: f5e26b5192965f6a...  (542 contigs)
+  --threads 4, run 1: f5e26b5192965f6a...  (542 contigs)
+  --threads 4, run 2: 088a26ed1d46520c...  (544 contigs; target)
+
+Shuffle variants (default is --shuffle 1):
+  --shuffle 0, runs 1-3: f5e26b5192965f6a... (542 contigs) in all three
+
+Conclusion: the observed variability is assembly-intrinsic; fixed thread
+counts do not make it deterministic, and the target is one of at least
+three observed outcomes (088a26ed, f5e26b51, df4b65ed). An exact-hash gate
+with bounded retries is the only honest regeneration method.

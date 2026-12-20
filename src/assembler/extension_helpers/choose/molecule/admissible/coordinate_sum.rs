@@ -16,7 +16,7 @@
 //! two coordinates of one molecule are treated as independent evidence (the
 //! hypothesis under test).
 
-use super::COPY_CAP;
+use super::cap::COPY_CAP;
 use std::collections::BTreeMap;
 
 /// Sum copies by coordinate and require two eligible coordinates.

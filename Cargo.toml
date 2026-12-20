@@ -51,6 +51,10 @@ umi-copy-seed-independent = ["umi-multimolecule-strand-experiment"]
 # Attribution experiment: the extension clamp alone, with the seed gate left at
 # ordinary cap rejection. The mirror arm of `umi-copy-seed-independent`.
 umi-copy-extension-clamp = ["umi-multimolecule-strand-experiment"]
+# Experiment: anchored relief. An over-cap extension group may corroborate a
+# base only together with a group that is within the cap without clamping, so
+# two amplification-dominated groups never make a base admissible.
+umi-copy-extension-anchor-experiment = ["umi-copy-extension-clamp"]
 # Diagnostic per-decision records of both admissibility gates (stderr only).
 # It implies the strand experiment at the primary cap 64 and changes no
 # assembled output.

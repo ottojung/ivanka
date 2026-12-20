@@ -1,6 +1,6 @@
 //! The coordinate admissibility test itself.
 
-use super::{evidence, COPY_CAP};
+use super::linked;
 
 /// Two distinct molecules at distinct placements, neither amplification
 /// dominated. The placement is the read's alignment start on the contig (the
@@ -23,15 +23,9 @@ pub(super) fn gate(placements: &mut [(u32, u64)]) -> bool {
             .iter()
             .enumerate()
             .any(|(i, &(molecule, at, copies))| {
-                evidence(copies) <= COPY_CAP
-                    && grouped[i + 1..].iter().any(|&(other, there, count)| {
-                        molecule != other
-                            && evidence(count) <= COPY_CAP
-                            && (at != there
-                                || (cfg!(feature = "umi-extension-singleton-coordinate")
-                                    && copies == 1
-                                    && count == 1))
-                    })
+                grouped[i + 1..]
+                    .iter()
+                    .any(|&(other, there, count)| linked(molecule, at, copies, other, there, count))
             });
     }
     #[cfg(not(feature = "umi-extension-coordinate-gate"))]
@@ -45,16 +39,16 @@ pub(super) fn gate(placements: &mut [(u32, u64)]) -> bool {
 mod tests {
     use super::*;
 
-    fn over(molecule: u32, at: u64) -> Vec<(u32, u64)> {
-        let mut placements = vec![(3, 10); COPY_CAP as usize + 1];
-        placements.push((molecule, at));
-        placements
-    }
-
     #[test]
     fn clamp_keeps_over_cap_placements_as_evidence() {
-        assert!(gate(&mut over(4, 11)));
-        assert!(!gate(&mut over(4, 10)));
-        assert!(!gate(&mut over(3, 11)));
+        let mut one = vec![(3, 10); 2048];
+        one.push((4, 11));
+        assert!(gate(&mut one));
+        let mut same = vec![(3, 10); 2048];
+        same.push((4, 10));
+        assert!(!gate(&mut same));
+        let mut molecule = vec![(3, 10); 2048];
+        molecule.push((3, 11));
+        assert!(!gate(&mut molecule));
     }
 }

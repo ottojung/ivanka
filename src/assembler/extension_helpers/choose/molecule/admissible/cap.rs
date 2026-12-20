@@ -21,8 +21,7 @@ pub(super) const COPY_CAP: u32 = if cfg!(feature = "umi-copy-cap-16") {
 };
 
 /// Copies that count as evidence: the raw count by default, or the count
-/// clamped to [`COPY_CAP`] under the `umi-copy-clamp` experiment or its
-/// extension-only attribution arm.
+/// clamped to [`COPY_CAP`] under `umi-copy-clamp` or its extension-only arm.
 pub(super) fn evidence(copies: u32) -> u32 {
     if cfg!(any(
         feature = "umi-copy-clamp",
@@ -32,4 +31,30 @@ pub(super) fn evidence(copies: u32) -> u32 {
     } else {
         copies
     }
+}
+
+/// Whether a pair keeps an unamplified anchor. Under anchored relief an
+/// over-cap group can corroborate a base only with a group that is within the
+/// cap on its own, so two amplification-dominated groups never pair up.
+fn anchored(a: u32, b: u32) -> bool {
+    #[cfg(feature = "umi-copy-extension-anchor-experiment")]
+    {
+        return a <= COPY_CAP || b <= COPY_CAP;
+    }
+    #[cfg(not(feature = "umi-copy-extension-anchor-experiment"))]
+    {
+        let _ = (a, b);
+        true
+    }
+}
+
+/// One admissible pair: distinct molecules at distinct placements, neither
+/// beyond the cap, and under anchored relief at least one within it.
+pub(super) fn linked(am: u32, aa: u64, ac: u32, bm: u32, ba: u64, bc: u32) -> bool {
+    am != bm
+        && evidence(ac) <= COPY_CAP
+        && evidence(bc) <= COPY_CAP
+        && anchored(ac, bc)
+        && (aa != ba
+            || (cfg!(feature = "umi-extension-singleton-coordinate") && ac == 1 && bc == 1))
 }

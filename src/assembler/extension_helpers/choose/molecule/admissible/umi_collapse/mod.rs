@@ -13,7 +13,7 @@
 //! that claim the same fragment end, never evidence at different coordinates.
 //! This is a default-off experiment, not a production rule.
 
-use super::COPY_CAP;
+use super::cap::COPY_CAP;
 use groups::components;
 
 mod components;

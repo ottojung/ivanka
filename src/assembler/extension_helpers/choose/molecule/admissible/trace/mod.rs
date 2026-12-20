@@ -2,7 +2,7 @@
 
 mod format;
 
-use super::{evidence, COPY_CAP};
+use super::cap::{evidence, COPY_CAP};
 use format::{groups, summary, text};
 
 #[cfg(feature = "umi-decision-trace")]

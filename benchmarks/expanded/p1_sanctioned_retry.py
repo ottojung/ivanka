@@ -159,6 +159,24 @@ def _assembler_failure(record):
     exit_code = record.get("exit_code")
     return (error in ASSEMBLER_FAILURES or record.get("oom_kill") is True
             or (type(exit_code) is int and exit_code != 0))
+SIGKILL_EXITS = (137, -9)
+
+
+def _external_kill(record):
+    """A kept seal whose container was killed (SIGKILL) while its own complete kernel
+    accounting shows no out-of-memory kill: the records do not show the assembler
+    caused the failure, so intent 025 classes it as a harness fault."""
+    failure = record.get("failure") or {}
+    if failure.get("exit_code") not in SIGKILL_EXITS or failure.get("error") in ASSEMBLER_FAILURES:
+        return False
+    accounting = (record.get("candidate") or {}).get("kernel_accounting") or {}
+    events = (accounting.get("cgroup") or {}).get("memory.events")
+    if accounting.get("status") != "complete" or not isinstance(events, str):
+        return False
+    counts = dict(line.split() for line in events.splitlines() if len(line.split()) == 2)
+    return counts.get("oom_kill") == "0" and counts.get("oom") == "0"
+
+
 TEARDOWN_METHODS = ("exact_cid_absence", "verified_prelaunch_no_spawn")
 
 
@@ -596,7 +614,7 @@ def _procedure_root(root, case, pinned):
         failure = record.get("failure")
         _require(record.get("sealed") is True and isinstance(failure, dict),
                  "procedure prior grant has a measured outcome")
-        _require(not _assembler_failure(failure),
+        _require(not _assembler_failure(failure) or _external_kill(record),
                  "procedure prior grant is not a harness fault")
         return {"evidence_root": root, "class": "harness_fault",
                 "error": str(failure.get("error")), "terminal_evidence_sha256": pinned}

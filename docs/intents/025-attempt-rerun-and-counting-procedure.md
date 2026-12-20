@@ -32,7 +32,10 @@ extends this text.
      stale heartbeat or other fail-closed gate before launch, lost watchdog,
      container identity or timing, unverified teardown, a restart or outage
      that stopped the arm before it sealed an outcome, or any failure whose
-     records do not show the assembler caused it.
+     records do not show the assembler caused it. A container killed by
+     SIGKILL (exit 137) whose own complete kernel accounting shows no
+     out-of-memory kill is such a failure: something outside the assembler
+     stopped it.
   4. **Evidence lost.** A measured outcome or assembler failure whose
      retained evidence no longer lets a required metric be computed (whole
      root purged, or a seal that does not pin the table a metric needs).

@@ -129,6 +129,30 @@ class ProcedureRerunTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "not a harness fault"):
             self.fx.issue(self.authorization([self.fx.first, second], kept_roots={str(root): pin}))
 
+    def test_sigkill_without_oom_kill_is_a_harness_fault(self):
+        def record(events, status="complete"):
+            return {"sealed": True,
+                    "failure": {"error": "FileNotFoundError: timing.json", "exit_code": 137},
+                    "candidate": {"kernel_accounting": {"status": status, "cgroup": {
+                        "memory.events": events}}}}
+        clean = "low 0\nhigh 0\nmax 0\noom 0\noom_kill 0\noom_group_kill 0"
+        # An out-of-memory kill, or accounting that is not complete, still stands.
+        for i, rec in enumerate((record(clean.replace("oom_kill 0", "oom_kill 1")),
+                                 record(clean, status="partial"))):
+            root = self.fx.root/("oom-%d" % i)/"result"
+            pin = self.sealed(root, rec)
+            grant = self.fx.write_grant("oom-%d" % i, root)
+            with self.assertRaisesRegex(ValueError, "not a harness fault"):
+                self.fx.issue(self.authorization([self.fx.first, grant],
+                                                 kept_roots={str(root): pin}))
+            grant.unlink()
+        root = self.fx.root/"killed"/"result"
+        pin = self.sealed(root, record(clean))
+        second = self.fx.write_grant("killed", root)
+        proof = self.fx.issue(self.authorization([self.fx.first, second],
+                                                 kept_roots={str(root): pin}))
+        self.assertEqual(proof["prior_classes"][1]["class"], "harness_fault")
+
     def test_present_root_must_be_pinned(self):
         (self.fx.root/"gone-1"/"result").mkdir(parents=True)
         with self.assertRaisesRegex(ValueError, "still exists"):

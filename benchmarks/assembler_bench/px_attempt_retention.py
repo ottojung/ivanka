@@ -28,6 +28,12 @@ from .px_retention import _observed_dead
 
 ARCHIVE = re.compile(r"([a-z0-9-]+)-(PX-[RH][0-9]{3})\.attempt-001\Z")
 SEAL = "superseded_disposable_evidence.json"
+# A launcher records watchdog failures as status=failed instead of killed.
+# Retry preservation may accept these only with the report's exact CID,
+# teardown, cleanup and a released lease; storage deletion keeps its own
+# narrower set and never inherits this rule.
+RETRY_WATCHDOG_REASONS = frozenset((
+    "watchdog_evidence_unreadable", "watchdog_fail_closed"))
 READ_SUFFIXES = {".fastq", ".fq", ".sam", ".bam", ".bai"}
 INDEX_SUFFIXES = {".bt2", ".bt2i", ".bt2b", ".ebwt"}
 ARCHIVE_MODE = "archive"
@@ -300,7 +306,7 @@ def _watchdog_terminal(prior, report, cid):
 def _bound_report(root, prior, reports, leases, *, allow_rss_stop=False,
                   allow_success=False, allow_watchdog_failed=False,
                   allow_watchdog_terminal=False, retry_absence=None,
-                  success_absence=None):
+                  success_absence=None, allow_watchdog_retry_reasons=False):
     """Bind one launcher report to its exact CID and closed worker lease.
 
     ``retry_absence`` is a retry-only callable that freshly proves exact-CID
@@ -357,8 +363,11 @@ def _bound_report(root, prior, reports, leases, *, allow_rss_stop=False,
     # status=failed (not killed).  Retry preservation may accept that shape
     # with its own looser rule; deletion/archival callers must request the
     # exact report+CID+teardown binding explicitly.
+    watchdog_reasons = (RETRY_WATCHDOG_REASONS
+                        if allow_watchdog_retry_reasons
+                        else frozenset(("watchdog_evidence_unreadable",)))
     watchdog_failed = (allow_watchdog_failed
-                       and expected_reason == "watchdog_evidence_unreadable"
+                       and expected_reason in watchdog_reasons
                        and report.get("status") == "failed")
     watchdog_terminal = (allow_watchdog_terminal
                          and _watchdog_terminal(prior, report, cid))

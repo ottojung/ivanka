@@ -349,7 +349,9 @@ class BackgroundSupervisor:
                     # and report the explicit boundary to the caller.
                     return "stopped"
                 if authz.verify(self.root, arm) is None:
-                    break
+                    # The grant disappeared after the plan was built. Defer
+                    # without marking the arm complete or spawning anything.
+                    return "deferred"
             prior = sched.verify_receipt(self.root, arm)
             dispatch_reserve, disk_decision = self._dispatch_reserve(arm, attempt)
             if dispatch_reserve is None:
@@ -363,7 +365,15 @@ class BackgroundSupervisor:
             if prior is not None:
                 # Every dispatch after a failure, including resume after STOP
                 # or a rejected admission, must archive the failed output first.
-                if not retry_prepared and not self._prepare_retry(arm, prior, attempt - 1):
+                try:
+                    prepared = retry_prepared or self._prepare_retry(arm, prior, attempt - 1)
+                except ValueError as exc:
+                    # A refused preservation leaves both paths untouched; one
+                    # ambiguous arm must not end the pass for every other arm.
+                    logging.warning("PX retry preservation refused for %s: %s",
+                                    sched.receipt_id(arm), exc)
+                    return "deferred"
+                if not prepared:
                     return "stopped" if self._stopped() else "deferred"
             # Pre-lock admission is fail-closed; the guarded runner rechecks the
             # same reservation under the actual worker lock before spawn.
@@ -403,14 +413,18 @@ class BackgroundSupervisor:
             # weaken the dispatch contract here.
             if self._stopped():
                 return "stopped"
-            if attempt > sched.MAX_INFRA_ATTEMPTS and parallel_request is not None:
-                # One-shot extra authorizations remain an exclusive maintenance
-                # operation until admission and consumption are one transaction.
-                return "deferred"
             if attempt > sched.MAX_INFRA_ATTEMPTS:
                 # Consume the one-shot durably before any child can spawn; an
-                # interrupted dispatch must not be dispatchable again.
-                authz.claim(self.root, arm)
+                # interrupted dispatch must not be dispatchable again. The
+                # parallel dispatcher already holds this arm's exact lock and
+                # the shared worker barrier, so admission above and this
+                # consumption are serialized in both dispatch modes.
+                try:
+                    authz.claim(self.root, arm)
+                except ValueError as exc:
+                    logging.warning("PX extra attempt deferred for %s: %s",
+                                    sched.receipt_id(arm), exc)
+                    return "deferred"
             if arm.get("tool_id") == sched.REMAP_TOOL_ID:
                 if self.remap_runner is None:
                     return "deferred"
@@ -531,6 +545,64 @@ class BackgroundSupervisor:
             self._preserve_attempt(arm, expected_attempt)
             return True
 
+    def _quarantine_unrecorded(self, arm, attempt, archive, output):
+        """Move a later, unreceipted attempt's output aside under the exclusive boundary.
+
+        Callers hold the exclusive worker lock with no open lease, so no
+        dispatch can still write the canonical output. Every entry must be a
+        plain file or directory strictly younger than every archived entry,
+        and no receipt may exist for the later attempt; otherwise refuse.
+        """
+        base = self.root / "state" / "serial-unrecorded-attempts"
+        if base.is_symlink() or (base.exists() and not base.is_dir()):
+            return False
+        later = sched.attempt_path(self.root, arm, attempt + 1)
+        if later.exists() or later.is_symlink():
+            return False
+        floor = archive.lstat().st_mtime
+        for path in archive.rglob("*"):
+            floor = max(floor, path.lstat().st_mtime)
+        entries = []
+        for path in sorted(output.rglob("*")):
+            relative = path.relative_to(output).as_posix()
+            if path.is_symlink() or path.lstat().st_mtime <= floor:
+                return False
+            if path.is_dir():
+                entries.append([relative, "dir", None, None])
+            elif path.is_file():
+                entries.append([relative, "file", path.stat().st_size,
+                                sched.sha256_file(path)])
+            else:
+                return False
+        if not entries:
+            return False
+        record = {
+            "schema": "ivanka.px.serial-unrecorded-attempt.v1",
+            "intent": "025",
+            "boundary": "exclusive_worker_lock_no_open_lease",
+            "receipt_id": sched.receipt_id(arm),
+            "preserved_attempt": attempt,
+            "unrecorded_attempt": attempt + 1,
+            "preserved_archive": archive.name,
+            "entries": entries,
+        }
+        digest = hashlib.sha256(sched._json_bytes(record)).hexdigest()
+        key = hashlib.sha256(("px:" + sched.receipt_id(arm)).encode()).hexdigest()
+        stem = f"{key}.attempt-{attempt + 1:03d}.{digest}"
+        manifest, target = base / (stem + ".json"), base / stem
+        if target.exists() or target.is_symlink():
+            return False
+        base.mkdir(parents=True, exist_ok=True)
+        if base.resolve() != base:
+            return False
+        if manifest.exists():
+            if manifest.read_bytes() != sched._json_bytes(record):
+                return False
+        else:
+            sched._atomic_json(manifest, record)
+        output.rename(target)
+        return True
+
     def _preserve_attempt(self, arm, attempt):
         output = self.root / "outputs" / (arm["tool_id"] + "-" + arm["alias"])
         archive = (self.root / "outputs" / "attempts"
@@ -547,9 +619,15 @@ class BackgroundSupervisor:
         if archive.exists():
             # The previous dispatch may have already archived the failed
             # attempt and then recreated an empty canonical directory before
-            # admission/spawn failed. Reuse ONLY that empty directory. Neither
-            # path is modified; any actual bytes remain an ambiguous conflict.
+            # admission/spawn failed. Reuse ONLY that empty directory.
             if not any(output.iterdir()):
+                return
+            # Bytes that are all strictly younger than the archive belong to
+            # a later dispatch that stopped before any receipt: under intent
+            # 025 a harness fault that counts for nothing. Keep them byte for
+            # byte in a digest-named quarantine; anything else stays an
+            # ambiguous conflict and is never touched.
+            if self._quarantine_unrecorded(arm, attempt, archive, output):
                 return
             raise ValueError("attempt output already preserved")
         archive.parent.mkdir(parents=True, exist_ok=True)

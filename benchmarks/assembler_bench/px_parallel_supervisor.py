@@ -8,6 +8,7 @@ import hashlib
 import logging
 import os
 from itertools import islice
+from pathlib import Path
 
 from benchmarks.kernel_accounting.profile import ResourceProfile
 from fail_closed_guard import parallel_recovery_sweep, parallel_stale_stop, resource_pool
@@ -111,6 +112,192 @@ def _legacy_reconciled_proof(root, arm, prior, request):
                       "legacy_method": REASON}
 
 
+def _terminal_evidence_proof(root, arm, prior):
+    """Bind a retry to the launcher CID sealed in its terminal evidence.
+
+    A launcher report can be missing or ambiguous, but the arm's sealed
+    terminal record still names its launcher container beside the exact
+    canonical receipt and launcher-log digests. Require that whole binding,
+    the immutable sidecar, and a fresh exact-CID absence proof; a changed,
+    unsealed or foreign seal refuses so the caller keeps its other proofs.
+    """
+    from benchmarks.retained_artifacts import sealed_document
+    from . import px_attempt_retention as retention
+    from .px_retention import _observed_dead, arm_output_dir
+
+    runner = prior.get("runner_receipt_sha256")
+    if not isinstance(runner, str) or not sched.SHA256.fullmatch(runner):
+        raise ValueError("retry has no launcher log digest")
+    attempt = prior.get("attempt")
+    if type(attempt) is not int or not 1 <= attempt <= sched.AUTHORIZED_EXTRA_ATTEMPT:
+        raise ValueError("retry has no canonical attempt")
+    output = arm_output_dir(root, arm)
+    # Default-deny retirement moves a closed attempt's output into the
+    # preserved archive. The seal there still names the exact canonical
+    # receipt, so it is the same proof from a different project-owned path.
+    archive = (root / "outputs" / "attempts"
+               / (arm["tool_id"] + "-" + arm["alias"]
+                  + f".attempt-{attempt:03d}"))
+    sealed = None
+    for base in (output, archive):
+        if base.is_symlink() or (base.exists() and base.resolve() != base):
+            raise ValueError("terminal evidence path is unsafe")
+        candidate = base / "terminal_evidence.json"
+        if base.is_dir() and candidate.is_file():
+            sealed = candidate
+            break
+    if sealed is None:
+        raise ValueError("terminal evidence output is unavailable")
+    evidence = sealed_document(sealed)
+    sources = evidence["source_hashes"]
+    cid = evidence.get("launcher_container_id")
+    if (not isinstance(cid, str) or not sched.SHA256.fullmatch(cid)
+            or sources.get("launcher_container_id") != cid
+            or sources.get("receipt") != retention._sha(sched.receipt_path(root, arm))
+            or sources.get("launcher_log") != runner
+            or evidence.get("failure") != prior):
+        raise ValueError("terminal evidence does not bind the retry receipt")
+    if not _observed_dead(root, cid):
+        raise ValueError("terminal launcher container is present")
+    return cid, {"terminal_evidence": retention._sha(
+        sealed), "launcher_container_id": cid}
+
+
+UNRECORDED_ATTEMPT_SCHEMA = "ivanka.px.unrecorded-attempt.v1"
+
+
+def _tree_entries(path):
+    """Every entry below ``path``, refusing a directory that cannot be listed.
+
+    ``Path.rglob`` silently skips an unreadable directory, which would let
+    unchecked entries bypass the quarantine manifest and its refusals.
+    """
+    entries = []
+    for entry in os.scandir(path):
+        child = Path(entry.path)
+        entries.append(child)
+        if entry.is_dir(follow_symlinks=False):
+            entries.extend(_tree_entries(child))
+    return entries
+
+
+def _quarantine_unrecorded_attempt(root, arm, attempt, audit, archive, output):
+    """Preserve a later attempt's unrecorded output before retrying.
+
+    The exact preservation audit and its archive prove attempt ``attempt`` was
+    already archived, so the canonical output cannot hold that attempt's
+    bytes: every entry is strictly younger than the archive. It belongs to a
+    later dispatch that stopped before publishing any receipt. The caller
+    holds the arm lock, so that dispatch cannot still be writing. Move the
+    output byte for byte into a digest-named quarantine with a manifest;
+    any symlink, special file, unreadable entry or older entry refuses.
+    """
+    base = root / "state" / "parallel-unrecorded-attempts"
+    if base.is_symlink() or (base.exists() and not base.is_dir()):
+        return False
+    next_attempt = sched.attempt_path(root, arm, attempt + 1)
+    if next_attempt.exists() or next_attempt.is_symlink():
+        # A preserved next receipt may describe this output; never separate it.
+        return False
+    floor = archive.lstat().st_mtime
+    for path in _tree_entries(archive):
+        floor = max(floor, path.lstat().st_mtime)
+    entries = []
+    for path in sorted(_tree_entries(output)):
+        relative = path.relative_to(output).as_posix()
+        if path.is_symlink() or path.lstat().st_mtime <= floor:
+            return False
+        if path.is_dir():
+            entries.append([relative, "dir", None, None])
+        elif path.is_file():
+            entries.append([relative, "file", path.stat().st_size,
+                            sched.sha256_file(path)])
+        else:
+            return False
+    record = {
+        "schema": UNRECORDED_ATTEMPT_SCHEMA,
+        "receipt_id": sched.receipt_id(arm),
+        "preserved_attempt": attempt,
+        "unrecorded_attempt": attempt + 1,
+        "preserved_archive": archive.name,
+        "preservation_audit_sha256": hashlib.sha256(
+            sched._json_bytes(audit)).hexdigest(),
+        "entries": entries,
+    }
+    digest = hashlib.sha256(sched._json_bytes(record)).hexdigest()
+    key = hashlib.sha256(("px:" + sched.receipt_id(arm)).encode()).hexdigest()
+    stem = f"{key}.attempt-{attempt + 1:03d}.{digest}"
+    manifest, target = base / (stem + ".json"), base / stem
+    if target.exists() or target.is_symlink():
+        return False
+    base.mkdir(exist_ok=True)
+    if base.resolve() != base:
+        return False
+    if manifest.exists():
+        if manifest.read_bytes() != sched._json_bytes(record):
+            return False
+    else:
+        sched._atomic_json(manifest, record)
+    output.rename(target)
+    return True
+
+
+def _preservation_identity(root, arm, prior, request):
+    """Exact identity or absence proof for one closed failed attempt.
+
+    Returns ``(container_id, legacy_lease_id, store_absence, proof)``. The
+    ordinary proofs bind a launcher report, a terminal seal or an archived
+    interrupted retirement. When all are unavailable the pinned container
+    inventory is still authoritative: the runner mounts the canonical arm
+    output at /results, so a container from this arm is exactly one whose
+    mount source is that directory. No matching container is a verifiable
+    absence, not a guess from an unrelated empty store.
+    """
+    from . import px_attempt_retention as retention
+    from .px_retention import _observed_dead, arm_store_containers
+
+    try:
+        cid, proof = retention._bound_report(
+            root, prior, retention._reports(root), retention._leases(root),
+            allow_watchdog_failed=True,
+            allow_watchdog_retry_reasons=True,
+            # Retry-only: the caller holds this arm's lock and rechecks
+            # absence after the marker, so a launcher cleanup lost to a
+            # storage failure or a reconciled lease can still be bound
+            # by a fresh exact-CID probe. Retention never gets this.
+            retry_absence=lambda value: _observed_dead(root, value))
+        return cid, None, False, proof
+    except ValueError:
+        pass
+    try:
+        cid, proof = _terminal_evidence_proof(root, arm, prior)
+        return cid, None, False, proof
+    except (OSError, ValueError, RuntimeError, KeyError, TypeError,
+            AttributeError):
+        pass
+    try:
+        lease, proof = _legacy_reconciled_proof(root, arm, prior, request)
+        return None, lease, False, proof
+    except (OSError, ValueError, RuntimeError, KeyError, TypeError):
+        pass
+    if arm.get("tool_id") == sched.REMAP_TOOL_ID:
+        # Remap arms mount their own attempt directory at /results and have a
+        # separate receipt publication path; the store invariant is PX-only.
+        raise ValueError("remap arm has no PX store identity")
+    matches = arm_store_containers(root, arm)
+    if matches is None:
+        raise ValueError("arm container inventory is unavailable")
+    if len(matches) > 1:
+        raise ValueError("multiple containers mount the arm output")
+    if matches:
+        cid = matches[0]
+        if not _observed_dead(root, cid):
+            raise ValueError("arm container is present")
+        return cid, None, False, {"store_arm_container": cid}
+    return None, None, True, {"store_arm_absence":
+                              "no-container-mounts-arm-output"}
+
+
 def prepare_parallel_retry(supervisor, arm, prior, request, fingerprint):
     """Preserve one closed infrastructure attempt under its exact arm lock.
 
@@ -122,7 +309,7 @@ def prepare_parallel_retry(supervisor, arm, prior, request, fingerprint):
     Unavailable proof falls back to the existing exclusive idle boundary.
     """
     from . import px_attempt_retention as retention, px_retry_authorization as authz
-    from .px_retention import _observed_dead, arm_output_dir
+    from .px_retention import _observed_dead, arm_output_dir, arm_store_containers
     from benchmarks.migrate_scratch_archives import _active_fds
 
     root = supervisor.root
@@ -142,20 +329,12 @@ def prepare_parallel_retry(supervisor, arm, prior, request, fingerprint):
                         and sched.verify_receipt(root,arm)==prior)
             if not unchanged():
                 return False
-            legacy_lease = None
-            try:
-                cid, proof = retention._bound_report(
-                    root, prior, retention._reports(root), retention._leases(root),
-                    allow_watchdog_failed=True)
-            except ValueError:
-                # A never-bound legacy attempt has no CID or released lease
-                # for the bound path to name. Its archived retirement plus
-                # reconciled journal close is the exact substitute proof.
-                legacy_lease, proof = _legacy_reconciled_proof(
-                    root, arm, prior, request)
-                cid = None
+            cid, legacy_lease, store_absence, proof = _preservation_identity(
+                root, arm, prior, request)
 
             def container_absent():
+                if store_absence:
+                    return arm_store_containers(root, arm) == []
                 if cid is not None:
                     return _observed_dead(root, cid)
                 cidfile = root / ("pilot-" + legacy_lease + ".cid")
@@ -168,7 +347,11 @@ def prepare_parallel_retry(supervisor, arm, prior, request, fingerprint):
                         and (not path.is_dir() or _active_fds(path,os.getpid()) is not None)):
                     return False
             if not (output.is_dir() or archive.is_dir()):
-                return False
+                # Nothing to preserve: the closed attempt wrote neither its
+                # canonical output nor an archive. Exact-CID closure above is
+                # the safety proof, and _preserve_attempt is then a no-op.
+                if output.exists() or archive.exists():
+                    return False
             if not container_absent() or not unchanged():
                 return False
             receipt = sched.receipt_path(root,arm)
@@ -182,13 +365,39 @@ def prepare_parallel_retry(supervisor, arm, prior, request, fingerprint):
                 return False
             marker = audit_dir/(hashlib.sha256(request.key.encode()).hexdigest()
                                +f".attempt-{attempt:03d}.json")
-            if marker.exists() or marker.is_symlink():
-                if retention._read(marker)!=audit:
-                    return False
-            else:
+            if marker.is_symlink():
+                return False
+            marker_exact = False
+            if marker.exists():
+                try:
+                    current = retention._read(marker)
+                except ValueError:
+                    # An interrupted pre-atomic write can leave an unreadable
+                    # marker that would otherwise wedge this arm forever.
+                    # Replace it only under this exact arm lock when the
+                    # preservation step is provably a no-op or a plain move:
+                    # an existing archive beside a non-empty canonical output
+                    # is the one ambiguous shape and stays refused. A readable
+                    # conflicting audit remains a refusal.
+                    if (archive.exists() and output.is_dir()
+                            and any(output.iterdir())):
+                        return False
+                    marker.unlink()
+                else:
+                    if current != audit:
+                        return False
+                    marker_exact = True
+            if not marker.exists():
                 resource_pool._create(marker,audit)
             if not unchanged() or not container_absent():
                 return False
+            if (marker_exact and archive.is_dir() and output.is_dir()
+                    and any(output.iterdir())):
+                # The audited attempt is already archived. The remaining
+                # output is a later, receipt-less dispatch; preserve it
+                # separately instead of refusing this arm forever.
+                return _quarantine_unrecorded_attempt(
+                    root, arm, attempt, audit, archive, output)
             supervisor._preserve_attempt(arm,attempt)
             return True
     except (OSError,ValueError,RuntimeError,KeyError,TypeError,GuardExceeded):

@@ -17,6 +17,16 @@ pub(in super::super) fn eligible_paths(
 
 // Require distinct pair support for the already emitted sequence, too.
 pub(in super::super) fn primary_supported(masks: &[u16], primary: usize) -> bool {
-    !masks.is_empty()
-        && masks.iter().filter(|&&m| m == 1 << primary).count() * 100 >= masks.len() * 15
+    if masks.is_empty() {
+        return false;
+    }
+    let exact = masks.iter().filter(|&&m| m == 1 << primary).count();
+    #[cfg(feature = "umi-independent-assigned-denominator-experiment")]
+    let denominator = masks.iter().filter(|&&m| m != 0).count().max(1);
+    #[cfg(not(feature = "umi-independent-assigned-denominator-experiment"))]
+    let denominator = masks.len();
+    exact * 100 >= denominator * 15
 }
+
+#[cfg(test)]
+mod tests;

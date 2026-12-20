@@ -16,6 +16,14 @@ late-fork-append-experiment = ["phase-variant-append-experiment"]
 residual-fragment-emission = []
 terminal-polish-experiment = []
 novel-path-append-experiment = []
+# Experiment: judge a supplementary disjoint component by its share of the
+# pairs assigned to a component, not by a fixed fraction of every distinct
+# read-pair identity. Unplaceable pairs carry no component information.
+umi-independent-placed-boundary-experiment = []
+# Experiment: extend the assigned-pair conditioning to the primary-support
+# branch, so the supplementary path is reachable when most pair identities
+# are unplaceable. Implies the placed-boundary decision.
+umi-independent-assigned-denominator-experiment = ["umi-independent-placed-boundary-experiment"]
 
 [dependencies]
 flate2 = "1.1"

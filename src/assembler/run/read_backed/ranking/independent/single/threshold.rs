@@ -34,3 +34,6 @@ pub(super) fn accepted(counts: [usize; 4], total: usize, membership: bool) -> bo
 
 #[cfg(test)]
 mod tests;
+
+mod experiment;
+pub(super) use experiment::{reject, supplement};

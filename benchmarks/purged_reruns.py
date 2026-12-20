@@ -148,9 +148,19 @@ COUNTED_PURGED_RERUNS = {
     ('16afbb25642dae3ce9e09eeaf22ddc3c41ecf02f71fadef910494ef564d39fd9', "synthetic", 'H182-7bb4c127e03bb6d6'): {
         "replaced_evidence_sha256": 'f5467218a986dd17ee322781391174d5f5008b8b1f6b0468b732481cce3f58d9',
         "replaced_outcome": 'failure',
-        "counted_evidence_sha256": '035f99a76042dc165f0e12e6089425c0a8e58c1c3a82b45c978f3a0bf53fc6db',
-        "counted_outcome": 'failure',
+        # Intent 025: the Dec 18 run was a SIGKILL with no OOM kill (a harness
+        # fault, main 36e5a29a); its reissue (rerun12, grant 3) counts.
+        "counted_evidence_sha256": 'a767405e916ca487e36b26a29e00f1283dc60aabf26d9f77dcae68afa8571f66',
+        "counted_outcome": 'success',
         "input_sha256": '7bb4c127e03bb6d66009d757b7d7378c01333831b4366053fb82b728a1e548f1',
+    },
+    # iva H321 (intent 025 reissue of a harness fault, rerun12, grant 2)
+    ('16afbb25642dae3ce9e09eeaf22ddc3c41ecf02f71fadef910494ef564d39fd9', "synthetic", 'H321-56a2980cea8c3a75'): {
+        "replaced_evidence_sha256": '4311163eda11ec6415a1f422745be0d8b3440415df19faf4517d3641c8eb8a08',
+        "replaced_outcome": 'failure',
+        "counted_evidence_sha256": '3f9d96887856f6c6b2924b6695277a88f91125a665fe4929c9d7e54b40549827',
+        "counted_outcome": 'success',
+        "input_sha256": '56a2980cea8c3a756b9c7bd124c608f476a89fabfdd568010ffb5dfcc4be9a9d',
     },
     # iva H325
     ('16afbb25642dae3ce9e09eeaf22ddc3c41ecf02f71fadef910494ef564d39fd9', "synthetic", 'H325-72e6030200ae7f76'): {
@@ -212,8 +222,9 @@ COUNTED_PURGED_RERUNS = {
     ('89ab32ea07c367d8823237c4e5d0b4801e55ba80cd24fa608f97c087514e051c', "synthetic", 'H173-a4214bb8961f4ea3'): {
         "replaced_evidence_sha256": '3b3640b60fb09a23d81b05ac80c6338ededcd9ef6da0a9782cad3f613f6e2772',
         "replaced_outcome": 'failure',
-        "counted_evidence_sha256": '1e66560050bd52d38d9c6bc4023d467c2c25b8b58ab6a882d90a096f14060757',
-        "counted_outcome": 'failure',
+        # Intent 025: the earlier count was a harness fault; the 4th grant (rerun12) counts.
+        "counted_evidence_sha256": '14c36e3a96c4e653616653270ceeffd03e893b6b49357d204fe3cc7242109b1c',
+        "counted_outcome": 'success',
         "input_sha256": 'a4214bb8961f4ea33f5ee741bcc9ada1760fb79eaab979ca18b0f782064cbeaa',
     },
     # 2026-12-17 "Rerun them" (18:44:15Z, purged successes), "Rerun the 12" (19:27:14Z, kept roots)

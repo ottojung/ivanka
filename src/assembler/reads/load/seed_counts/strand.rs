@@ -27,7 +27,7 @@ pub(super) mod trace;
 use insert::insert;
 use position::position;
 use std::collections::HashSet;
-pub(crate) use support::Coordinates;
+pub(crate) use support::{Coordinates, COPY_CAP};
 
 /// Strand-invariant fragment support per sampled k-mer: one (molecule,
 /// coordinate) entry per distinct pair placement, with placement copy counts

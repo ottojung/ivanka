@@ -39,6 +39,11 @@ umi-copy-cap-1024 = ["umi-multimolecule-strand-experiment"]
 # its copy count clamped to the cap instead of being rejected entirely. The
 # grouping and two-molecule/two-coordinate pairing requirement are unchanged.
 umi-copy-clamp = ["umi-multimolecule-strand-experiment"]
+# Experiment: seed support counts independent placements instead of raw copies.
+# A (molecule, coordinate) placement is one original fragment however many PCR
+# copies carry it, so support is bounded by a maximum matching between
+# molecules and coordinates, at most COPY_CAP reads each. Implies clamp.
+umi-copy-independent = ["umi-copy-clamp"]
 # Diagnostic per-decision records of both admissibility gates (stderr only).
 # It implies the strand experiment at the primary cap 64 and changes no
 # assembled output.

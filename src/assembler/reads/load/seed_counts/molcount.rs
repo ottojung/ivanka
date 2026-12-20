@@ -45,10 +45,8 @@ pub(in super::super) fn collect(
         let reads = *count;
         *count = (*count).max(SOLID * distinct);
         #[cfg(feature = "umi-seed-coordinate-gate")]
-        if !coordinates.admissible(*key) {
-            #[cfg(feature = "umi-decision-trace")]
-            super::strand::trace::seed(&coordinates, *key, reads);
-            *count = 0;
+        {
+            *count = super::independent::weighted(&coordinates, *key, reads, *count, SOLID);
         }
     }
     if !audit {

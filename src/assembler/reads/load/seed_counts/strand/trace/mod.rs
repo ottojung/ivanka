@@ -16,6 +16,6 @@ mod seed;
 
 pub(crate) use copy::distribution;
 pub(crate) use geometry::insert;
-pub(crate) use seed::seed;
+pub(crate) use seed::{seed, weight};
 
 pub(super) type Copies = HashMap<(u32, u64), u32>;

@@ -7,7 +7,7 @@ use super::HashMap;
 /// this is amplification-dominated, while a molecule seen once or a few times
 /// is not. The primary value is 64; the `umi-copy-cap-*` features are the
 /// mutually exclusive predeclared sensitivity sweep around it.
-pub(super) const COPY_CAP: u32 = if cfg!(feature = "umi-copy-cap-16") {
+pub(crate) const COPY_CAP: u32 = if cfg!(feature = "umi-copy-cap-16") {
     16
 } else if cfg!(feature = "umi-copy-cap-32") {
     32
@@ -40,6 +40,12 @@ impl Coordinates {
         #[cfg(feature = "umi-decision-trace")]
         super::trace::distribution(&copies);
         Self { support, copies }
+    }
+
+    /// Distinct (molecule, coordinate) placements supporting `key`.
+    #[cfg(feature = "umi-copy-independent")]
+    pub(crate) fn entries(&self, key: u64) -> &[(u32, u64)] {
+        self.support.get(&key).map_or(&[], Vec::as_slice)
     }
 
     /// True when `key` has two placements from different molecules at

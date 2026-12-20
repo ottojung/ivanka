@@ -30,3 +30,14 @@ pub(crate) fn seed(coordinates: &Coordinates, key: u64, reads: u32) {
         groups.len()
     );
 }
+
+/// One record per k-mer whose amplification-bounded support differs from the
+/// ordinary read/molecule count.
+pub(crate) fn weight(key: u64, reads: u32, independent: u32, raw: u32, bounded: u32) {
+    if raw == bounded {
+        return;
+    }
+    eprintln!(
+        "SEEDWEIGHT k={key:016x} reads={reads} independent={independent} raw={raw} bounded={bounded}"
+    );
+}

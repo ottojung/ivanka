@@ -1,4 +1,6 @@
 use super::{HashMap, K};
+#[cfg(feature = "umi-seed-coordinate-gate")]
+mod independent;
 #[cfg(feature = "umi-molecule-experiment")]
 pub(super) mod molcount;
 mod sketch;

@@ -65,6 +65,8 @@ def dense_case_name(seed):
 
 
 def umi_case_name(pool, molecules, seed):
+    if molecules == 13:
+        return f"pcr_jackpot-{pool}-s{seed}"
     return f"pcr_jackpot-{pool}-m{molecules}-s{seed}"
 
 
@@ -167,8 +169,9 @@ def ensure_umi_case(data_root, seed, pool, molecules, pairs):
                       umi_mode=PCR_JACKPOT_UMI_MODE, umi_pool=pool,
                       umi_molecules=molecules)
     manifest = _verify_reads(case)
+    expected_pairs = molecules if pool == "independent" else pairs
     declared = {"synthetic_mode": PCR_JACKPOT_UMI_MODE, "umi_pool": pool,
-                "seed": seed, "pairs": pairs,
+                "seed": seed, "pairs": expected_pairs,
                 "umi_molecule_count": molecules}
     for key, value in declared.items():
         if manifest.get(key) != value:

@@ -166,8 +166,24 @@ class RealEvidenceRegressionTests(unittest.TestCase):
 
     def test_cap_projection_band_fits_one_interval_not_two(self):
         checks = {row["check"]: row["holds"] for row in self.record["checks"]}
-        self.assertTrue(checks["W.cap_minus_projection_covers_one_interval"])
-        self.assertFalse(checks["W.cap_minus_projection_covers_two_intervals"])
+        self.assertTrue(checks["H.cap_minus_projection_covers_one_interval"])
+        self.assertFalse(checks["H.cap_minus_projection_covers_two_intervals"])
+
+    def test_10GB_cap_covers_H_projection_but_not_W(self):
+        checks = {row["check"]: row for row in self.record["checks"]}
+        projection = self.record["bounds"]["H"]["assumed_projection"]
+        cap = 10_000_000_000
+        self.assertTrue(checks["H.cap_covers_assumed_container_projection"]["holds"])
+        self.assertFalse(
+            checks["W.at_10GB_cap_covers_assumed_container_projection"]["holds"])
+        self.assertFalse(
+            checks["H.required_for_W_to_cover_assumed_container_projection"]["holds"])
+        # floor(0.9*H) >= projection exactly at H = ceil(10*projection/9).
+        h_for_w = -(-projection * 10 // 9)
+        self.assertEqual(h_for_w, 10_970_108_080)
+        self.assertEqual(h_for_w * 9 // 10, projection)
+        self.assertEqual((h_for_w - 1) * 9 // 10, projection - 1)
+        self.assertGreater(h_for_w, cap)
 
     def test_journal_sampling_margin(self):
         growth = {row["window_seconds"]: row["max_growth_bytes"]

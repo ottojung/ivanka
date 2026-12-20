@@ -209,3 +209,38 @@ nice -n 19 python3 fixture_harness.py \
   --micall "$M" --site-packages "$S" --no-idle-gate
 sha256sum -c evidence/fixture-validation-20261215/SHA256SUMS
 ```
+
+## 2026-12-20 continuation: retained input, projection range, cap arithmetic
+
+Run from this directory at origin/main `fae51c77` with the retained exact
+input `../pxc-penguin-exact-input-20261220/unstitched_contigs.fasta`
+(sha256 `088a26ed...`).
+
+```sh
+python3 -m unittest -v test_check_exact_input      # 15 tests
+python3 -m unittest -v test_derive_parameters      # 21 tests
+
+# Same 9 hold / 7 fail; now records every projection pairing and the
+# 10 GB-cap arithmetic (H margin, W shortfall, smallest H for W).
+python3 check_exact_input.py \
+  --curve inputs/stitcher-scaling.json --stage0-summary stage0-summary.json \
+  --measure stage0-attempt3/measure.json --journal stage0-attempt3/status.jsonl \
+  --stitched stage0-attempt3/stitched.fasta \
+  --expected-curve-sha256 09706d46d950863417706dcff0db52011c8f1c109933b4df383f0f6337a5cea3 \
+  --expected-input-sha256 088a26ed1d46520cbfae7a5433a316154fd04b265e8b200359309a3eb9e62c61 \
+  --expected-stitched-sha256 d73e395688bd928c94f2a4ab4d93b908ebbe0b4732e7ea4d1edd00d7cba048fe \
+  --exact-input ../pxc-penguin-exact-input-20261220/unstitched_contigs.fasta \
+  --json-out evidence/exact-input-checks-retained-20261220.json
+
+python3 derive_parameters.py \
+  --curve inputs/stitcher-scaling.json \
+  --stage0-measure stage0-attempt3/measure.json \
+  --stage0-journal stage0-attempt3/status.jsonl \
+  --arm-wall inputs/px-penguin-wall-times.json \
+  --watchdog-source ../../../benchmarks/fail_closed_guard/watchdog.py \
+  --json-out evidence/parameter-derivation.json
+
+find . -type f ! -name SHA256SUMS ! -path '*/__pycache__/*' -print0 \
+  | sort -z | xargs -0 sha256sum > SHA256SUMS
+sha256sum -c SHA256SUMS                            # 117/117
+```

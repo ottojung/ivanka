@@ -263,12 +263,26 @@ def derive(
           f"({(h - w) / one:.3f}x)" if one else "no growth")
     check("W.separation_covers_two_watchdog_intervals", h - w >= two,
           f"H-W={h - w} vs 2*{one}={two}")
-    check("W.cap_minus_projection_covers_one_interval", hard_cap - projection >= one,
+    # These two compare the H cap with the projection: name them for H, not W.
+    check("H.cap_minus_projection_covers_one_interval", hard_cap - projection >= one,
           f"cap-projection={hard_cap - projection} >= {one} "
           f"(spare {hard_cap - projection - one} B)")
-    check("W.cap_minus_projection_covers_two_intervals", hard_cap - projection >= two,
+    check("H.cap_minus_projection_covers_two_intervals", hard_cap - projection >= two,
           f"cap-projection={hard_cap - projection} < {two} "
           f"(short {two - (hard_cap - projection)} B)")
+    # W at the cap is floor(0.9*cap), not cap: the 10 GB option covers the
+    # assumed projection for H but not for W.  floor(0.9*H) >= projection
+    # exactly when H >= ceil(10*projection/9).
+    w_at_cap = hard_cap * 9 // 10
+    h_for_w = ceil_div(projection * 10, 9)
+    check("W.at_10GB_cap_covers_assumed_container_projection",
+          w_at_cap >= projection,
+          f"W at cap=floor(0.9*{hard_cap})={w_at_cap} vs projection={projection}; "
+          f"shortfall={projection - w_at_cap} B")
+    check("H.required_for_W_to_cover_assumed_container_projection",
+          h_for_w <= hard_cap,
+          f"smallest H with floor(0.9*H) >= projection: H={h_for_w}; "
+          f"cap={hard_cap}; above cap by {h_for_w - hard_cap} B")
     check("W.rule_is_data_derived", False,
           f"W=floor(0.9*H)={w} is a policy fraction; the journal only requires "
           f"{one} B of separation per {watchdog_interval}s, so the measured data "

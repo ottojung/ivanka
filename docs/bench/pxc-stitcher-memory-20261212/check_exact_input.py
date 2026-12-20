@@ -62,6 +62,96 @@ def fasta_shape(path: Path) -> tuple[int, int]:
     return headers, bases
 
 
+def container_projection(host_peak: int, curve: list[dict],
+                         cgroup_peak: int = FAILED_CGROUP_PEAK) -> dict:
+    """Project the container need by pairing the one censored peak with every
+    measured host peak.
+
+    There is exactly one container observation (the PX-H292 arm OOM-killed at
+    its 4 GB cap) and it belongs to a different input.  The measured host peak
+    is not monotone in contig count, so the assumed container/host ratio is not
+    identifiable: report the projection for every pairing instead of presenting
+    one arbitrary choice as the value.
+    """
+    rows = []
+    for point in curve:
+        host = int(point["sampled_tree_peak_rss_bytes"])
+        rows.append({
+            "curve_point": str(point["name"]),
+            "contigs": int(point["contigs"]),
+            "host_peak_rss_bytes": host,
+            "container_over_host_assumed": cgroup_peak / host,
+            "projected_container_need_bytes": -(-host_peak * cgroup_peak // host),
+        })
+    values = [row["projected_container_need_bytes"] for row in rows]
+    return {
+        "cgroup_peak_bytes": cgroup_peak,
+        "basis": "censored PX-H292 cgroup peak over each measured curve host peak",
+        "identifiable": min(values) == max(values),
+        "rows": rows,
+        "min_projected_container_need_bytes": min(values),
+        "max_projected_container_need_bytes": max(values),
+    }
+
+
+def cap_coverage(projection: int, cap: int = 10 * GB) -> dict:
+    """Exact arithmetic for the 10 GB H cap and the W it implies (0.9 H).
+
+    ``floor(0.9 H) >= projection`` exactly when
+    ``H >= ceil(10 * projection / 9)``, which is the smallest cap change that
+    would let W cover the assumed projection.
+    """
+    w_at_cap = cap * 9 // 10
+    h_for_w = -(-projection * 10 // 9)
+    return {
+        "H_cap_bytes": cap,
+        "W_at_H_cap_bytes": w_at_cap,
+        "projection_bytes": projection,
+        "H_margin_over_projection_bytes": cap - projection,
+        "W_shortfall_at_H_cap_bytes": projection - w_at_cap,
+        "smallest_H_for_W_to_cover_projection_bytes": h_for_w,
+        "H_for_W_above_cap_bytes": h_for_w - cap,
+    }
+
+
+def peak_by_contig(curve: list[dict], exact_contigs: int | None = None,
+                   exact_peak: int | None = None) -> dict:
+    """Record the sampled peak against contig count, exact input included.
+
+    Contig count does not identify the workload.  This reports every pair of
+    points where more contigs used less memory, so the property is measured
+    from the data instead of asserted.
+    """
+    rows = [{
+        "source": str(point["name"]),
+        "contigs": int(point["contigs"]),
+        "peak_rss_bytes": int(point["sampled_tree_peak_rss_bytes"]),
+    } for point in curve if int(point.get("exit_code", 0)) == 0]
+    excluded = [str(point["name"]) for point in curve
+                if int(point.get("exit_code", 0)) != 0]
+    if exact_peak is not None:
+        rows.append({
+            "source": "exact-input-stage0",
+            "contigs": int(exact_contigs),
+            "peak_rss_bytes": int(exact_peak),
+        })
+    rows.sort(key=lambda row: (row["contigs"], row["source"]))
+    inversions = [{
+        "lower_contigs": a["contigs"],
+        "lower_peak_bytes": a["peak_rss_bytes"],
+        "higher_contigs": b["contigs"],
+        "higher_peak_bytes": b["peak_rss_bytes"],
+    } for index, a in enumerate(rows) for b in rows[index + 1:]
+        if b["contigs"] > a["contigs"]
+        and b["peak_rss_bytes"] < a["peak_rss_bytes"]]
+    return {
+        "rows": rows,
+        "excluded_nonzero_exit": excluded,
+        "monotone": not inversions,
+        "inversions": inversions,
+    }
+
+
 def main() -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("--curve", required=True, type=Path)
@@ -95,11 +185,18 @@ def main() -> int:
     curve_sha = sha256(args.curve)
 
     # The one observed container/host ratio (different input, thus assumed).
+    # The measured host peak is not monotone in contig count, so one chosen
+    # denominator is not identifiable: record every pairing.
+    projection = container_projection(p, curve)
     full = next(row for row in curve if row["name"] == "stitcher-full")
     full_host_peak = int(full["sampled_tree_peak_rss_bytes"])
     inflation = FAILED_CGROUP_PEAK / full_host_peak
     # Conservative (ceiling) projection in exact integer arithmetic.
-    projected_container_need = -(-p * FAILED_CGROUP_PEAK // full_host_peak)
+    projected_container_need = next(
+        row["projected_container_need_bytes"] for row in projection["rows"]
+        if row["curve_point"] == "stitcher-full")
+    coverage = cap_coverage(projected_container_need)
+    peaks = peak_by_contig(curve, exact_contigs=544, exact_peak=p)
 
     checks: list[dict] = []
 
@@ -183,22 +280,31 @@ def main() -> int:
           projected_container_need <= corrected.hard_limit,
           f"assumed 1.53x projection {projected_container_need} vs H={corrected.hard_limit} "
           f"(excess {projected_container_need - corrected.hard_limit} B); the ratio is "
-          f"{inflation:.3f}x from a different input, so this is an assumption, not a measurement")
+          f"{inflation:.3f}x from a different input and is not identifiable: every "
+          f"measured curve point spans "
+          f"{projection['min_projected_container_need_bytes']}.."
+          f"{projection['max_projected_container_need_bytes']} B, so this is an "
+          f"assumption, not a measurement")
 
     check("container_inflation_projection_exceeds_W_at_10GB",
           projected_container_need <= 9 * GB,
           f"assumed projection {projected_container_need} vs W=9 GB at an H=10 GB "
-          f"override (excess {projected_container_need - 9 * GB} B)")
+          f"override (excess {projected_container_need - 9 * GB} B); W at that cap "
+          f"is {coverage['W_shortfall_at_H_cap_bytes']} B short and covering W "
+          f"needs H={coverage['smallest_H_for_W_to_cover_projection_bytes']} B "
+          f"({coverage['H_for_W_above_cap_bytes']} B above the cap)")
 
     hundred_peak = next(
         r for r in curve if r["name"] == "stitcher-100"
     )["sampled_tree_peak_rss_bytes"]
-    monotone = hundred_peak <= full["sampled_tree_peak_rss_bytes"]
+    monotone = peaks["monotone"]
     check("peak_monotone_in_contigs",
           monotone,
-          f"path-dependent peak: 100 contigs {hundred_peak} vs full 526 "
-          f"{full['sampled_tree_peak_rss_bytes']} (monotone={monotone}); contig "
-          "count cannot identify the workload, hence the input-hash precondition")
+          f"path-dependent peak over {len(peaks['rows'])} completed points incl. "
+          f"exact 544: {len(peaks['inversions'])} inversion(s), e.g. 100 contigs "
+          f"{hundred_peak} vs full 526 {full['sampled_tree_peak_rss_bytes']} and "
+          f"exact 544 {p} (monotone={monotone}); contig count cannot identify the "
+          f"workload, hence the input-hash precondition")
 
     # The exact input can be supplied when it is restored; absence is honest.
     if args.exact_input is not None:
@@ -228,6 +334,8 @@ def main() -> int:
         "watchdog_wall_clamp_seconds": bs.WATCHDOG_WALL_CLAMP_SECONDS,
         "container_inflation_ratio_assumed": round(inflation, 6),
         "projected_container_need_bytes_assumed": projected_container_need,
+        "container_inflation": {**projection, "at_10GB_cap": coverage},
+        "peak_by_contig": peaks,
         "checks": checks,
         "counts": {
             "hold": sum(c["holds"] for c in checks),

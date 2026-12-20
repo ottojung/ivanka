@@ -1,0 +1,205 @@
+{
+  "measure": {
+    "peak_rss": 6451040256,
+    "peak_vsz": 22914629632,
+    "stage0_seconds": 2685.2,
+    "exit_code": 0,
+    "classification": "success"
+  },
+  "orig_profile": {
+    "hard_limit": 8063800320,
+    "soft_limit": 7257420288,
+    "address_space": 27497555559,
+    "wall_seconds": 3600
+  },
+  "corrected_profile": {
+    "hard_limit": 8063800320,
+    "soft_limit": 7257420288,
+    "address_space": 27497555559,
+    "wall_seconds": 3854
+  },
+  "watchdog_wall_clamp_seconds": 2400,
+  "container_inflation_ratio_assumed": 1.530466,
+  "projected_container_need_bytes_assumed": 9873097272,
+  "container_inflation": {
+    "cgroup_peak_bytes": 4000051200,
+    "basis": "censored PX-H292 cgroup peak over each measured curve host peak",
+    "identifiable": false,
+    "rows": [
+      {
+        "curve_point": "stitcher-20",
+        "contigs": 20,
+        "host_peak_rss_bytes": 793300992,
+        "container_over_host_assumed": 5.042286900354714,
+        "projected_container_need_bytes": 32527995777
+      },
+      {
+        "curve_point": "stitcher-50",
+        "contigs": 50,
+        "host_peak_rss_bytes": 1661792256,
+        "container_over_host_assumed": 2.407070550219245,
+        "projected_container_need_bytes": 15528109019
+      },
+      {
+        "curve_point": "stitcher-100-abort9g",
+        "contigs": 100,
+        "host_peak_rss_bytes": 2725310464,
+        "container_over_host_assumed": 1.4677414749030222,
+        "projected_container_need_bytes": 9468459341
+      },
+      {
+        "curve_point": "stitcher-100",
+        "contigs": 100,
+        "host_peak_rss_bytes": 2901581824,
+        "container_over_host_assumed": 1.3785760466632975,
+        "projected_container_need_bytes": 8893249573
+      },
+      {
+        "curve_point": "stitcher-full",
+        "contigs": 526,
+        "host_peak_rss_bytes": 2613616640,
+        "container_over_host_assumed": 1.5304659217351784,
+        "projected_container_need_bytes": 9873097272
+      }
+    ],
+    "min_projected_container_need_bytes": 8893249573,
+    "max_projected_container_need_bytes": 32527995777,
+    "at_10GB_cap": {
+      "H_cap_bytes": 10000000000,
+      "W_at_H_cap_bytes": 9000000000,
+      "projection_bytes": 9873097272,
+      "H_margin_over_projection_bytes": 126902728,
+      "W_shortfall_at_H_cap_bytes": 873097272,
+      "smallest_H_for_W_to_cover_projection_bytes": 10970108080,
+      "H_for_W_above_cap_bytes": 970108080
+    }
+  },
+  "peak_by_contig": {
+    "rows": [
+      {
+        "source": "stitcher-20",
+        "contigs": 20,
+        "peak_rss_bytes": 793300992
+      },
+      {
+        "source": "stitcher-50",
+        "contigs": 50,
+        "peak_rss_bytes": 1661792256
+      },
+      {
+        "source": "stitcher-100",
+        "contigs": 100,
+        "peak_rss_bytes": 2901581824
+      },
+      {
+        "source": "stitcher-full",
+        "contigs": 526,
+        "peak_rss_bytes": 2613616640
+      },
+      {
+        "source": "exact-input-stage0",
+        "contigs": 544,
+        "peak_rss_bytes": 6451040256
+      }
+    ],
+    "excluded_nonzero_exit": [
+      "stitcher-100-abort9g"
+    ],
+    "monotone": false,
+    "inversions": [
+      {
+        "lower_contigs": 100,
+        "lower_peak_bytes": 2901581824,
+        "higher_contigs": 526,
+        "higher_peak_bytes": 2613616640
+      }
+    ]
+  },
+  "checks": [
+    {
+      "check": "curve_sha256_matches_recorded",
+      "holds": true,
+      "detail": "curve inputs/stitcher-scaling.json sha256 09706d46d950863417706dcff0db52011c8f1c109933b4df383f0f6337a5cea3 expected 09706d46d950863417706dcff0db52011c8f1c109933b4df383f0f6337a5cea3"
+    },
+    {
+      "check": "exact_input_profiles_match_recorded_summary",
+      "holds": true,
+      "detail": "orig=(8063800320, 7257420288, 27497555559, 3600) corrected=(8063800320, 7257420288, 27497555559, 3854) recorded orig=(8063800320, 7257420288, 27497555559, 3600) corrected=(8063800320, 7257420288, 27497555559, 3854)"
+    },
+    {
+      "check": "journal_peaks_match_measure",
+      "holds": true,
+      "detail": "journal samples=130165 last_t=2685.1998 peaks=(6451040256,22914629632) measure=(6451040256,22914629632)"
+    },
+    {
+      "check": "stitched_output_hash_and_shape",
+      "holds": true,
+      "detail": "sha256 d73e395688bd928c94f2a4ab4d93b908ebbe0b4732e7ea4d1edd00d7cba048fe expected d73e395688bd928c94f2a4ab4d93b908ebbe0b4732e7ea4d1edd00d7cba048fe; 76 contigs / 560631 bases (summary 76 / 560631)"
+    },
+    {
+      "check": "H_exceeds_censored_container_need",
+      "holds": true,
+      "detail": "H=8063800320 vs censored cgroup peak 4000051200 (2.016x)"
+    },
+    {
+      "check": "W_exceeds_host_peak",
+      "holds": true,
+      "detail": "W=7257420288 vs host peak P=6451040256 (margin 806380032 B, 1.125x)"
+    },
+    {
+      "check": "A_exceeds_measured_vsz",
+      "holds": true,
+      "detail": "A=27497555559 vs measured V=22914629632 (1.200x)"
+    },
+    {
+      "check": "design_stage0_as_bound_would_censor",
+      "holds": false,
+      "detail": "design Stage-0 AS bound 17179869184 vs measured V=22914629632 (would censor; crossed at t=2114.9 s); the preserved 9 GiB attempt aborted at RSS 2725310464 (28% of that bound)"
+    },
+    {
+      "check": "fixed_T_covers_stitcher_plus_reserve",
+      "holds": true,
+      "detail": "orig T=3600 vs S0+reserve=3585.2 s"
+    },
+    {
+      "check": "watchdog_clamp_covers_stitcher",
+      "holds": false,
+      "detail": "watchdog effective wall 2400 vs S0=2685.2 s (deficit 285.2 s)"
+    },
+    {
+      "check": "watchdog_clamp_covers_stitcher_plus_reserve",
+      "holds": false,
+      "detail": "watchdog effective wall 2400 vs S0+reserve=3585.2 s"
+    },
+    {
+      "check": "corrected_T_realizable_under_watchdog",
+      "holds": false,
+      "detail": "corrected T=3854 clamped to 2400 s"
+    },
+    {
+      "check": "container_inflation_projection_exceeds_H",
+      "holds": false,
+      "detail": "assumed 1.53x projection 9873097272 vs H=8063800320 (excess 1809296952 B); the ratio is 1.530x from a different input and is not identifiable: every measured curve point spans 8893249573..32527995777 B, so this is an assumption, not a measurement"
+    },
+    {
+      "check": "container_inflation_projection_exceeds_W_at_10GB",
+      "holds": false,
+      "detail": "assumed projection 9873097272 vs W=9 GB at an H=10 GB override (excess 873097272 B); W at that cap is 873097272 B short and covering W needs H=10970108080 B (970108080 B above the cap)"
+    },
+    {
+      "check": "peak_monotone_in_contigs",
+      "holds": false,
+      "detail": "path-dependent peak over 5 completed points incl. exact 544: 1 inversion(s), e.g. 100 contigs 2901581824 vs full 526 2613616640 and exact 544 6451040256 (monotone=False); contig count cannot identify the workload, hence the input-hash precondition"
+    },
+    {
+      "check": "exact_input_retained",
+      "holds": true,
+      "detail": "supplied input ../pxc-penguin-exact-input-20261220/unstitched_contigs.fasta sha256 088a26ed1d46520cbfae7a5433a316154fd04b265e8b200359309a3eb9e62c61 vs expected 088a26ed1d46520cbfae7a5433a316154fd04b265e8b200359309a3eb9e62c61 (match)"
+    }
+  ],
+  "counts": {
+    "hold": 9,
+    "fail": 7,
+    "total": 16
+  }
+}

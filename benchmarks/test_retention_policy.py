@@ -1,3 +1,4 @@
+import os
 from pathlib import Path
 import tempfile
 import unittest
@@ -192,3 +193,153 @@ class InputAndLedgerBoundaries(unittest.TestCase):
                                      container_dead=True,compress_tables=False)
             self.assertTrue(result["policy_verified"])
             self.assertFalse(reads.exists())
+
+
+class VisualRetirementTests(unittest.TestCase):
+    """Nested plot/PDF cleanup never outranks sealed evidence or escapes the arm."""
+
+    def test_pdf_is_never_allowlisted_at_any_scope(self):
+        for name in ("figure.pdf", "coverage_maps/plot.pdf",
+                     "assembly_ivanka/figure.pdf", "logs/plot.pdf",
+                     "figure.svg", "scratch_figure.pdf"):
+            self.assertFalse(allowed(name), name)
+
+    def test_nested_visuals_removed_with_hardlink_aware_accounting(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            arm = Path(tmp).resolve() / "arm"
+            nested = arm / "diagnostics" / "deep" / "plots"
+            nested.mkdir(parents=True)
+            pdf = nested / "figure.pdf"
+            pdf.write_bytes(b"%PDF-1.4\n" * 100)
+            png = arm / "diagram.png"
+            png.write_bytes(b"\x89PNG\r\n" * 100)
+            kept = arm / "nuc.csv"
+            kept.write_text("counts\n")
+            outside = arm.parent / "shared.pdf"
+            outside.write_bytes(b"shared\n" * 100)
+            os.link(outside, arm / "hardlinked.pdf")
+            expected_allocated = sum(
+                p.stat().st_blocks * 512 for p in (pdf, png))
+            report = r.remove_visuals(arm)
+            self.assertEqual(report["removed_images"], 3)
+            self.assertEqual(report["removed_image_allocated_bytes"],
+                             expected_allocated)
+            self.assertEqual(report["removed_image_directories"], 3)
+            self.assertFalse(nested.exists())
+            self.assertFalse((arm / "diagnostics").exists())
+            self.assertTrue(kept.exists())
+            self.assertEqual(outside.read_bytes(), b"shared\n" * 100)
+            replay = r.remove_visuals(arm)
+            self.assertEqual(replay["removed_images"], 0)
+            self.assertEqual(replay["removed_image_allocated_bytes"], 0)
+            self.assertEqual(replay["removed_image_directories"], 0)
+
+    def test_symlinked_visuals_are_unlinked_but_never_followed(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            base = Path(tmp).resolve()
+            arm = base / "arm"
+            arm.mkdir()
+            outside = base / "outside"
+            outside.mkdir()
+            target = outside / "target.pdf"
+            target.write_bytes(b"outside evidence\n")
+            nested = outside / "nested.pdf"
+            nested.write_bytes(b"nested evidence\n")
+            (arm / "linked-dir").symlink_to(outside, target_is_directory=True)
+            (arm / "linked.pdf").symlink_to(target)
+            report = r.remove_visuals(arm)
+            self.assertEqual(report["removed_image_symlinks"], 1)
+            self.assertEqual(report["removed_images"], 0)
+            self.assertFalse(os.path.lexists(arm / "linked.pdf"))
+            self.assertTrue(target.exists())
+            self.assertTrue(nested.exists())
+            self.assertTrue((arm / "linked-dir").is_symlink())
+
+    def test_terminal_retire_preserves_visuals_until_sealed_binding_matches(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            arm = Path(tmp).resolve() / "arm"
+            arm.mkdir()
+            final = arm / "nuc.csv"
+            final.write_text("counts\n")
+            nested = arm / "plots" / "deep"
+            nested.mkdir(parents=True)
+            pdf = nested / "figure.pdf"
+            pdf.write_bytes(b"%PDF-1.4\n")
+            source = {"image_id": "a" * 64}
+            seal, _ = r.seal_terminal_evidence(arm, {"metrics": {"outputs": {
+                "nuc.csv": {"sha256": r._hash(final)}}}}, source)
+            with self.assertRaisesRegex(r.RetentionGateError,
+                                        "container has not terminated"):
+                r.terminal_retire(arm, evidence_path=seal,
+                                  source_hashes=source, container_dead=False)
+            self.assertTrue(pdf.exists())
+            final.write_text("changed\n")
+            with self.assertRaisesRegex(r.RetentionGateError,
+                                        "retained output changed"):
+                r.terminal_retire(arm, evidence_path=seal,
+                                  source_hashes=source, container_dead=True,
+                                  compress_tables=False)
+            self.assertTrue(pdf.exists())
+            with self.assertRaisesRegex(r.RetentionGateError,
+                                        "source hashes differ"):
+                r.terminal_retire(arm, evidence_path=seal,
+                                  source_hashes={"image_id": "b" * 64},
+                                  container_dead=True, compress_tables=False)
+            self.assertTrue(pdf.exists())
+            final.write_text("counts\n")
+            result = r.terminal_retire(arm, evidence_path=seal,
+                                       source_hashes=source, container_dead=True,
+                                       compress_tables=False)
+            self.assertTrue(result["policy_verified"])
+            self.assertFalse(pdf.exists())
+            self.assertFalse((arm / "plots").exists())
+
+    def test_failure_receipt_keeps_logs_and_removes_nested_visuals(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            arm = Path(tmp).resolve() / "arm"
+            scratch = arm / "scratch"
+            scratch.mkdir(parents=True)
+            (scratch / "junk.tmp").write_text("temporary\n")
+            logs = arm / "logs"
+            logs.mkdir()
+            log = logs / "launcher.stderr.log"
+            log.write_text("failure detail\n")
+            podman = arm / "podman.log"
+            podman.write_text("container log\n")
+            nested = arm / "coverage_maps" / "pages"
+            nested.mkdir(parents=True)
+            pdf = nested / "report.pdf"
+            pdf.write_bytes(b"%PDF-1.4\n")
+            svg = arm / "coverage_maps" / "coverage.svg"
+            svg.write_text("<svg/>")
+            source = {"receipt": "c" * 64}
+            seal, _ = r.seal_terminal_evidence(
+                arm, {"failure": {"error": "watchdog"}}, source)
+            report = r.terminal_retire(arm, evidence_path=seal,
+                                       source_hashes=source,
+                                       container_dead=True,
+                                       compress_tables=False)
+            self.assertTrue(report["policy_verified"])
+            self.assertFalse(pdf.exists())
+            self.assertFalse(svg.exists())
+            self.assertFalse((arm / "coverage_maps").exists())
+            self.assertFalse(scratch.exists())
+            self.assertEqual(log.read_text(), "failure detail\n")
+            self.assertEqual(podman.read_text(), "container log\n")
+            self.assertTrue(seal.exists())
+
+    def test_relative_arm_path_still_prunes_nested_visual_directories(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            base = Path(tmp).resolve()
+            nested = base / "arm" / "plots" / "deep"
+            nested.mkdir(parents=True)
+            (nested / "figure.pdf").write_bytes(b"%PDF-1.4\n")
+            previous = os.getcwd()
+            try:
+                os.chdir(base)
+                report = r.remove_visuals(Path("arm"))
+            finally:
+                os.chdir(previous)
+            self.assertEqual(report["removed_image_directories"], 2)
+            self.assertTrue((base / "arm").is_dir())
+            self.assertFalse((base / "arm" / "plots").exists())

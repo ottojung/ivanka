@@ -473,37 +473,72 @@ def retain_arm(arm):
     return {"scratch_present": True, "removed": True, "promoted": promoted}
 
 
+def _prune_emptied(parents, root):
+    """Remove directories emptied by visual retirement, deepest first."""
+    removed = 0
+    pending = {p for p in parents if p != root}
+    while pending:
+        directory = max(pending, key=lambda p: len(p.parts))
+        pending.discard(directory)
+        if directory.is_symlink() or not directory.is_relative_to(root):
+            continue
+        try:
+            directory.rmdir()
+        except OSError:
+            continue
+        removed += 1
+        if directory.parent != root:
+            pending.add(directory.parent)
+    return removed
+
+
 def remove_visuals(arm):
     """Remove plots from a completed arm, including failed executions.
 
-    Walk nested diagnostic folders without following symlinks. Never remove
-    scientific CSV/FASTA/JSON evidence or touch files outside the arm. The
-    caller must wait until the container has terminated.
+    Walk nested diagnostic folders without following symlinks. A visual-named
+    symlink is unlinked itself; its target may be shared evidence outside the
+    arm and is never read or removed. Allocated bytes count only files without
+    another hard link, matching prune_unlisted. Directories left empty by this
+    removal are pruned. Never remove scientific CSV/FASTA/JSON evidence or
+    touch files outside the arm. The caller must wait until the container has
+    terminated.
     """
     arm = Path(arm)
     if arm.is_symlink() or not arm.is_dir():
         raise ValueError(f"unsafe benchmark output: {arm}")
     root = arm.resolve()
-    removed = 0
+    removed = removed_links = 0
     bytes_removed = 0
     allocated_removed = 0
-    for parent, dirs, files in os.walk(arm, followlinks=False):
+    touched = set()
+    # Walk the resolved root so every recorded parent compares canonically
+    # with it even when the caller passed a relative arm path.
+    for parent, dirs, files in os.walk(root, followlinks=False):
         dirs[:] = [name for name in dirs
                    if not (Path(parent) / name).is_symlink()]
         for name in files:
             path = Path(parent) / name
-            if path.suffix.lower() not in VISUAL_EXTENSIONS or path.is_symlink():
+            if path.suffix.lower() not in VISUAL_EXTENSIONS:
+                continue
+            if path.is_symlink():
+                path.unlink()
+                removed_links += 1
+                touched.add(path.parent)
                 continue
             if not path.is_file():
                 continue
             _assert_inside(path, root)
             info = path.stat()
             bytes_removed += info.st_size
-            allocated_removed += info.st_blocks * 512
+            if info.st_nlink == 1:
+                allocated_removed += info.st_blocks * 512
             path.unlink()
             removed += 1
+            touched.add(path.parent)
     return {"removed_images": removed, "removed_image_bytes": bytes_removed,
-            "removed_image_allocated_bytes": allocated_removed}
+            "removed_image_allocated_bytes": allocated_removed,
+            "removed_image_symlinks": removed_links,
+            "removed_image_directories": _prune_emptied(touched, root)}
 
 
 def seal_terminal_evidence(arm, evidence, source_hashes,

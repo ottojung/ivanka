@@ -7,6 +7,7 @@ mod pair_shadow;
 mod redundancy;
 mod report;
 mod selection;
+mod shadow;
 pub(super) type ContigSelection = (Vec<Vec<u8>>, Vec<(Vec<u8>, usize)>);
 pub(super) use kmer::canonical_kmer;
 #[cfg(all(test, feature = "u-shadow-experiment"))]

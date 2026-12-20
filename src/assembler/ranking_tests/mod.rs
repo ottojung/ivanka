@@ -1,5 +1,5 @@
 use super::ranking::{select_supported_contigs, select_supported_contigs_with_kmers};
-#[cfg(feature = "u-shadow-experiment")]
+#[cfg(any(feature = "u-shadow-experiment", feature = "pair-explained-experiment"))]
 pub(super) use super::reads::rc;
 use super::{ranking, reads::K};
 
@@ -10,6 +10,12 @@ mod end_snv;
 mod end_snv_negatives;
 #[cfg(feature = "u-shadow-experiment")]
 mod pair_shadow;
+#[cfg(feature = "pair-explained-experiment")]
+mod read_explained;
+#[cfg(feature = "pair-explained-experiment")]
+mod read_explained_boundary;
+#[cfg(feature = "pair-explained-experiment")]
+mod read_explained_negatives;
 
 type Pair = (
     Vec<Vec<u8>>,

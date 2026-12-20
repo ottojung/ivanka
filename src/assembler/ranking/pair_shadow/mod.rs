@@ -1,13 +1,13 @@
-#[cfg(any(feature = "u-shadow-experiment", feature = "guard-u-experiment"))]
+#[cfg(feature = "read-cover")]
 use super::rolling_canonical_kmers;
 #[cfg(feature = "guard-u-experiment")]
 use super::HashSet;
-#[cfg(feature = "u-shadow-experiment")]
+#[cfg(feature = "read-cover")]
 use super::{HashMap, K};
-#[cfg(feature = "u-shadow-experiment")]
-use cover::Cover;
-#[cfg(feature = "u-shadow-experiment")]
+#[cfg(feature = "read-cover")]
 mod cover;
+#[cfg(feature = "pair-explained-experiment")]
+pub(super) mod explained;
 #[cfg(feature = "guard-u-experiment")]
 mod guard;
 #[cfg(feature = "guard-u-experiment")]
@@ -35,8 +35,8 @@ pub(crate) fn unexplained(
 
 #[cfg(feature = "u-shadow-experiment")]
 pub(crate) fn count_unexplained(seq: &[u8], retained: &[Vec<u8>], read_seqs: &[Vec<u8>]) -> usize {
-    let candidate = Cover::new(std::iter::once(seq));
-    let kept = Cover::new(retained.iter().map(Vec::as_slice));
+    let candidate = cover::Cover::new(std::iter::once(seq));
+    let kept = cover::Cover::new(retained.iter().map(Vec::as_slice));
     read_seqs
         .chunks_exact(4)
         .filter(|pair| {

@@ -1,4 +1,4 @@
-use super::{ranked_candidates, HashMap};
+use super::{ranked_candidates, shadow, HashMap};
 /// Prioritize read evidence and k-mer novelty with a protected seed prefix.
 /// Redundant local SNV alternatives are withheld from the ordinary contigs
 /// and may be reported separately as explicitly unphased observations.
@@ -39,14 +39,14 @@ pub(crate) fn select_supported_contigs_with_kmers(
         };
         #[cfg(not(feature = "guard-u-experiment"))]
         let consult = union_shadow;
-        let redundant =
-            !is_seed && valid > 0 && !unauditable && (shared * 20 >= valid * 19 || short_shadow);
+        let mut redundant = shadow::kmer(is_seed, valid, unauditable, shared, short_shadow);
         let unexplained =
             super::pair_shadow::unexplained(redundant, consult, &seq, &retained, read_seqs);
         #[cfg(feature = "u-shadow-experiment")]
         if redundant && consult {
             eprintln!("IVANKA_SHADOW len={} unexplained={unexplained}", seq.len());
         }
+        redundant |= shadow::explained(&seq, &retained, read_seqs, is_seed, valid, unauditable);
         if redundant && unexplained == 0 {
             super::report::duplicate(snv, seq, support, &mut variants, &mut duplicates);
             continue;

@@ -18,6 +18,7 @@ from . import exploratory_policy
 from . import px_cohort_scheduler as sched
 from . import px_disk_retry_admission as disk_admission
 from . import px_retry_authorization as authz
+from . import px_supervisor_status as supervisor_status
 from . import px_terminal_recovery as terminal_recovery
 
 HANDOFF_SCHEMA = "ivanka.px.supervisor.handoff.v1"
@@ -288,9 +289,12 @@ class BackgroundSupervisor:
         status = ("stopped" if (stopped or self._stopped()) else
                   "replan" if replan else
                   "deferred" if deferred else "idle" if not pending else "advanced")
-        return {"status": status, "completed": completed, "deferred": deferred,
-                "remaining": len(pending) - len(completed),
-                "blocked": plan.get("blocked", [])}
+        result = {"status": status, "completed": completed, "deferred": deferred,
+                  "remaining": len(pending) - len(completed),
+                  "blocked": plan.get("blocked", [])}
+        supervisor_status.publish(self.root, result, mode="serial",
+                                  now=int(time.time()))
+        return result
 
     def _dispatch_reserve(self, arm, attempt):
         """Extra headroom for disk_stop retries; base reserve otherwise.

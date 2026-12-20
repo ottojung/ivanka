@@ -7,6 +7,7 @@ campaigns and maintenance. A second coordinator cannot run this loop.
 import hashlib
 import logging
 import os
+import time
 from itertools import islice
 from pathlib import Path
 
@@ -16,6 +17,7 @@ from fail_closed_guard.errors import GuardExceeded
 from fail_closed_guard.resource_budget import PX, Request
 
 from . import px_cohort_scheduler as sched, px_supervisor as sup
+from . import px_supervisor_status as supervisor_status
 from .parallel_dispatch import Deferred, Dispatcher
 
 # Only genuine pre-spawn admission refusals are deferred. Unexpected
@@ -553,6 +555,26 @@ def start_parallel(supervisor, *, dispatch_cls=Dispatcher):
     coordinator only, and only after a worker's final publication returns.
     """
     root = supervisor.root
+    safety_gates = []
+    deferred_reasons = {}
+
+    def finish(result):
+        """Publish this cycle's bounded status before returning it.
+
+        The document is advisory: a failed write must not change the cycle's
+        outcome, and receipts remain the authority for every later decision.
+        Only arms still deferred in this result keep a reason; a retry that
+        completed after its cooldown is not a backlog entry.
+        """
+        live = set(result.get("deferred") or ())
+        supervisor_status.publish(
+            root, result, mode="parallel", now=int(time.time()),
+            deferred_reasons={key: reason
+                              for key, reason in deferred_reasons.items()
+                              if key in live},
+            safety_gates=safety_gates)
+        return result
+
     budget, _digest = resource_pool.read_budget(root)
     from .exploratory_runtime.pilot import RAM_LIMIT
     if budget.arm_memory_bytes != RAM_LIMIT:
@@ -562,7 +584,7 @@ def start_parallel(supervisor, *, dispatch_cls=Dispatcher):
     coordinator = root / ".px-parallel-coordinator.lock"
     with resource_pool.locked(coordinator, blocking=False):
         if maintenance_requested(supervisor):
-            return {"status": "stopped", "completed": [], "deferred": []}
+            return finish({"status": "stopped", "completed": [], "deferred": []})
         # Legacy immutable readers cannot race the creation of a new index
         # lock at the first parallel writer.
         with sched.receipt_transaction(root, write=True):
@@ -576,6 +598,8 @@ def start_parallel(supervisor, *, dispatch_cls=Dispatcher):
             try:
                 for row in parallel_recovery_sweep.from_registry(root, supervisor.registry):
                     logging.info("parallel PX startup recovery %s", row)
+                    if isinstance(row, dict):
+                        safety_gates.append({"gate": "startup_recovery", **row})
             except (GuardExceeded, OSError, ValueError) as exc:
                 logging.warning("parallel PX recovery deferred: %s", exc)
         fingerprint = sup.eligibility_fingerprint(root, supervisor.registry)
@@ -598,12 +622,12 @@ def start_parallel(supervisor, *, dispatch_cls=Dispatcher):
         if not runnable:
             raise sup.HandoffRequired("no verified image-agent handoff")
         if fingerprint != sup.eligibility_fingerprint(root, supervisor.registry):
-            return {"status": "replan", "completed": [], "deferred": []}
+            return finish({"status": "replan", "completed": [], "deferred": []})
         pending = {request_key(a): a for a in sched.resume(plan, root)
                    if a["tool_id"] in runnable}
         if not pending:
-            return {"status": "idle", "completed": [], "deferred": [],
-                    "blocked": plan.get("blocked", [])}
+            return finish({"status": "idle", "completed": [], "deferred": [],
+                           "blocked": plan.get("blocked", [])})
         profile = ResourceProfile(budget.threads, budget.arm_memory_bytes, True)
         completed, deferred = [], set()
         # Retry keys stay unavailable until their cooldown of peer completions
@@ -696,6 +720,7 @@ def start_parallel(supervisor, *, dispatch_cls=Dispatcher):
                             draining, status = True, "error"
                     elif kind == "deferred":
                         deferred.add(req.key)
+                        deferred_reasons[req.key] = value
                         if value == RETRY_PRESERVATION_DEFERRED:
                             # Reconsider after a bounded number of peer
                             # completions: an unrelated terminal receipt proves
@@ -711,6 +736,7 @@ def start_parallel(supervisor, *, dispatch_cls=Dispatcher):
                         # retire the failed working tree before a retry moves it.
                         retire_superseded_after_completion(supervisor, pending[req.key])
                         deferred.add(req.key)
+                        deferred_reasons[req.key] = "retry"
                         retry_cooldown[req.key] = retry_reconsider_step(
                             retry_backoff.get(req.key, 0))
                         retry_backoff[req.key] = retry_cooldown[req.key]
@@ -732,6 +758,6 @@ def start_parallel(supervisor, *, dispatch_cls=Dispatcher):
                             del retry_cooldown[key]
                     deferred = set(retry_cooldown)
                     sched.write_checkpoint(root, plan, completed)
-        return {"status": status, "completed": completed,
-                "deferred": sorted(deferred), "remaining": len(pending),
-                "blocked": plan.get("blocked", [])}
+        return finish({"status": status, "completed": completed,
+                       "deferred": sorted(deferred), "remaining": len(pending),
+                       "blocked": plan.get("blocked", [])})

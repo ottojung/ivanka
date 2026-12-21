@@ -24,11 +24,15 @@ import sys
 import tempfile
 from datetime import datetime, timezone
 
-SCHEMA = "ivanka.service-source-manifest.v1"
+SCHEMA = "ivanka.service-source-manifest.v2"
 STATUS_SCHEMA = "ivanka.service-source-status.v1"
 COMMIT = re.compile(r"[a-f0-9]{40}")
 DIGEST = re.compile(r"[a-f0-9]{64}")
 CHUNK = 1024 * 1024
+
+
+def valid_mode(value):
+    return type(value) is int and 0 <= value <= 0o7777
 
 
 class SourceMismatch(Exception):
@@ -76,10 +80,17 @@ def checked_source(source):
 
 
 def outside(path, source, what):
+    """Return the absolute path only if neither its spelling nor its
+    resolved location is inside the guarded source.
+
+    Checking only the resolved location would accept a symlink that lives
+    inside the source and points outside; the later write would then
+    replace that symlink inside the source.
+    """
     path = Path(path).absolute()
-    resolved = path.resolve()
-    if resolved == source or source in resolved.parents:
-        raise SourceMismatch(what + " must be outside the guarded source")
+    for candidate in (path, path.resolve()):
+        if candidate == source or source in candidate.parents:
+            raise SourceMismatch(what + " must be outside the guarded source")
     return path
 
 
@@ -148,7 +159,11 @@ def entries(source):
             yield {"path": relative, "type": "symlink", "target": target}
         else:
             before = (info.st_size, info.st_mtime_ns, info.st_ino)
-            value = digest_file(path)
+            try:
+                value = digest_file(path)
+            except OSError as exc:
+                raise SourceMismatch("cannot read source file: "
+                                     + relative + ": " + str(exc)) from exc
             after = path.lstat()
             if before != (after.st_size, after.st_mtime_ns, after.st_ino):
                 raise SourceMismatch("source changed while hashing: " + relative)
@@ -186,7 +201,7 @@ def load_manifest(path, expected_sha256=None):
             or set(document) != {"schema", "pin", "root_mode", "entries", "identity_sha256"}
             or document["schema"] != SCHEMA
             or not isinstance(document["pin"], str) or not COMMIT.fullmatch(document["pin"])
-            or not isinstance(document["root_mode"], int)
+            or not valid_mode(document["root_mode"])
             or not isinstance(document["entries"], list)
             or not isinstance(document["identity_sha256"], str)):
         raise SourceMismatch("source manifest has an invalid shape")
@@ -204,13 +219,13 @@ def load_manifest(path, expected_sha256=None):
         if entry["type"] == "file":
             if (set(entry) != {"path", "type", "mode", "size", "sha256"}
                     or not isinstance(entry["size"], int) or entry["size"] < 0
-                    or not isinstance(entry["mode"], int)
+                    or not valid_mode(entry["mode"])
                     or not DIGEST.fullmatch(str(entry["sha256"]))):
                 raise SourceMismatch("source manifest has an invalid file entry")
         elif entry["type"] == "symlink":
             if set(entry) != {"path", "type", "target"} or not isinstance(entry["target"], str):
                 raise SourceMismatch("source manifest has an invalid symlink entry")
-        elif set(entry) != {"path", "type", "mode"} or not isinstance(entry["mode"], int):
+        elif set(entry) != {"path", "type", "mode"} or not valid_mode(entry["mode"]):
             raise SourceMismatch("source manifest has an invalid directory entry")
     return document, digest_bytes(raw)
 

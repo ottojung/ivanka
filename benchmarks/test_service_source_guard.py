@@ -160,9 +160,32 @@ class ServiceSourceGuardTests(unittest.TestCase):
         (parent/"tracked").write_text("x\n")
         git(parent, "add", "tracked")
         git(parent, "commit", "-q", "-m", "base")
+        source = parent/"service"
+        source.mkdir()
+        (source/"one").write_text("one")
+        document = capture(source, "a"*40)
+        manifest = self.root/"enclosing-manifest.json"
+        manifest.write_bytes(json.dumps(document).encode()+b"\n")
+        report = verify(source, manifest)
+        self.assertTrue(report["git_state"].startswith("unavailable:"), report)
+        self.assertEqual(report["pin"], "a"*40)
+
+    def test_outside_check_rejects_a_symlink_that_lives_in_the_source(self):
+        from scripts.service_source_guard import main
         self.write("one", b"one")
         manifest = self.manifest("a"*40)
-        self.assertTrue(verify(self.source, manifest)["git_state"].startswith("unavailable:"))
+        target = self.root/"outside.json"
+        trapped = self.source/"outside.json"
+        trapped.symlink_to(target)
+        self.assertEqual(main(["verify", "--source", str(self.source),
+                               "--manifest", str(manifest),
+                               "--status", str(trapped)]), 1)
+        self.assertFalse(target.exists())
+        self.assertTrue(trapped.is_symlink())
+        self.assertEqual(main(["capture", "--source", str(self.source),
+                               "--pin", "a"*40, "--out", str(trapped)]), 1)
+        self.assertFalse(target.exists())
+        self.assertTrue(trapped.is_symlink())
 
     def test_special_file_and_missing_source_are_refused(self):
         os.mkfifo(self.source/"pipe")

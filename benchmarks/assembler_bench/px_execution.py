@@ -11,6 +11,7 @@ import json
 import logging
 import os
 import secrets
+import stat
 import subprocess
 import time
 from pathlib import Path
@@ -28,6 +29,9 @@ PHYSICAL_MANIFEST = PHYSICAL_ROOT / "manifest.tsv"
 SYNTHETIC_ROOT = Path("/workspace/ivanka-synthetic-abundance15-464-20261117")
 TIMER = Path(__file__).resolve().parents[2] / "benchmarks/inside_container_timing.py"
 RESERVE_BYTES = 1024**3
+# A no_final_max report carries bounded path state, never a directory dump.
+DIAGNOSTIC_PATH_LIMIT = 512
+DIAGNOSTIC_TEXT_LIMIT = 240
 # Only read-pair mounts and the in-container timer enter an assembler.
 REFERENCE_TOKENS = ("truth", "hidden", "hxb2", "reference", "subtype", "panel")
 
@@ -233,6 +237,58 @@ def final_max(output_dir):
     return None
 
 
+def _bounded_text(value, limit):
+    text = str(value)
+    return text if len(text) <= limit else text[:limit] + "...[truncated]"
+
+
+def _oserror_record(exc):
+    """Bounded shape of one caught OSError: type, errno, truncated message."""
+    return {"type": type(exc).__name__,
+            "errno": exc.errno if isinstance(exc.errno, int) else None,
+            "message": _bounded_text(exc.strerror or exc, DIAGNOSTIC_TEXT_LIMIT)}
+
+
+def _path_state(path):
+    """Bounded identity of one candidate path; never raises.
+
+    ``exists`` means the target resolves (``stat`` succeeded), so a dangling
+    symlink reports ``is_symlink`` true, ``exists`` false and the ENOENT error.
+    """
+    record = {"path": _bounded_text(path, DIAGNOSTIC_PATH_LIMIT),
+              "exists": False, "is_file": False, "is_symlink": False,
+              "error": None}
+    try:
+        entry = os.lstat(path)
+    except OSError as exc:
+        record["error"] = _oserror_record(exc)
+        return record
+    record["is_symlink"] = stat.S_ISLNK(entry.st_mode)
+    try:
+        target = os.stat(path)
+    except OSError as exc:
+        record["error"] = _oserror_record(exc)
+        return record
+    record["exists"] = True
+    record["is_file"] = stat.S_ISREG(target.st_mode)
+    return record
+
+
+def _final_max_diagnostic(output_dir):
+    """Explain a ``no_final_max`` report with bounded path state.
+
+    ``Path.is_file`` answers False for every OSError, so a present but
+    unreadable tree is indistinguishable from a missing one. Record the exact
+    directory and both candidates without listing the directory or reading
+    file contents; the record is bounded and never raises.
+    """
+    root = Path(output_dir)
+    return {"output_dir": _bounded_text(root, DIAGNOSTIC_PATH_LIMIT),
+            "root": _path_state(root),
+            "candidates": [_path_state(root / sched.MAX_ARTIFACT),
+                           _path_state(root / "scratch" / sched.MAX_ARTIFACT)]}
+
+
 def _timing_evidence(output_dir):
     """Return ``(seconds, sealed proof)`` from the pinned in-container clock.
 
@@ -309,7 +365,11 @@ def run_guarded(registry, baseline, arm, case, output_dir, operate,
         return report
     artifact = final_max(output_dir)
     if artifact is None:
-        report.update(outcome="failure", failure_reason="no_final_max")
+        diagnostic = _final_max_diagnostic(output_dir)
+        logging.warning("PX no_final_max %s: %s", arm["alias"],
+                        json.dumps(diagnostic, sort_keys=True))
+        report.update(outcome="failure", failure_reason="no_final_max",
+                      final_max_diagnostic=diagnostic)
         return report
     clock = _timing_evidence(output_dir)
     if clock is None:

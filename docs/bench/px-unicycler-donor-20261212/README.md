@@ -1,6 +1,8 @@
 # Unicycler donor recipe (SPAdes 896694ce + Unicycler 1429301e)
 
-Status: **executed 2026-12-13 from this revision on marceline-dev.** The
+Status: **executed 2026-12-13 from this revision on marceline-dev; both
+images are no longer present** (verified 2026-12-21, see the
+[image loss note](../px-unicycler-image-loss-20261220.md)). The
 donor is `localhost/ivanka-exploratory-unicycler-donor:896694ce-20261213`,
 image ID `12ae8f12…`, manifest `sha256:871c90d2…`; the final adapter image
 built from it and adapter `5ad7874f` is

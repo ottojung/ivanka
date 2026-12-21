@@ -61,12 +61,16 @@ donor/adapter rebuild.
 
 ## Remaining work
 
-The donor and final adapter image are no longer missing: the 2026-12-13 build
-attested donor `12ae8f12…` / `sha256:871c90d2…` and final image `865b3924…` /
-`sha256:1259ca8e…` in `frozen_unicycler_lineage.json`, and
-`frozen_unicycler_canary_plan.json` binds those identities. What remains is
-admission, not a source or donor artifact: one physical and one synthetic
-canary, which need build-mode registry authority (or supervisor dispatch
-under an armed watchdog), then registry migration. Adopting the diagnostic
-`--verbosity 2` pin `df3f960e` would need its own final-image rebuild first.
+The 2026-12-13 build attested donor `12ae8f12…` / `sha256:871c90d2…` and
+final image `865b3924…` / `sha256:1259ca8e…` in
+`frozen_unicycler_lineage.json`, and `frozen_unicycler_canary_plan.json`
+binds those identities. Both images are now absent from the configured
+store (verified 2026-12-21, see the
+[image loss note](px-unicycler-image-loss-20261220.md)), so what remains is
+not only admission: a window must rebuild the donor and adapter as a new
+identity (or an external store backup must restore the exact one), then run
+one physical and one synthetic canary under build-mode registry authority
+(or supervisor dispatch under an armed watchdog), then migrate the registry.
+Adopting the diagnostic `--verbosity 2` pin `df3f960e` would need its own
+final-image rebuild first.
 VICUNA remains blocked on the founder licence and contig-FASTA decisions.

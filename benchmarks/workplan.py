@@ -287,7 +287,9 @@ NODES = (
          ("ProductionMilestones",)),
     Node(PRODUCTION_RELEASE, Fact("production_release_verified"),
          "Ivanka replaces IVA in MiCall on real samples; checked as ProductionIntegration defines.",
-         ("ProductionIntegration",)),
+         # Founder decision 2026-12-21T20:07:45Z ("Add it"): the beta
+         # release must also stay done.
+         ("ProductionIntegration", BETA_RELEASE)),
 )
 
 

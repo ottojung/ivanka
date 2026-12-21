@@ -346,7 +346,9 @@ space bounds last. Rejected: a wrong-sequence penalty and noise-aware
 resource checks. Not adopted: keeping very close strains apart. The work
 graph's former Release node is now Beta Release; ProductionMilestones
 points to Intent 027, ProductionIntegration (after it) integrates the
-results into `workplan.py`, and Production Release is its outcome.
+results into `workplan.py`, and Production Release is its outcome. Production
+Release also requires Beta Release to stay done (founder, 2026-12-21: "Add
+it").
 
 ## Resource checks compare cost per share of best
 

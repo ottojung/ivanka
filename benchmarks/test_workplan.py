@@ -263,14 +263,19 @@ class WorkPlan(unittest.TestCase):
         self.assertEqual(state["nodes"]["ProductionIntegration"]["blocked_by"],
                          ["ProductionMilestones"])
         self.assertEqual(state["nodes"]["Production Release"]["depends_on"],
-                         ["ProductionIntegration"])
+                         ["ProductionIntegration", "Beta Release"])
         self.assertIn("Production Release", state["blocked"])
         self.assertNotIn("Release", state["nodes"])
         integrated = GRAPH.query(Context(good_panel(), frozenset(
             set(FACTS) - {"production_release_verified"})))
-        self.assertEqual(integrated["nodes"]["Production Release"]["ancestors"],
-                         ["ProductionIntegration", "ProductionMilestones"])
+        self.assertTrue(set(beta["ancestors"]) <
+                        set(integrated["nodes"]["Production Release"]["ancestors"]))
         self.assertIn("Production Release", integrated["ready"])
+        no_beta = GRAPH.query(Context(good_panel(), frozenset(
+            set(FACTS) - {"current_full_certificate_verified"})))
+        self.assertFalse(no_beta["nodes"]["Production Release"]["done"])
+        self.assertEqual(no_beta["nodes"]["Production Release"]["blocked_by"],
+                         ["Beta Release"])
         done = GRAPH.query(Context(good_panel(), frozenset(FACTS)))
         self.assertIn("Production Release", done["completed"])
 

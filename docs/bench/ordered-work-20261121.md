@@ -85,6 +85,7 @@ flowchart TD
     ReliabilityAudit --> BetaRelease
     ProductionMilestones --> ProductionIntegration
     ProductionIntegration --> ProductionRelease["Production Release"]
+    BetaRelease --> ProductionRelease
     TagBaseline
     GeneralizationAudit
     PerformanceTag
@@ -115,7 +116,7 @@ flowchart TD
 | Beta Release | Independently verify full current certificate and deployment readiness; joins the scientific and evidence-completion branches (named Release until 2026-12-21) |
 | ProductionMilestones | Work the production milestones of [Intent 027](../intents/027-production-readiness.md) in their recorded order (fact `production_milestones_complete`) |
 | ProductionIntegration | After ProductionMilestones, properly integrate their results into `workplan.py`, replacing Intent 027's fact placeholders with checks (fact `production_workplan_integrated`) |
-| Production Release | Outcome of ProductionIntegration: Ivanka replaces IVA in MiCall on real samples (fact `production_release_verified`) |
+| Production Release | Outcome of ProductionIntegration, and Beta Release stays done: Ivanka replaces IVA in MiCall on real samples (fact `production_release_verified`) |
 | PerformanceTag | Tag a coherent measured source after a meaningful performance gain without a material regression or loss of an established qualification |
 | TagNoiseCalibration | Derive comparable repeated-measurement resource noise spans from retained evidence; do not launch unauthorized reruns |
 | PX | All ten additional assemblers and ordinary remap benchmark observations complete; otherwise continue |
@@ -145,8 +146,9 @@ inspection; it does not claim that the infrastructure is broken.
 beta: Ivanka replaces IVA in MiCall on real samples. ProductionMilestones
 points to its milestones. ProductionIntegration depends on it and turns
 their results into checks in `workplan.py`. Production Release is the
-outcome of ProductionIntegration. The three nodes are fact placeholders
-until that integration; they are not prerequisites of Beta Release.
+outcome of ProductionIntegration and also requires Beta Release to stay
+done. The three nodes are fact placeholders until that integration; they are
+not prerequisites of Beta Release.
 
 ## Work obligations versus qualifications
 

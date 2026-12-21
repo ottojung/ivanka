@@ -86,9 +86,10 @@ Three nodes follow from this intent:
   metrics, the realistic cohort and the new core). Its fact is
   `production_workplan_integrated`.
 - `Production Release` is the outcome of `ProductionIntegration` and depends
-  on it. Its fact `production_release_verified` holds when Ivanka replaces
-  IVA in MiCall on real samples. The integration work defines how that is
-  checked.
+  on it. It also depends on `Beta Release`, so the beta release must stay
+  done (founder decision, December 21, 2026 UTC: "Add it"). Its fact
+  `production_release_verified` holds when Ivanka replaces IVA in MiCall on
+  real samples. The integration work defines how that is checked.
 
 This intent defines no threshold or acceptance number beyond the founder's
 words above.

@@ -46,4 +46,6 @@ pub(super) fn finish(entries: &mut Vec<Entry>, reads: &Reads) {
     trim_repeat(entries);
     #[cfg(feature = "terminal-polish-experiment")]
     polish(entries, reads);
+    #[cfg(feature = "post-polish-fusion-split-experiment")]
+    super::ranking::split_fusion_final(entries, reads);
 }

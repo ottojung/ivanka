@@ -43,13 +43,14 @@ pub(super) fn append_novel(
     variants: Vec<Vec<u8>>,
     cap: usize,
 ) {
-    if gate::two_haplotypes(contigs, &variants) {
-        eprintln!("IVANKA_NOVEL_APPEND skipped={}", variants.len());
-        return;
-    }
+    let complete = gate::two_haplotypes(contigs, &variants);
     for seq in variants {
         if contigs.len() >= cap {
             break;
+        }
+        if complete && gate::near_copy(&seq, contigs) {
+            eprintln!("IVANKA_NOVEL_APPEND near_copy len={}", seq.len());
+            continue;
         }
         eprintln!("IVANKA_NOVEL_APPEND len={}", seq.len());
         contigs.push((format!(">ivanka_novel len={}", seq.len()), seq));

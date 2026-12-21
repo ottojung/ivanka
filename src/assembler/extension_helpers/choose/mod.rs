@@ -1,5 +1,6 @@
 mod base;
 mod consensus;
+mod range;
 pub(crate) use consensus::choose_extension_forked;
 
 /// A credible second allele seen while choosing one consensus extension.

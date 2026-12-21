@@ -1,0 +1,22 @@
+# Blind benchmark image (Intent 027, milestone 2). Build from the repository
+# root with the frozen MiCall + IVA image as BASE:
+#   podman build -f benchmarks/blind/Containerfile \
+#     --build-arg BASE=localhost/micall:minimal-8458f9e5-iva-20261117 \
+#     -t localhost/ivanka-blind:<commit> .
+ARG BASE
+FROM docker.io/library/rust:1.93-bookworm AS ivanka-builder
+WORKDIR /src
+COPY Cargo.toml Cargo.lock build.rs ./
+COPY src ./src
+COPY source_lints ./source_lints
+RUN cargo build --release --locked
+
+FROM ${BASE}
+COPY --from=ivanka-builder /src/target/release/ivanka /usr/local/bin/ivanka
+COPY benchmarks/blind/patch_micall_dispatch.py /tmp/patch_micall_dispatch.py
+RUN python /tmp/patch_micall_dispatch.py && rm /tmp/patch_micall_dispatch.py
+COPY benchmarks/blind/run.py benchmarks/reference_panel.py benchmarks/project_references.py \
+     benchmarks/compressed_tables.py /opt/ivanka-blind/
+ENTRYPOINT ["python3", "/opt/ivanka-blind/run.py"]
+CMD ["/input", "/output"]
+LABEL org.opencontainers.image.description="Ivanka blind benchmark: frozen MiCall with IVA and with Ivanka; writes metrics only"

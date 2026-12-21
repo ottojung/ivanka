@@ -58,10 +58,14 @@ def measured_admission(path, *, margin):
 def checked_budget(*, cgroup, affinity, logical_cpus, overhead_gib, core_slots,
                    threads, admission_bytes=None):
     group = Path(cgroup)
-    limit = (group / "memory.max").read_text().strip()
+    try:
+        limit = (group / "memory.max").read_text().strip()
+        quota, period = (group / "cpu.max").read_text().split()
+    except FileNotFoundError:
+        raise ValueError(
+            "delegated cgroup v2 limits not found under %s" % group) from None
     if limit == "max":
         raise ValueError("explicit finite delegated memory ceiling required")
-    quota, period = (group / "cpu.max").read_text().split()
     capacity = len(affinity)
     if quota != "max":
         capacity = min(capacity, int(quota) // int(period))
@@ -78,6 +82,7 @@ def checked_budget(*, cgroup, affinity, logical_cpus, overhead_gib, core_slots,
 def main(argv=None):
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument("--root", required=True, type=Path)
+    p.add_argument("--cgroup", type=Path, default=Path("/sys/fs/cgroup"))
     p.add_argument("--logical-cpus", required=True, type=int)
     p.add_argument("--overhead-gib", required=True, type=int)
     p.add_argument("--core-slots", required=True, type=int)
@@ -90,7 +95,7 @@ def main(argv=None):
     if a.admission_evidence is not None:
         admission, observed = measured_admission(
             a.admission_evidence, margin=a.admission_margin)
-    b = checked_budget(cgroup="/sys/fs/cgroup", affinity=os.sched_getaffinity(0),
+    b = checked_budget(cgroup=a.cgroup, affinity=os.sched_getaffinity(0),
                        logical_cpus=a.logical_cpus, overhead_gib=a.overhead_gib,
                        core_slots=a.core_slots, threads=a.threads,
                        admission_bytes=admission)

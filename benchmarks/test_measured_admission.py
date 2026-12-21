@@ -102,17 +102,29 @@ class MeasuredAdmissionCliTests(unittest.TestCase):
             "max_sampled_process_tree_rss_bytes": observed}))
         return path
 
-    def run_cli(self, *args):
+    def cgroup(self, directory, *, memory="32212254720", cpu="max 100000"):
+        """A synthetic cgroup so the CLI test never depends on the runner."""
+        group = Path(directory) / "cgroup"
+        group.mkdir(exist_ok=True)
+        if memory is not None:
+            (group / "memory.max").write_text(memory)
+        if cpu is not None:
+            (group / "cpu.max").write_text(cpu)
+        return group
+
+    def run_cli(self, cgroup, *args):
         return subprocess.run(
             [sys.executable, str(ROOT / "scripts" / "px_parallel_budget.py"),
-             "--root", str(Path(args[0]) / "pool"), "--logical-cpus", "1",
+             "--root", str(Path(cgroup).parent / "pool"),
+             "--cgroup", str(cgroup), "--logical-cpus", "1",
              "--overhead-gib", "5", "--core-slots", "1", "--threads", "1",
-             *args[1:]], capture_output=True, text=True, timeout=60)
+             *args], capture_output=True, text=True, timeout=60)
 
     def test_evidence_derives_the_charge_and_keeps_the_cap(self):
         with tempfile.TemporaryDirectory() as temporary:
             evidence = self.evidence(temporary, 1_004_650_496)
-            run = self.run_cli(temporary, "--admission-evidence", str(evidence))
+            run = self.run_cli(self.cgroup(temporary),
+                               "--admission-evidence", str(evidence))
             self.assertEqual(run.returncode, 0, run.stderr)
             row = json.loads(run.stdout)
             self.assertEqual(row["hard_cap_bytes"], CAP)
@@ -124,7 +136,8 @@ class MeasuredAdmissionCliTests(unittest.TestCase):
     def test_a_margin_below_the_floor_is_refused(self):
         with tempfile.TemporaryDirectory() as temporary:
             evidence = self.evidence(temporary, 1_004_650_496)
-            run = self.run_cli(temporary, "--admission-evidence", str(evidence),
+            run = self.run_cli(self.cgroup(temporary),
+                               "--admission-evidence", str(evidence),
                                "--admission-margin", "1.0")
             self.assertNotEqual(run.returncode, 0)
             self.assertIn("margin", run.stderr)
@@ -132,9 +145,18 @@ class MeasuredAdmissionCliTests(unittest.TestCase):
     def test_evidence_above_the_cap_is_refused(self):
         with tempfile.TemporaryDirectory() as temporary:
             evidence = self.evidence(temporary, CAP)
-            run = self.run_cli(temporary, "--admission-evidence", str(evidence))
+            run = self.run_cli(self.cgroup(temporary),
+                               "--admission-evidence", str(evidence))
             self.assertNotEqual(run.returncode, 0)
             self.assertIn("does not improve", run.stderr)
+
+    def test_missing_cgroup_limits_are_refused(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            evidence = self.evidence(temporary, 1_004_650_496)
+            run = self.run_cli(self.cgroup(temporary, memory=None, cpu=None),
+                               "--admission-evidence", str(evidence))
+            self.assertNotEqual(run.returncode, 0)
+            self.assertIn("cgroup v2 limits not found", run.stderr)
 
 
 if __name__ == "__main__":

@@ -43,6 +43,14 @@ pub(super) fn repair(sequence: &[u8], depth: &[u32], reads: &Reads) -> Option<(V
         return None;
     }
     let cut = breakpoint::locate(core, |word| support::present(word, reads))
-        .or_else(|| breakpoint::dip(sequence, overlap, reads))?;
+        .or_else(|| breakpoint::dip(sequence, overlap, reads))
+        // A terminal repeat longer than any read or fragment (an HIV LTR, for
+        // example) leaves no junction that reads reject. The walk then went
+        // around the repeat onto its own start: keep the walked order and
+        // drop only the duplicated overlap rather than report it twice.
+        .unwrap_or_else(|| {
+            eprintln!("IVANKA_CYCLE_OPENED_WITHOUT_JUNCTION overlap={overlap}");
+            0
+        });
     rotate::at(sequence, depth, cut, overlap, K)
 }

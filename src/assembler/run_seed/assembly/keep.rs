@@ -17,6 +17,25 @@ pub(super) fn represented(contigs: &[Vec<u8>], seed: u64) -> bool {
         .any(|c| rolling_canonical_kmers(c).any(|k| k == seed))
 }
 
+/// Canonical 31-mers of accepted haplotype-length contigs, kept as contigs
+/// are accepted so a seed lookup costs one hash probe instead of re-rolling
+/// every contig. Below the 500 nt haplotype floor a different anchor can
+/// still extend through a difficult junction, so short contigs add nothing.
+#[derive(Default)]
+pub(super) struct Walked(HashSet<u64>);
+
+impl Walked {
+    pub(super) fn add(&mut self, contig: &[u8]) {
+        if contig.len() >= 500 {
+            self.0.extend(rolling_canonical_kmers(contig));
+        }
+    }
+
+    pub(super) fn holds(&self, seed: u64) -> bool {
+        self.0.contains(&seed)
+    }
+}
+
 /// Pick the longest alternative that is clearly distinct from the primary
 /// contig. A fork that merely re-derives the majority is not a haplotype.
 pub(super) fn alternative(

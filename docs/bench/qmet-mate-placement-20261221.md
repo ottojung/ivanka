@@ -1,9 +1,9 @@
-# QMET! item E: mate placement within the insert window
+# QMET! item E: mate placement within the insert window (NO-GO on the current head)
 
 Owner: `agent-gTrs3fNToMmaIuTyYbMeF6-admitting`
-Branch: `qmet/gTrs3fNToMmaIuTyYbMeF6-mate-placement` from `maxloop/next` 0569e0f6
-Feature: `mate-phase-extension`, enabled in the default feature set on this
-branch (the previous integration head keeps it off)
+Branch: `qmet/gTrs3fNToMmaIuTyYbMeF6-mate-placement`, based on `maxloop/next`
+0569e0f6 and merged with the current head 22dcbf10
+Feature: `mate-phase-extension`, default off
 
 ## Question
 
@@ -31,9 +31,7 @@ is `id ^ 1` and both mates of one original molecule always agree in phase.
 
 Neither rule invents sequence: they only remove reads from the branch's vote,
 so coverage and ratio gates still apply to the remaining reads. Every mate
-rule is behind `cfg!(feature = "mate-phase-extension")`; the feature-off
-column below was measured with the feature absent. This branch enables it in
-the default feature set because the native evidence is positive.
+rule is behind `cfg!(feature = "mate-phase-extension")`.
 
 ## Fixture
 
@@ -47,10 +45,10 @@ the default feature set because the native evidence is positive.
 - The walk starts at h0[..31]; strain switches and minority calls are counted
   at heterozygous sites along the result, from the first minority call (the
   pre-fork prefix is inherited from the primary walk, not a branch switch).
-  The primary walk itself stayed on h0 with 0 switches and 0 minority calls
-  in every configuration.
+  The primary walk stayed on h0 with 0 switches and 0 minority calls in every
+  configuration.
 
-Branch `(switches, minority calls, decided sites)`:
+Branch `(switches, minority calls, decided sites)` on the current tree:
 
 | copies | stride | feature off | feature on |
 |---|---|---|---|
@@ -66,51 +64,47 @@ Branch `(switches, minority calls, decided sites)`:
 | 7:3 | 20 | (1,1,9) | (0,9,9) |
 | 7:3 | 40 | (1,1,8) | (0,8,8) |
 
-Every branch that exists is now a single haplotype: no switches and no
-majority call across all decided sites (2:1 coverage emits no branch in
-either build).
+Every branch that exists becomes a single haplotype in the fixture (2:1
+coverage emits no branch in either build).
 
 ## 464-case native comparison
 
 Ordinary invocation on `/workspace/ivanka-synthetic-abundance15-464-20261117`,
 release binaries; `benchmarks/known_truth_eval.py` only after assembly.
 
-- `maxloop/next` 0569e0f6: summed best truth alignment 1,407,554; exact truth
-  haplotypes 17.
-- this branch: 1,454,602 (+47,048, +3.34%); exact truth haplotypes 17.
+Current head 22dcbf10 (base 2,759,825 summed best truth alignment, 32 exact
+truth haplotypes):
 
-Changed outputs (11 of 464; truth-alignment delta, exact delta):
+- both mate rules: 2,697,954 (-61,871), exact 32. 10 of 464 outputs changed:
+  complex_mixture-s005 -38,222, equal_strains-s002 -21,181,
+  complex_mixture-s011 -2,564, minority_30pct-s003 +70, hcv_hiv_30pct-s012 +2,
+  complex_mixture-s012 +24, and four cases with zero truth delta
+  (complex_mixture-s001/s014, minority_5pct-s005/s009).
+- mate-blocked rule alone: 0 of 464 outputs changed.
+- default build (feature off): 464/464 byte-identical to 22dcbf10.
 
-| case | truth alignment | exact |
-|---|---|---|
-| complex_mixture-s000 | -4079 -> -4140 (-61) | 0 -> 0 |
-| complex_mixture-s005 | 32034 -> 33466 (+1432) | 0 -> 0 |
-| complex_mixture-s009 | -4108 -> 31457 (+35565) | 0 -> 0 |
-| complex_mixture-s014 | -3780 -> -3786 (-6) | 0 -> 0 |
-| equal_strains-s005 | 19213 -> 19213 (0) | 0 -> 0 |
-| hcv_hiv_30pct-s012 | -1593 -> 8525 (+10118) | 0 -> 0 |
-| minority_30pct-s008 | 16175 -> 16175 (0) | 0 -> 0 |
-| minority_5pct-s001 | -1942 -> -1942 (0) | 0 -> 0 |
-| minority_5pct-s005 | -1880 -> -1880 (0) | 0 -> 0 |
-| minority_5pct-s009 | -1952 -> -1952 (0) | 0 -> 0 |
-| minority_5pct-s011 | 16580 -> 16580 (0) | 0 -> 0 |
-
-The gain is concentrated in complex_mixture-s009 and hcv_hiv_30pct-s012; the
-two regressions total -67. Exact haplotype count is unchanged. The six
-zero-delta cases changed bytes only (different but equally scoring contigs).
+Earlier head 0569e0f6 (base 1,407,554, exact 17): both rules gave 1,454,602
+(+47,048, exact 17) with 11 changed outputs. That apparent gain did not
+transfer: the read-order, seed re-walk and terminal-repeat fixes merged after
+it changed which branches exist and which reads they contain.
 
 Physical controls were not run: the physical cohort inputs are not present
-on this host. This is a native proxy; QMET! is decided only by the measuring
-campaign.
+on this host. Only the measuring campaign decides QMET!.
 
-## Reproduction
+## Why it does not transfer
 
-```
-cargo test --release --locked close_mixture -- --nocapture
-cargo test --release --locked --no-default-features \
-  --features independent-fusion-split,novel-path-append-experiment,terminal-polish-experiment \
-  close_mixture -- --nocapture
-```
+The opposite-phase rule blocks the mates of every read placed by the primary
+walk, with no insert-distance bound on which placement is relevant to a given
+fork. On the earlier head that pruned majority reads from branches and
+lengthened the minority path; on the current head it removes reads the
+reworked branch construction needs. The fixture keeps the branch pure because
+it has a clean two-haplotype fragment library, but the real cohort shows the
+rule is not a safe phase constraint. A principled fix needs the placement
+distance and a backtracking or haplotype-graph extension, not a blocked-set
+heuristic.
 
-Cohort runs and the evaluator are archived with the evidence bundle
-(`cohort-summary.json`, `cohort.sh`, `eval.py`).
+## Recommendation
+
+NO-GO for enabling and no merge into `maxloop/next`. The feature stays
+default-off; the default build is unchanged (464/464). The branch is kept as
+evidence. QMET! is not claimed.

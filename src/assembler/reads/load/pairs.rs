@@ -6,6 +6,7 @@ pub(super) fn parse_pairs(
     fq1: &str,
     fq2: &str,
     max_pairs: Option<usize>,
+    audit: bool,
 ) -> io::Result<super::LoadedPairs> {
     let mut r1 = FastqSeqReader::new(read_open(fq1)?);
     let mut r2 = FastqSeqReader::new(read_open(fq2)?);
@@ -43,5 +44,7 @@ pub(super) fn parse_pairs(
             eprintln!("loaded {} read pairs", pairs);
         }
     }
-    Ok((seqs, pairs))
+    Ok((canonical::for_assembly(seqs, audit), pairs))
 }
+
+mod canonical;

@@ -178,3 +178,40 @@ class MissingHistoryRetirementTests(unittest.TestCase):
         path.write_bytes(b"{not json")
         with self.assertRaises(s.MissingRetryHistory):
             s.verify_receipt(self.root, self.arm)
+
+    def test_retirement_with_a_foreign_schema_proves_nothing(self):
+        self.retire(schema="ivanka.px.other.v1")
+        with self.assertRaises(s.MissingRetryHistory):
+            s.verify_receipt(self.root, self.arm)
+
+    def test_retirement_with_empty_files_proves_nothing(self):
+        self.retire(files={})
+        with self.assertRaises(s.MissingRetryHistory):
+            s.verify_receipt(self.root, self.arm)
+
+    def test_retirement_without_the_preserved_next_attempt_proves_nothing(self):
+        self.retire()
+        self.next.unlink()
+        with self.assertRaises(s.MissingRetryHistory):
+            s.verify_receipt(self.root, self.arm)
+
+    def test_oversized_retirement_proves_nothing(self):
+        path = self.retire(files={"read_summary.csv": "9"*64,
+                                  "padding": "9"*64})
+        path.write_bytes(b"{" + b" " * (64 * 1024) + b"}")
+        with self.assertRaises(s.MissingRetryHistory):
+            s.verify_receipt(self.root, self.arm)
+
+    def test_nonregular_retirement_proves_nothing(self):
+        self.retire()
+        path = (self.root/"state"/"missing-history-retirements"
+                /"minia-PX-R001.attempt-001.json")
+        path.unlink()
+        path.mkdir()
+        with self.assertRaises(s.MissingRetryHistory):
+            s.verify_receipt(self.root, self.arm)
+
+    def test_last_attempt_has_no_retirement_successor(self):
+        from assembler_bench import px_missing_history as missing
+        self.retire()
+        self.assertIsNone(missing.proof(self.root, self.arm, s.MAX_ATTEMPT))

@@ -84,7 +84,9 @@ disagreeing record falls back to the existing `MissingRetryHistory` /
   needs its bound resource evidence (`px_cohort_ingest._failed_case`), and a
   success still needs result, resource and diagnostic files.
 - It does not recreate the absent receipt or change any existing receipt,
-  index entry or ledger record.
+  index entry or ledger record. A spent attempt-3 grant revalidates the
+  ledger on every readback: if the immutable record is lost or changed, the
+  receipt is refused rather than reinterpreted.
 - The remaining live step for R040 is an operator mint of the attempt-3 grant
   from the deployed reviewed source at a maintenance boundary, followed by
   ordinary dispatch. That is live state and is not done here.
@@ -101,10 +103,10 @@ disagreeing record falls back to the existing `MissingRetryHistory` /
 
 ## Validation
 
-- `benchmarks/test_px_missing_retry_history.py`: nine tests, including the
+- `benchmarks/test_px_missing_retry_history.py`: fifteen tests, including the
   valid-record end-to-end mint plus plan/resume, the no-dispatch-without-grant
-  case, and negative digest, path, archive, file-name, symlink and unreadable
-  cases.
+  case, and negative digest, path, archive, file-name, symlink, unreadable,
+  oversized, non-regular, foreign-schema and empty-inventory cases.
 - Related suites: PX multi/extra attempt, preserved-attempt recovery,
   historical GC, torn receipt index, supervisor status, liveness observer,
   released-claim retirement, stale STOP, recovery monitor/sweep and the core

@@ -18,11 +18,7 @@ import shutil
 from . import px_cohort_scheduler as sched
 from .px_closed_failure_gc import identity
 from .px_closed_remap_gc import _absent
-
-INTERMEDIATES = frozenset({
-    "g2p.csv", "g2p_aligned.csv", "g2p_summary.csv", "merge_lengths.csv",
-    "merged_contigs.csv", "read_entropy.csv", "read_summary.csv",
-})
+from .px_missing_history import DISPOSITION, INTERMEDIATES, SCHEMA
 
 
 def retire(folder, store, *, apply=False):
@@ -98,10 +94,10 @@ def retire(folder, store, *, apply=False):
         if ledger.resolve()!=ledger:
             raise ValueError("unsafe retirement ledger")
         marker=ledger/(folder.name+".json")
-        record={"schema":"ivanka.px.unbound-intermediates-retirement.v1",
+        record={"schema":SCHEMA,
                 "archive":str(folder.relative_to(root)), "missing_receipt":str(missing.relative_to(root)),
                 "canonical_receipt_sha256":pin,"files":files,
-                "disposition":"delete-unscored-intermediate-tables"}
+                "disposition":DISPOSITION}
         if marker.exists() or marker.is_symlink():
             previous=c.load(marker)
             if (any(previous.get(k)!=v for k,v in record.items() if k!="files")

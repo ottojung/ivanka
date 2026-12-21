@@ -94,7 +94,9 @@ def proof(root, arm, attempt):
     Every disagreement is a refusal, never a partial adoption: the caller
     falls back to its ordinary missing-history error.
     """
-    if type(attempt) is not int or attempt < 1:
+    if type(attempt) is not int or not 1 <= attempt < _sched().MAX_ATTEMPT:
+        # The record always describes one attempt followed by a preserved
+        # next attempt; the last grant has no successor.
         return None
     raw = _read(marker_path(root, arm, attempt))
     if raw is None:

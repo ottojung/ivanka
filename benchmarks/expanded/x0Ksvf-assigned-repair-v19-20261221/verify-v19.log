@@ -1,0 +1,34 @@
+{
+  "conditions": {
+    "B-burden": true,
+    "R1-repair-25131": true,
+    "R2-repair-25146": false,
+    "S-fresh-safety": true
+  },
+  "decision_agrees": true,
+  "diagnostic_T": {
+    "clamp": {
+      "25112": 0.9964583333333333,
+      "25131": 0.6791160908807967,
+      "25146": 0.867854183927092
+    },
+    "retain2": {
+      "25112": 0.9964583333333333,
+      "25131": 0.9818445896877269,
+      "25146": 0.867854183927092
+    }
+  },
+  "means": {
+    "clamp": 0.9936337558990248,
+    "off": 0.9926081938568262,
+    "on64": 0.9136657088021595,
+    "retain2": 0.9936337558990248
+  },
+  "problems": [
+    "diagnostic 25131: retain2 not prefix-extension"
+  ],
+  "problems_count": 1,
+  "schema": "ivanka.assigned-repair-v19.verify.v1",
+  "summary_decision": "INVALID",
+  "verdict": "INVALID"
+}

@@ -1,0 +1,45 @@
+# v19 commands (recorded, not exhaustive of shell plumbing)
+
+hostname
+git fetch origin
+git checkout -b work/x0Ksvf-assigned-repair-v19-20261221 98035bd8
+
+# builds, CARGO_TARGET_DIR outside the repo, CARGO_INCREMENTAL=0
+cargo build --release --locked
+cargo build --release --locked --features umi-multimolecule-strand-experiment
+cargo build --release --locked --features umi-copy-clamp
+cargo build --release --locked --features umi-copy-clamp,umi-independent-assigned-denominator-experiment
+
+# predeclaration
+sha256sum benchmarks/expanded/PREDECLARATION-assigned-repair-v19-20261221.md
+git commit -S -m "Predeclare assigned-denominator repair v19"
+git push origin HEAD:refs/heads/work/x0Ksvf-assigned-repair-v19-20261221
+antonina board comment --id x0KsvfS2hPqfj2ZTQlaQW7-cunning --author agent-ZeDoXkMmIkS9LedYexAbLq-granted --body "<predeclaration summary>"
+
+# experiment (identical command relaunched after each host SIGKILL)
+env PYTHONPATH=benchmarks LD_LIBRARY_PATH=/usr/lib/x86_64-linux-gnu \
+  /tmp/opencode/ZeDoX-x0Ksvf-pcr-jackpot-20261221/venv/bin/python \
+  -m benchmarks.expanded.assigned_repair_v19 \
+  --data-root /tmp/opencode/ZeDoX-x0Ksvf-pcr-jackpot-20261221/data \
+  --out /tmp/opencode/ZeDoX-x0Ksvf-pcr-jackpot-20261221/evidence/out \
+  --v18-evidence /tmp/opencode/6Mdm95-x0Ksvf-reject-clamp-v18-20261221/evidence \
+  --off-bin .../evidence/bin/ivanka-off --on64-bin .../evidence/bin/ivanka-on64 \
+  --clamp-bin .../evidence/bin/ivanka-clamp --retain2-bin .../evidence/bin/ivanka-retain2
+
+# independent verification
+env PYTHONPATH=benchmarks LD_LIBRARY_PATH=/usr/lib/x86_64-linux-gnu \
+  /tmp/opencode/ZeDoX-x0Ksvf-pcr-jackpot-20261221/venv/bin/python \
+  -m benchmarks.expanded.verify_assigned_repair_v19 \
+  --data-root .../data --out .../evidence/out \
+  --v18-evidence /tmp/opencode/6Mdm95-x0Ksvf-reject-clamp-v18-20261221/evidence \
+  --bin-dir .../evidence/bin --report .../evidence/verify-v19.json
+
+# project validation
+cargo test --locked --bin ivanka
+cargo fmt --all -- --check
+env PYTHONPATH=benchmarks python3 -m unittest benchmarks.expanded.test_assigned_repair_v19
+env PYTHONPATH=benchmarks python3 benchmarks/reference_isolation.py
+
+# seal
+cd evidence && find . -type f ! -name SHA256SUMS -print0 | sort -z | xargs -0 sha256sum > SHA256SUMS
+sha256sum -c SHA256SUMS

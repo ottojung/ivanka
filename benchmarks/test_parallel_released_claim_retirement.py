@@ -32,6 +32,9 @@ class ReleasedClaimRetirementTests(unittest.TestCase):
         _, self.budget = resource_pool.read_budget(self.root)
         self.owner = dict(pid=101, fingerprint=[200, 300], cmdline_sha="c"*64)
         self.claim = self.make_claim(LEASE, self.owner)
+        # The lease under test whose cidfile makes a listed container
+        # attributable; tests for another lease update this with its claim.
+        self.attributable_cidfile = self.root/("pilot-"+LEASE+".cid")
         self.table = {}
         self.kw = dict(
             ident=LEASE, claim_sha=recovery.digest(self.claim),
@@ -45,7 +48,7 @@ class ReleasedClaimRetirementTests(unittest.TestCase):
 
     def attributable(self, env, ids):
         """Default fixture: every listed container carries this lease's cidfile."""
-        return [dict(id=cid, cidfile=str(self.root/("pilot-"+LEASE+".cid")),
+        return [dict(id=cid, cidfile=str(self.attributable_cidfile),
                      name="arm", argv=["podman", "run"]) for cid in ids]
 
     @staticmethod
@@ -177,6 +180,29 @@ class ReleasedClaimRetirementTests(unittest.TestCase):
         self.release()
         (self.root/("pilot-"+LEASE+".cid")).write_text("e"*64)
         self.refuse()
+
+    def test_unrelated_lease_cidfile_does_not_block_retirement(self):
+        """One shared journal: another lease's cidfile is not this claim's."""
+        other = "idba-ud-1796595043641028444"
+        other_cidfile = self.root/("pilot-"+other+".cid")
+        lease.acquire(self.root, other, "pilot", cidfile=other_cidfile)
+        other_cidfile.write_text("f"*64)
+        self.release()
+        archive = retirement.retire_released(self.root, **self.kw)
+        self.assertFalse(self.claim.exists())
+        self.assertEqual((archive/self.claim.name).is_file(), True)
+        self.assertEqual(other_cidfile.read_text(), "f"*64)
+
+    def test_unrelated_lease_cidfile_does_not_block_unbound_retirement(self):
+        """The live shape: dead never-bound active lease plus foreign cidfile."""
+        other = "idba-ud-1796595043641028445"
+        other_cidfile = self.root/("pilot-"+other+".cid")
+        lease.acquire(self.root, other, "pilot", cidfile=other_cidfile)
+        other_cidfile.write_text("f"*64)
+        archive = retirement.retire_unbound(self.root, **self.kw)
+        self.assertFalse(self.claim.exists())
+        self.assertTrue((archive/self.claim.name).is_file())
+        self.assertEqual(other_cidfile.read_text(), "f"*64)
 
     def test_heartbeat_mismatch_refuses(self):
         self.release()
@@ -319,6 +345,7 @@ class ReleasedClaimRetirementTests(unittest.TestCase):
         ident = "p1-claude-repl-" + token
         owner = dict(pid=111, fingerprint=[210, 310], cmdline_sha="d"*64)
         claim = self.make_claim(ident, owner)
+        self.attributable_cidfile = self.root/("pilot-"+ident+".cid")
         stop = self.root/("STOP."+token)
         stop.write_text(ident+"\n")
         kw = self.kw | dict(ident=ident, claim_sha=recovery.digest(claim))

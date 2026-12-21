@@ -392,7 +392,12 @@ def retire_released(root, *, ident, claim_sha, storage_sha, graphroot,
                  or lease._owner_of(event) == row["lease_owner"])
             for event in latest.values()), "parallel_retirement_arm_live")
         own = stop_scan(root, ident, row["lease_owner"])
-        recorded_cidfiles = cidfiles(events)
+        # Only this lease's own spawn identity can belong to the claim being
+        # retired. The journal is shared by every arm: a still-present cidfile
+        # of an unrelated historical or live lease must not pin this claim
+        # forever (observed 2026-12-21: 17 unrelated cidfiles existed while a
+        # dead never-bound lease could not be retired).
+        recorded_cidfiles = cidfiles(mine)
         for cidfile in recorded_cidfiles:
             require(binding.cidfile_absent(cidfile),
                     "parallel_retirement_cidfile_present")

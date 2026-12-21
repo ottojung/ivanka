@@ -79,6 +79,11 @@ the live receipts' `input_sha256`, so the pairs are the exact arm inputs.
 | PX-R153 | `E102373-V3-3-V3LOOP_S87` | `4bdd4908…` | `95cbf15b…` |
 | PX-R154 | `E102376-V3-1-V3LOOP_S7` | `0f5d218c…` | `9b17e8a9…` |
 | PX-R001 | `101802AMIDI-MidHCV_S94` | (canonical physical sample 1) | |
+| PX-R152 | `E102373-V3-2-V3LOOP_S86` | `b326063f…` | `941a5bbf…` |
+
+PX-R152 is identified from the live arm log's `Total mates: 866 Paired
+reads: 433` by the unique sample whose R1 holds 433 reads; the read-count
+model was first confirmed on PX-R154 (248 pairs).
 
 Each cell is one adapter invocation. `retry` counts the adapter's own
 `RETRY:` log lines (two per retried attempt).
@@ -91,6 +96,8 @@ Each cell is one adapter invocation. `retry` counts the adapter's own
 | PX-R154 | fresh | `CalledProcessError` (same) | ok, 1 contig, `ef38aac8…`, 283 B, retry 1 |
 | PX-R001 | donor | ok, 124 contigs, `a14b9909…`, 36,277 B | ok, 124 contigs, `a14b9909…`, 36,277 B |
 | PX-R001 | fresh | ok, 124 contigs, `a14b9909…`, 36,277 B | ok, 124 contigs, `a14b9909…`, 36,277 B |
+| PX-R152 | donor | ok, empty FASTA `e3b0c442…`, 0 contigs | ok, empty FASTA `e3b0c442…`, 0 contigs |
+| PX-R152 | fresh | ok, empty FASTA `e3b0c442…`, 0 contigs | ok, empty FASTA `e3b0c442…`, 0 contigs |
 
 An adversarial pair of ten random 150 bp read pairs (`zero_m1.fastq`
 `a889d928…`, `zero_m2.fastq` `91ac230e…`) exercises the retry bound: every
@@ -109,9 +116,10 @@ instead of looping.
   the same `assembler.log`; a repeated failure after the retry stays fatal.
 - The R153 result is a legitimate zero-contig outcome: after the retry SKESA
   exits 0 and reports `Contigs out: 0`, and the adapter returns the empty
-  FASTA. The separate native `Was not able to assemble anything` exit-1
-  acceptance remains covered by the focused unit tests (the adapter's
-  `NO_CONTIGS` branch), not claimed from this run.
+  FASTA. The separate native exit-1 `Was not able to assemble anything`
+  acceptance is demonstrated on PX-R152: both adapters and both binaries
+  return the empty FASTA `e3b0c442…` with no retry, so the adapter's
+  `NO_CONTIGS` branch is verified against a real binary, not only mocks.
 - No reference-derived input exists anywhere in these invocations, so the
   reference-blindness boundary is trivially preserved.
 

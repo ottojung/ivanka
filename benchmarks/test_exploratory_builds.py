@@ -1216,5 +1216,21 @@ class TestPinnedRecipeAudit(unittest.TestCase):
             {name for name, _ in audit_pinned_recipes.AUDITED_SOURCES})
 
 
+class TestAdapterBranchRefs(unittest.TestCase):
+    def test_every_pin_resolves_and_every_observation_is_a_pin(self):
+        document = json.loads((_REPO / "benchmarks" / "assembler_bench"
+                               / "adapter_branch_refs.json").read_text())
+        for commit, pin in document["pins"].items():
+            self.assertRegex(commit, r"\A[0-9a-f]{40}\Z")
+            self.assertRegex(pin["branch"], r"\Abench/[A-Za-z0-9_./-]+\Z")
+            self.assertEqual(
+                adapter_branch_refs.branch_for(pin["id"], commit), pin["branch"])
+        for observation in document["additional_observations"]:
+            self.assertEqual(document["pins"].get(observation["commit"]), {
+                "branch": observation["branch"], "id": observation["id"]})
+            self.assertEqual(observation["method"],
+                             "git ls-remote --heads; exact adapter commit equality")
+
+
 if __name__ == "__main__":
     unittest.main()

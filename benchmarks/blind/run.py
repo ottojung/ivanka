@@ -144,7 +144,22 @@ def metrics_only(record):
     return record
 
 
+def keep_consensus(work, out, index, arm):
+    """Open cohorts only: copy MiCall's final consensus table out for truth scoring."""
+    sys.path.insert(0, str(HERE))
+    from compressed_tables import find_table
+    table = find_table(work / "conseq.csv", work / "scratch" / "conseq.csv")
+    if table is not None and Path(table).is_file():
+        target = out / "consensus" / f"{index}-{arm}.conseq.csv"
+        target.parent.mkdir(exist_ok=True)
+        shutil.copyfile(table, target)
+
+
 def main(argv):
+    # --keep-consensus also writes each final consensus table. It exists for
+    # open synthetic cohorts and must never be used on blind samples.
+    keep = "--keep-consensus" in argv
+    argv = [a for a in argv if a != "--keep-consensus"]
     source, out = Path(argv[1]), Path(argv[2])
     references = panel()
     scratch = Path(os.environ.get("TMPDIR", "/tmp")) / "ivanka-blind-work"
@@ -159,6 +174,8 @@ def main(argv):
                 result = run_arm(arm, r1, r2, project, work)
                 if result["status"] == "success":
                     result.update(score(work, references))
+                    if keep:
+                        keep_consensus(work, out, index, arm)
                 shutil.rmtree(work, ignore_errors=True)
                 record[arm] = result
             metrics.write(json.dumps(metrics_only(record), sort_keys=True) + "\n")

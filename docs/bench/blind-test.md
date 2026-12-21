@@ -66,6 +66,17 @@ or one of the fixed status words, and deletes each MiCall work folder after
 scoring it. Retired-instruction counts are not reported, because a sandbox
 cannot be assumed to expose hardware performance counters.
 
+## Dry run
+
+On 2026-12-21 the image ran on two physical benchmark samples on
+marceline-dev with `--network=none` and returned only metrics: on a MidHCV
+sample both arms scored 967 (IVA 164 s, Ivanka 54 s), and on an NFLHIVDNA
+sample IVA scored 3,772 and Ivanka 3,783 (IVA 239 s, Ivanka 125 s).
+
+For open synthetic cohorts only, `run.py --keep-consensus` also writes each
+arm's final consensus table to `/output/consensus/`, so the cases can be
+scored against their truth. It is never used on blind samples.
+
 ## Before the first run
 
 The scoring rule is locked before the first blind run (Intent 027) and is

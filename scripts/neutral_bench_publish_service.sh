@@ -120,6 +120,20 @@ while :; do
     set -eu
     flock -n 9 || exit 0
     echo "NEUTRAL_PUBLICATION_BEGIN $(date -u +%FT%TZ)"
+    # Untracked paths are not source, but the drift check below refuses them
+    # before the checkout can ever be reset, so one stray build artifact stops
+    # publication forever. Preserve them in an immutable quarantine with a
+    # manifest; tracked modifications still fail closed. The helper is a
+    # stable copy outside the checkout and runs isolated from PYTHONPATH.
+    QUARANTINE="$R/comparator-services/publisher-checkout-quarantine/$(date -u +%Y%m%dT%H%M%SZ)-$$"
+    if ! "$PY" -I "$(dirname "$0")/publisher_checkout.py" quarantine \
+            --repo "$REPO" --destination "$QUARANTINE" \
+            >>"$R/comparator-services/publisher-checkout-quarantine.log" 2>&1; then
+      echo "NEUTRAL_PUBLISHER_SOURCE_DRIFT"; exit 3
+    fi
+    if [ -f "$QUARANTINE/manifest.json" ]; then
+      echo "NEUTRAL_PUBLISHER_UNTRACKED_QUARANTINED $QUARANTINE/manifest.json"
+    fi
     # Never execute recovery code from a modified source checkout. Only
     # the generated data allowlist may be dirty, and the journal must prove
     # those changes belong to an interrupted, previously clean transaction.

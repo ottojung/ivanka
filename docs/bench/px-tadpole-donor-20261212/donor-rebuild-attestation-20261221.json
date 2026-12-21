@@ -1,0 +1,54 @@
+{
+ "schema": "ivanka.exploratory.tadpole-window-attestation.v1",
+ "at_utc": "2026-12-21T15:05:00Z",
+ "host": "marceline-dev",
+ "child_issue": "OHrwMcIaEYpYiKgEcvVZra-bases",
+ "window": {
+  "window_id": "px-tadpole-rebuild-2cfb0336-20261221T1430Z",
+  "epoch_id": "tadpole-rebuild-20261221",
+  "owner": "tadpole-rebuild-2cfb0336",
+  "grant": "V9roZ0y80gjXs7WrOCgNbH-moral board [grant] 2026-12-21T14:34:49Z by agent-Kri9IsPnSMPJaWD7zNqvGB-sins",
+  "request_sha256": "2cfb03367a71c5d6a8d801464bb715547cba2ee5e5d2b868b2dff37478c393d0",
+  "boundary_record_sha256": "be303068986db3c915e521e1bce053f980c92f35d20f2ed852282a1c4b3b6965",
+  "stop_sha256": "ec96a1f14ee155638e1846e9d3e83677277c4ced6976750902e9a474586dceb2",
+  "boundary": "exclusive probe 120/120 available over 60 s; no /proc/locks holders; active leases []; no containers; no P1_BOUNDARY_CLAIM; budget active_job null; live registry b585f4487de4021157d3ac5482ae5ee22a29b26d5a533bf58e60eecad99ab3e4; PX supervisor not running (waiting at STOP)",
+  "nonqualifying": true
+ },
+ "donor": {
+  "tag": "localhost/ivanka-exploratory-tadpole-donor:rebuild-20261221-7eaa09de",
+  "image_id": "119081fe1f9fa184f194d39cc0290f79e49f28e5b9a3effd67ef32e2a31fd8fe",
+  "manifest_digest": "sha256:46f6c9283b6cca59423467a1837c7507f52b65c1b8122543c8f8c593230be0b8",
+  "created_utc": "2026-12-21T14:56:44.942855698Z",
+  "recipe": "docs/bench/px-tadpole-donor-20261212/Containerfile.donor-bbtools",
+  "context_archive_sha256": "7eaa09de4cdab334fb7ed8d11c0ebb802cd5cab660a30bd48da0b94572b8a6fe",
+  "java_version": "17.0.21.1",
+  "java_major": 17,
+  "java_version_file_sha256": "b3523ffb9d542cc107fffec3915b620e25140470fa20d2fdf22b8189bfe8e1ac",
+  "jre_packages_sha256": "acdea26448ee6f701d44d3f98850715aa9df549e9ce7eed5ff43cd069789f280",
+  "jre_comparison": "equal to the executed 2026-12-14 donor record and to the measured pilot identity for default-jre-headless=2:1.17-74 and openjdk-17-jre-headless=17.0.21.1+2-1~deb12u1; ca-certificates-java and java-common remain outside the dpkg-query record scope (known gap, same as before)",
+  "tadpole_script_sha256": "2653ea21505d735443b5456b51bc1bab05f75b872f560044f3e255b7299cbff1",
+  "resources_and_networks_present": true
+ },
+ "final_adapter_image": {
+  "tag": "localhost/ivanka-exploratory-tadpole:3fd7f695c378",
+  "image_id": "cf915c1eebfb76496efc9a3c97146500e9dbc155d95d90f2f8e6880dc11a587e",
+  "manifest_digest": "sha256:347c11da52052ac405c8eb8c449861c78b7898fd86a95434fc0aca9e05f0074a",
+  "created_utc": "2026-12-21T15:02:32.909974799Z",
+  "adapter_commit": "3fd7f695c378875fd7b3b80ca263601a66476c2f",
+  "in_image": {
+   "tadpole_script_sha256": "2653ea21505d735443b5456b51bc1bab05f75b872f560044f3e255b7299cbff1",
+   "benchmark_assembler_sha256": "906d9ccde8671a28593140ac65be38d88685458f54d9c78857ce58ccc30a34f3",
+   "denovo_sha256": "1dd29e4aea4b7c2c8cbbd0356452365f29c99bddbaf7f18b735d7924f6ae03e9",
+   "java_version": "17.0.21.1"
+  },
+  "build_launcher": "assembler_bench.exploratory_runtime.cli --mode build",
+  "argv_sha256": "df3d6683b5cef02b924c19955cc22b3bbf53025fa124ab2918b15672166d7351",
+  "exit_code": 0,
+  "peak_rss_bytes": 170614784
+ },
+ "not_done": {
+  "canary": "not run: the canary gate stays plan-only until a separate PX-B admission receipt",
+  "registry_migration": "not done: separate parent-owned step, blocked by the savage-denovo PX-R040 policy decision"
+ },
+ "qualifying": false
+}

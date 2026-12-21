@@ -1,27 +1,33 @@
 # Tadpole donor recipe (BBTools fb1a2727 + headless JRE)
 
-Status: **donor executed 2026-12-13; its image is no longer present; final
-adapter image and lineage attestation pending.** The committed donor recipe
-built `localhost/ivanka-exploratory-tadpole-donor:bbtools-7eaa09de` (image
-ID `2f20c908…`, manifest `sha256:322049b5…`); the configured store no longer
-holds it (verified 2026-12-21, see the
-[donor image loss note](../px-tadpole-donor-image-loss-20261221.md)), so the
-window must rebuild it. This directory is still not a benchmark image,
-receipt or pilot: `frozen_tadpole_lineage.json` keeps `donor_image_id` and
-`final_image_sha256` null, and the final adapter image from adapter
-`3fd7f695` has not been built. The donor's tool
-distribution was smoke-tested on 2026-12-14 (one 585 bp contig,
+Status: **the granted 2026-12-21 exclusive window rebuilt the donor and the
+final adapter image as new identities and attested them in the lineage; the
+canary and registry migration remain pending.** The historical donor
+`localhost/ivanka-exploratory-tadpole-donor:bbtools-7eaa09de` (image ID
+`2f20c908…`, manifest `sha256:322049b5…`) is no longer present (verified
+2026-12-21, see the
+[donor image loss note](../px-tadpole-donor-image-loss-20261221.md)). The
+window rebuilt it as
+`localhost/ivanka-exploratory-tadpole-donor:rebuild-20261221-7eaa09de`
+(image ID `119081fe…`, manifest `sha256:46f6c928…`) and built
+`localhost/ivanka-exploratory-tadpole:3fd7f695c378` (image ID `cf915c1e…`,
+manifest `sha256:347c11da…`); `frozen_tadpole_lineage.json` records the donor
+ID and final manifest. [The window
+attestation](donor-rebuild-attestation-20261221.json) records both identities
+and the JRE comparison. This directory is still not a benchmark image,
+receipt or pilot: no canary ran and no registry row moved. The historical
+donor's tool distribution was smoke-tested on 2026-12-14 (one 585 bp contig,
 `sha256:96cadfad…`); [`donor-attestation.json`](donor-attestation.json)
-records the verified identity and the smoke. The full donor identity, the
+records that identity and smoke. The full donor identity, the
 exact rendered final-image argv and the gated canary plan are in
 [`oci-admission-request.json`](oci-admission-request.json); that packet is a
 request for the parent-owned exclusive window, not an admission. **It is
 historical (2026-12-14) and must not be executed**: its render command names
-the donor identity that was lost on 2026-12-21. The current post-loss request
-is [`oci-rebuild-admission-request.json`](oci-rebuild-admission-request.json),
-which rebuilds the donor as a new identity first and keeps every current build
-input free of the lost identity. Check it offline with
-`verify_tadpole_donor --rebuild-request`.
+the donor identity that was lost on 2026-12-21. The post-loss request
+[`oci-rebuild-admission-request.json`](oci-rebuild-admission-request.json)
+rebuilt the donor as a new identity first and kept every current build input
+free of the lost identity; its `outcome` records the executed window. Check it
+offline with `verify_tadpole_donor --rebuild-request`.
 
 ## Verified source identity
 
@@ -153,26 +159,23 @@ reference, truth or score). It exited 0 and wrote one 585 bp contig,
 `tadpole.sh` `2653ea21…`, and both `networks/` and `resources/`. This is a
 tool smoke, not a qualification measurement.
 
-## Remaining window work
+## Remaining work after the 2026-12-21 window
 
-The donor image is not currently present (verified 2026-12-21), so the
-window must rebuild it first. A bounded exclusive guarded build window
-(plus build-mode registry authority, or supervisor dispatch under an armed
-watchdog) is still required to:
+The granted window completed steps 0-2 on 2026-12-21 (see the
+[window attestation](donor-rebuild-attestation-20261221.json)): the donor was
+rebuilt as a new identity, the final tag was built and both identities were
+attested in `frozen_tadpole_lineage.json`. What remains needs separate
+authority:
 
-0. rebuild the donor from `Containerfile.donor-bbtools` and record its new
-   image ID, manifest digest and JRE package record;
-1. render the committed plan with the new donor digest and ID, then build
-   the free tag `localhost/ivanka-exploratory-tadpole:3fd7f695c378`;
-2. record `donor_image_id` and `final_image_sha256` and attest them in
-   `frozen_tadpole_lineage.json`;
-3. run one physical and one synthetic canary, then migrate the registry.
+1. one physical and one synthetic canary under a separate PX-B admission
+   receipt (the canary gate stays plan-only until then);
+2. the registry migration, a separate parent-owned step currently blocked by
+   the savage-denovo PX-R040 policy decision.
 
-The plan template already carries the exact recipe, hash guards and baseline;
-`assembler_bench.exploratory_builds.cli render` with those two values
-validates it. The live PX supervisor holds `.global-worker.lock` shared and
-the standalone launcher takes `LOCK_EX` for `--mode build`, so an agent
-cannot self-grant the window.
+The plan template already carries the exact recipe, hash guards and baseline.
+The live PX supervisor holds `.global-worker.lock` shared and the standalone
+launcher takes `LOCK_EX` for `--mode build`, so an agent cannot self-grant a
+window; the 2026-12-21 one was granted by the parent owner on V9ro.
 
 ## Non-claims
 

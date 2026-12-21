@@ -113,18 +113,56 @@ class ServiceSourceGuardTests(unittest.TestCase):
         self.write("exec", b"run", 0o755)
         (self.source/"link").symlink_to("keep")
         manifest = self.manifest("a"*40)
+        original = (self.source/"keep").read_bytes()
         self.assertEqual(verify(self.source, manifest)["entries"], 3)
         cases = [
-            lambda: self.write("extra", b"extra"),
-            lambda: (self.source/"keep").unlink(),
-            lambda: self.write("keep", b"different"),
-            lambda: (self.source/"exec").chmod(0o644),
-            lambda: (self.source/"link").unlink() or (self.source/"link").symlink_to("exec"),
+            ("extra", lambda: self.write("extra", b"extra"),
+             lambda: (self.source/"extra").unlink()),
+            ("missing", lambda: (self.source/"keep").unlink(),
+             lambda: self.write("keep", original)),
+            ("content", lambda: self.write("keep", b"different"),
+             lambda: self.write("keep", original)),
+            ("mode", lambda: (self.source/"exec").chmod(0o644),
+             lambda: (self.source/"exec").chmod(0o755)),
+            ("setuid", lambda: (self.source/"exec").chmod(0o4755),
+             lambda: (self.source/"exec").chmod(0o755)),
+            ("symlink", lambda: (self.source/"link").unlink() or (self.source/"link").symlink_to("exec"),
+             lambda: (self.source/"link").unlink() or (self.source/"link").symlink_to("keep")),
         ]
-        for change in cases:
-            change()
-            with self.assertRaises(SourceMismatch):
-                verify(self.source, manifest)
+        for label, change, restore in cases:
+            with self.subTest(label):
+                change()
+                with self.assertRaises(SourceMismatch):
+                    verify(self.source, manifest)
+                restore()
+                self.assertEqual(verify(self.source, manifest)["pin"], "a"*40)
+
+    def test_root_directory_mode_is_part_of_the_pin(self):
+        self.write("one", b"one")
+        manifest = self.manifest("a"*40)
+        self.source.chmod(0o700)
+        with self.assertRaisesRegex(SourceMismatch, "root mode"):
+            verify(self.source, manifest)
+
+    def test_unreadable_subtree_fails_capture_instead_of_being_omitted(self):
+        if os.geteuid() == 0:
+            self.skipTest("root ignores directory permissions")
+        self.write("sub/secret", b"secret")
+        (self.source/"sub").chmod(0)
+        self.addCleanup((self.source/"sub").chmod, 0o755)
+        with self.assertRaisesRegex(SourceMismatch, "cannot read source tree"):
+            capture(self.source, "a"*40)
+
+    def test_enclosing_repository_head_is_not_borrowed(self):
+        parent = self.root/"enclosing"
+        parent.mkdir()
+        git(parent, "init", "-q")
+        (parent/"tracked").write_text("x\n")
+        git(parent, "add", "tracked")
+        git(parent, "commit", "-q", "-m", "base")
+        self.write("one", b"one")
+        manifest = self.manifest("a"*40)
+        self.assertTrue(verify(self.source, manifest)["git_state"].startswith("unavailable:"))
 
     def test_special_file_and_missing_source_are_refused(self):
         os.mkfifo(self.source/"pipe")
@@ -145,9 +183,22 @@ class ServiceSourceGuardTests(unittest.TestCase):
         self.assertEqual(document["pin"], "a"*40)
         self.assertEqual(sorted(path.name for path in self.root.iterdir()),
                          ["manifest.json", "source", "status.json"])
-        with self.assertRaises(SourceMismatch):
-            from scripts.service_source_guard import outside
-            outside(self.source/"status.json", self.source, "status document")
+
+    def test_cli_refuses_a_status_path_inside_the_source_without_writing_it(self):
+        from scripts.service_source_guard import main
+        self.write("one", b"one")
+        manifest = self.manifest("a"*40)
+        trapped = self.source/"status.json"
+        self.assertEqual(main(["verify", "--source", str(self.source),
+                               "--manifest", str(manifest),
+                               "--status", str(trapped)]), 1)
+        self.assertFalse(trapped.exists())
+        alias = self.root/"alias"
+        alias.symlink_to(self.source, target_is_directory=True)
+        self.assertEqual(main(["verify", "--source", str(self.source),
+                               "--manifest", str(manifest),
+                               "--status", str(alias/"status.json")]), 1)
+        self.assertFalse(trapped.exists())
 
     def test_capture_requires_a_pin_without_git(self):
         self.write("one", b"one")

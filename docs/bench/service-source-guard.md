@@ -18,10 +18,11 @@ the service executes is complete, and the service cannot start at all.
 
 * **Content is authoritative.** `capture` records every source path except
   the root `.git` metadata: file type, mode, size and SHA-256, symlink
-  targets, and directory modes. The document also carries the exact commit
-  pin and an `identity_sha256` over the canonical `(schema, pin, entries)`
-  body. `verify` re-walks the tree and fails closed on any missing, extra
-  or changed path.
+  targets, directory modes and the source root's own mode. The document
+  also carries the exact commit pin and an `identity_sha256` over the
+  canonical `(schema, pin, root_mode, entries)` body. `verify` re-walks the
+  tree and fails closed on any missing, extra or changed path, including an
+  unreadable subtree.
 * **Git metadata is an additional check.** When `git rev-parse HEAD` is
   readable, `verify` also requires it to equal the pinned commit and
   reports `head_verified`. When it is not readable (dangling worktree

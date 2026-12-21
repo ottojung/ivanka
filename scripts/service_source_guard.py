@@ -62,6 +62,7 @@ def identity(document):
     """Digest of the authenticated fields, independent of JSON formatting."""
     return digest_bytes(canonical({"schema": document["schema"],
                                    "pin": document["pin"],
+                                   "root_mode": document["root_mode"],
                                    "entries": document["entries"]}))
 
 
@@ -83,10 +84,15 @@ def outside(path, source, what):
 
 
 def git_head(source):
-    """Return the checkout HEAD, or a stable unavailable reason."""
+    """Return the checkout HEAD, or a stable unavailable reason.
+
+    ``git -C`` searches parent directories, so a source without its own git
+    metadata could otherwise borrow an enclosing repository's HEAD. Only the
+    repository rooted exactly at the source counts as metadata for it.
+    """
     try:
         result = subprocess.run(
-            ["git", "-C", str(source), "rev-parse", "HEAD"],
+            ["git", "-C", str(source), "rev-parse", "--show-toplevel", "HEAD"],
             capture_output=True, text=True, timeout=60,
             env={**os.environ, "LC_ALL": "C", "GIT_OPTIONAL_LOCKS": "0"})
     except (OSError, subprocess.TimeoutExpired) as exc:
@@ -94,17 +100,23 @@ def git_head(source):
     if result.returncode != 0:
         lines = (result.stderr or result.stdout).strip().splitlines()
         return None, "unavailable: " + (lines[0][:160] if lines else "git failed")
-    head = result.stdout.strip()
-    if not COMMIT.fullmatch(head):
-        return None, "unavailable: malformed git HEAD"
+    lines = result.stdout.strip().splitlines()
+    head = lines[-1] if lines else ""
+    if len(lines) != 2 or Path(lines[0]).resolve() != source.resolve() or not COMMIT.fullmatch(head):
+        return None, "unavailable: no git metadata rooted at the source"
     return head, "head_verified"
 
 
 def entries(source):
     """Yield every source entry except the root git metadata, path-sorted."""
     source = checked_source(source)
+
+    def unreadable(error):
+        raise SourceMismatch("cannot read source tree: " + str(error))
+
     found = []
-    for current, directories, files in os.walk(source, topdown=True, followlinks=False):
+    for current, directories, files in os.walk(source, topdown=True,
+                                               followlinks=False, onerror=unreadable):
         current = Path(current)
         directories.sort()
         files.sort()
@@ -131,7 +143,7 @@ def entries(source):
     for kind, path, info, target in sorted(found, key=lambda item: os.fsencode(str(item[1].relative_to(source)))):
         relative = path.relative_to(source).as_posix()
         if kind == "directory":
-            yield {"path": relative, "type": "directory", "mode": info.st_mode & 0o777}
+            yield {"path": relative, "type": "directory", "mode": info.st_mode & 0o7777}
         elif kind == "symlink":
             yield {"path": relative, "type": "symlink", "target": target}
         else:
@@ -140,7 +152,7 @@ def entries(source):
             after = path.lstat()
             if before != (after.st_size, after.st_mtime_ns, after.st_ino):
                 raise SourceMismatch("source changed while hashing: " + relative)
-            yield {"path": relative, "type": "file", "mode": info.st_mode & 0o777,
+            yield {"path": relative, "type": "file", "mode": info.st_mode & 0o7777,
                    "size": info.st_size, "sha256": value}
 
 
@@ -153,7 +165,9 @@ def capture(source, pin=None):
         raise SourceMismatch("an exact 40-character pin is required when git HEAD is unavailable")
     if head is not None and head != pin:
         raise SourceMismatch("checkout HEAD differs from the requested pin")
-    document = {"schema": SCHEMA, "pin": pin, "entries": list(entries(source))}
+    document = {"schema": SCHEMA, "pin": pin,
+                "root_mode": source.stat().st_mode & 0o7777,
+                "entries": list(entries(source))}
     document["identity_sha256"] = identity(document)
     return document
 
@@ -169,9 +183,10 @@ def load_manifest(path, expected_sha256=None):
     except (ValueError, UnicodeDecodeError) as exc:
         raise SourceMismatch("source manifest is not valid JSON") from exc
     if (not isinstance(document, dict)
-            or set(document) != {"schema", "pin", "entries", "identity_sha256"}
+            or set(document) != {"schema", "pin", "root_mode", "entries", "identity_sha256"}
             or document["schema"] != SCHEMA
             or not isinstance(document["pin"], str) or not COMMIT.fullmatch(document["pin"])
+            or not isinstance(document["root_mode"], int)
             or not isinstance(document["entries"], list)
             or not isinstance(document["identity_sha256"], str)):
         raise SourceMismatch("source manifest has an invalid shape")
@@ -206,6 +221,8 @@ def verify(source, manifest, expected_sha256=None):
     head, git_state = git_head(source)
     if head is not None and head != document["pin"]:
         raise SourceMismatch("checkout HEAD differs from the pinned source")
+    if source.stat().st_mode & 0o7777 != document["root_mode"]:
+        raise SourceMismatch("source root mode differs from the pinned source")
     expected = {entry["path"]: entry for entry in document["entries"]}
     actual = {entry["path"]: entry for entry in entries(source)}
     missing = sorted(set(expected) - set(actual))
@@ -269,16 +286,31 @@ def main(argv=None):
     verify_parser.add_argument("--status", type=Path)
     options = parser.parse_args(argv)
     status = getattr(options, "status", None)
+    status_allowed = False
     try:
         source = checked_source(options.source)
         if status is not None:
             outside(status, source, "status document")
+            status_allowed = True
         if options.action == "capture":
             outside(options.out, source, "source manifest")
             document = capture(source, options.pin)
-            temporary = options.out.with_name(options.out.name + ".new")
-            temporary.write_bytes(canonical(document) + b"\n")
-            os.replace(temporary, options.out)
+            options.out.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
+            fd, name = tempfile.mkstemp(prefix=".source-manifest-", dir=options.out.parent)
+            temporary = Path(name)
+            try:
+                with os.fdopen(fd, "wb") as stream:
+                    stream.write(canonical(document) + b"\n")
+                    stream.flush()
+                    os.fsync(stream.fileno())
+                os.replace(temporary, options.out)
+                descriptor = os.open(options.out.parent, os.O_RDONLY | os.O_DIRECTORY)
+                try:
+                    os.fsync(descriptor)
+                finally:
+                    os.close(descriptor)
+            finally:
+                temporary.unlink(missing_ok=True)
             print("SERVICE_SOURCE_CAPTURED", document["pin"],
                   document["identity_sha256"], len(document["entries"]))
             return 0
@@ -290,7 +322,7 @@ def main(argv=None):
         return 0
     except (SourceMismatch, OSError, ValueError) as exc:
         reason = str(exc) or type(exc).__name__
-        if status is not None:
+        if status_allowed:
             try:
                 write_status(status, status_document(options.source, "failed",
                                                      error=reason))

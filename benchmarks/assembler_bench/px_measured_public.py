@@ -16,7 +16,8 @@ def row_key(run, row):
     return cohort, alias
 
 
-def check_case(old, expected, *, pilot=None, tool=None, pilot_sha=None):
+def check_case(old, expected, *, pilot=None, tool=None, pilot_sha=None,
+               receipt_sha256=None):
     from . import px_distinct_pilot_failure as distinct
     if distinct.archive_binding(old, {k:v for k,v in expected.items() if k != distinct.KEY},
                                 pilot, pilot_sha, tool):
@@ -28,7 +29,7 @@ def check_case(old, expected, *, pilot=None, tool=None, pilot_sha=None):
             k: v for k, v in expected.items() if k != KEY}:
         return expected
     from .px_legacy_history import preserve
-    return preserve(old, expected, pilot, tool, pilot_sha)
+    return preserve(old, expected, pilot, tool, pilot_sha, receipt_sha256)
 
 
 def pilot_snapshot(archive, marker, item):
@@ -48,6 +49,7 @@ def measured_cases(archive, marker, item, report):
     rows = check_snapshot(archive, marker)
     entries = sched._load_index(archive)
     # Recheck every archived receipt, not just the hash of its index.
+    receipt_shas = {}
     for case in rows:
         cohort = "physical" if case["cohort"] == "real" else case["cohort"]
         name = sched.receipt_id({"tool_id": item["id"], "cohort": cohort,
@@ -60,6 +62,8 @@ def measured_cases(archive, marker, item, report):
                     "input_sha256", "output_sha256", "failure_reason"):
             if receipt.get(key) != case.get(key):
                 raise ValueError("historical snapshot differs from receipt: " + key)
+        receipt_shas[case_key(case)] = sched.sha256_file(
+            sched.receipt_path(archive, arm))
     indexed = {case_key(c): c for c in rows}
     if len(indexed) != len(rows) or len(rows) != len(entries):
         raise ValueError("historical case snapshot incomplete or duplicated")
@@ -76,7 +80,8 @@ def measured_cases(archive, marker, item, report):
                 old, item, pilot, marker.get("previous_pilot_sha256"))
             continue
         checked = check_case(old, expected, pilot=pilot, tool=item["id"],
-                             pilot_sha=marker.get("previous_pilot_sha256"))
+                             pilot_sha=marker.get("previous_pilot_sha256"),
+                             receipt_sha256=receipt_shas.get(case_key(old)))
         from .px_distinct_pilot_failure import KEY as PILOT_FAILURE
         if PILOT_FAILURE in checked:
             cohort = "physical" if checked["cohort"] == "real" else checked["cohort"]

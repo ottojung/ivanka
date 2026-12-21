@@ -68,13 +68,59 @@ def pilot_binding(old, canonical, pilot, tool):
             and SHA64.fullmatch(block.get("conseq_sha256", "")) is not None)
 
 
-def preserve(old, canonical, pilot=None, tool=None, pilot_sha=None):
+def read_metrics_extension(old, canonical, tool, receipt_sha256=None):
+    """A prior public reading adds only its independently verified read metrics.
+
+    The archived case is authoritative. The prior case must agree with it on
+    every shared key and may add exactly the read-metric proof plus the
+    diagnostic values that proof derives. The proof is revalidated against the
+    case identity and, when supplied, bound to the exact archived receipt.
+    """
+    from . import read_metrics_publication as metrics
+    key = metrics.KEY
+    proof = old.get(key)
+    if (not isinstance(proof, dict) or key in canonical
+            or not isinstance(tool, str) or not tool):
+        return False
+    old_diag = old.get("diagnostics")
+    archived_diag = canonical.get("diagnostics")
+    if not isinstance(old_diag, dict) or not isinstance(archived_diag, dict):
+        return False
+    extra = set(old_diag) - set(archived_diag)
+    if (set(archived_diag) - set(old_diag)
+            or any(old_diag[k] != archived_diag[k] for k in archived_diag)
+            or {k: v for k, v in old.items() if k not in (key, "diagnostics")}
+            != {k: v for k, v in canonical.items() if k != "diagnostics"}):
+        return False
+    source = proof.get("source")
+    if (not isinstance(source, dict) or source.get("tool") != tool
+            or source.get("cohort") != old.get("cohort")
+            or source.get("alias") != old.get("canonical_alias")
+            or source.get("image_sha256") != old.get("image_sha256")
+            or source.get("reads") != old.get("input_sha256")
+            or source.get("covered_sha256") != old.get("output_sha256")
+            or (receipt_sha256 is not None
+                and source.get("receipt_file_sha256") != receipt_sha256)):
+        return False
+    try:
+        metrics.validate(old, tool)
+        values = metrics.proof_values(proof)
+    except (ValueError, KeyError, TypeError):
+        return False
+    return bool(extra) and {k: old_diag[k] for k in extra} == values
+
+
+def preserve(old, canonical, pilot=None, tool=None, pilot_sha=None,
+             receipt_sha256=None):
     if attempt_metadata(old, canonical):
         return dict(canonical, **{KEY: {"kind": "legacy_attempt_metadata", "case": old}})
     if (pilot_sha and SHA64.fullmatch(pilot_sha)
             and pilot_binding(old, canonical, pilot, tool)):
         return dict(canonical, **{KEY: {"kind": "legacy_pilot", "case": old,
                                        "pilot_receipt_sha256": pilot_sha}})
+    if read_metrics_extension(old, canonical, tool, receipt_sha256):
+        return dict(canonical, **{KEY: {"kind": "legacy_read_metrics",
+                                       "case": old, "tool": tool}})
     raise ValueError("historical case differs from verified archive")
 
 
@@ -90,6 +136,10 @@ def validate(case, version):
         raise ValueError("invalid legacy publication snapshot")
     if previous.get("kind") == "legacy_attempt_metadata":
         valid = set(previous) == {"kind", "case"} and attempt_metadata(old, canonical)
+    elif previous.get("kind") == "legacy_read_metrics":
+        valid = (set(previous) == {"kind", "case", "tool"}
+                 and isinstance(previous.get("tool"), str)
+                 and read_metrics_extension(old, canonical, previous["tool"]))
     else:
         valid = (previous.get("kind") == "legacy_pilot"
                  and set(previous) == {"kind", "case", "pilot_receipt_sha256"}

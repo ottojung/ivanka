@@ -70,6 +70,65 @@ class KnownTruthAuditTests(unittest.TestCase):
         self.assertEqual(report, before)
 
 
+class V3JunctionPanelTests(unittest.TestCase):
+    def _audit(self, continuity_values):
+        r = row()
+        r[audit.continuity.KEY] = continuity_values
+        run = {"cohort": "synthetic", "expected_sample_count": 464,
+               "alignment_revision": "uncovered_whole_seed_max_v1",
+               "samples": [r]}
+        report = {"runs": [run]}
+        data = {"synthetic": {s: {"H001": {"ivanka": {"sample": "x", "fixed": 3},
+                                           "iva": {"sample": "x", "fixed": 2}}}
+                              for s in audit.exact.STAGES}}
+        with patch.object(audit.lc, "stages", return_value=data):
+            patches = [patch.object(m, "validate_report") for m, _ in audit.FAMILIES]
+            for p in patches:
+                self.enterContext(p)
+            return audit.summarize(report)
+
+    def test_v3_junction_panel_is_additive_and_missing_is_not_zero(self):
+        # A retained version 2 proof has no junction key: it is missing from
+        # the version 3 panel, never a measured zero, and the existing
+        # version 2 panels keep both arms.
+        result = self._audit({
+            "ivanka": {"uncovered": {"values": {"junction_supported_fraction": .5}}},
+            "iva": {"uncovered": {"values": {}}}})
+        uncovered = result["stages"]["uncovered"]
+        v3 = uncovered["individual_panels"]["junction_supported_fraction"]
+        self.assertEqual(v3["complete_arms"], 1)
+        self.assertEqual(v3["comparisons"]["junction_supported_fraction"]
+                         ["outcomes"]["left_tie"], 0)
+        self.assertEqual(uncovered["individual_panels"]["fixed"]["complete_arms"], 2)
+        self.assertEqual(uncovered["common_all_panel"]["required_metrics"],
+                         ["alignment", *audit.LIKELIHOOD, *audit.SUPPORT])
+        self.assertNotIn("junction_supported_fraction",
+                         uncovered["common_all_panel"]["required_metrics"])
+        covered = result["stages"]["covered"]
+        self.assertEqual(covered["individual_panels"]
+                         ["junction_supported_fraction"]["complete_arms"], 0)
+
+    def test_v3_junction_is_higher_better_in_regret(self):
+        # Higher junction support is better even when it disagrees with the
+        # truth alignment: the metric-optimal arm is the .9 arm at alignment
+        # 80, so the worst tie-resolution regret is 20 points.
+        result = self._audit({
+            "ivanka": {"uncovered": {"values": {"junction_supported_fraction": .3}}},
+            "iva": {"uncovered": {"values": {"junction_supported_fraction": .9}}}})
+        arms = {"ivanka": {"sample": "x", "alignment": 100,
+                           "junction_supported_fraction": .3},
+                "iva": {"sample": "x", "alignment": 80,
+                        "junction_supported_fraction": .9}}
+        regret = audit.selection_regret({"case": arms}, "junction_supported_fraction")
+        self.assertEqual(regret["worst_tie_resolution_regret"]["mean"], 20)
+        reported = result["stages"]["uncovered"]["individual_panels"][
+            "junction_supported_fraction"]["selection_regret"][
+                "junction_supported_fraction"]
+        # The signed final alignment differs by 1000 points in this fixture;
+        # the single junction-optimal arm is the lower-alignment one.
+        self.assertEqual(reported["best_tie_resolution_regret"]["mean"], 1000)
+
+
 class SelectionRegretTests(unittest.TestCase):
     def test_tie_bounds_and_sample_exclusion(self):
         panel={

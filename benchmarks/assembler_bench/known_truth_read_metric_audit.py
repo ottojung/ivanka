@@ -21,9 +21,12 @@ from . import paired_consistency as paired
 LIKELIHOOD = ("seeded", "fixed", "fitted", "held_out")
 SUPPORT = ("molecule_kmer_recall", "molecule_kmer_precision",
            "assembly_supported_fraction", "joint_placement_fraction")
-FAMILIES = ((kmer, SUPPORT[:2]), (continuity, (SUPPORT[2],)),
+# Additive version 3 support keys, audited in their own panels so every
+# version 2 panel keeps its exact existing membership and numbers.
+V3_SUPPORT = ("junction_supported_fraction",)
+FAMILIES = ((kmer, SUPPORT[:2]), (continuity, (SUPPORT[2], *V3_SUPPORT)),
             (paired, (SUPPORT[3],)))
-HIGHER = ("alignment", *SUPPORT)
+HIGHER = ("alignment", *SUPPORT, *V3_SUPPORT)
 
 
 def truth_name(row):
@@ -85,7 +88,7 @@ def stages(report):
                         proof = row.get(module.KEY, {}).get(tool, {}).get(stage)
                         if proof is not None:
                             for key in keys:
-                                value = proof["values"][key]
+                                value = proof["values"].get(key)
                                 if lc.number(value):
                                     a[key] = value
                     arms[tool] = a
@@ -154,9 +157,11 @@ def summarize(report):
             "stages": {s: {
                 "aligned_source_bound_arms": sum(map(len, cases.values())),
                 "individual_panels": {k: summarize_panel(cases, (k,))
-                                      for k in (*LIKELIHOOD, *SUPPORT)},
+                                      for k in (*LIKELIHOOD, *SUPPORT,
+                                                *V3_SUPPORT)},
                 "common_likelihood_panel": summarize_panel(cases, LIKELIHOOD),
                 "common_support_panel": summarize_panel(cases, SUPPORT),
+                "common_v3_support_panel": summarize_panel(cases, V3_SUPPORT),
                 "common_all_panel": summarize_panel(cases, (*LIKELIHOOD, *SUPPORT))}
                 for s, cases in data.items()}}
 

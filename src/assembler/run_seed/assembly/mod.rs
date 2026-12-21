@@ -9,6 +9,17 @@ mod late_select;
 mod late_tests;
 mod primary;
 mod variants;
+
+fn produced(attempted: usize, count: u32, len: usize) {
+    eprintln!("candidate {attempted} coverage {count} produced {len} nt");
+}
+
+fn progress(attempted: usize, accepted: usize) {
+    if attempted.is_multiple_of(20) {
+        eprintln!("tried {} seeds, accepted {}", attempted, accepted);
+    }
+}
+
 pub(crate) fn assemble_candidates(
     candidates: Vec<(u64, u32)>,
     reads: &Reads,

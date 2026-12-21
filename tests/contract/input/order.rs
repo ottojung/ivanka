@@ -2,8 +2,7 @@
 //! file sorted by strain, a file-order prefix holds one strain only, so the
 //! same reads in another order used to assemble differently.
 use super::{command, Fixture};
-mod sample;
-use sample::{fastq, pairs};
+use crate::support::sample::{fastq, pairs};
 
 #[test]
 fn reads_sorted_by_strain_assemble_like_shuffled_reads() {

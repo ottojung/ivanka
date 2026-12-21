@@ -1,3 +1,4 @@
+//! Simulated two-strain read pairs for contract tests.
 fn strains(rng: &mut u64) -> [Vec<u8>; 2] {
     let mut next = || {
         *rng ^= *rng << 13;
@@ -13,7 +14,7 @@ fn strains(rng: &mut u64) -> [Vec<u8>; 2] {
     [major, minor]
 }
 
-pub(super) fn fastq(pairs: &[(Vec<u8>, Vec<u8>)], mate: usize) -> Vec<u8> {
+pub fn fastq(pairs: &[(Vec<u8>, Vec<u8>)], mate: usize) -> Vec<u8> {
     let mut out = Vec::new();
     for (i, pair) in pairs.iter().enumerate() {
         let read = if mate == 1 { &pair.0 } else { &pair.1 };
@@ -27,7 +28,7 @@ pub(super) fn fastq(pairs: &[(Vec<u8>, Vec<u8>)], mate: usize) -> Vec<u8> {
 }
 
 /// 60,000 pairs from two 3 kb strains 3% apart, 70/30, tagged by strain.
-pub(super) fn pairs() -> Vec<(usize, Vec<u8>, Vec<u8>)> {
+pub fn pairs() -> Vec<(usize, Vec<u8>, Vec<u8>)> {
     let mut rng = 0x9e37_79b9_7f4a_7c15u64;
     let genomes = strains(&mut rng);
     (0..60_000)

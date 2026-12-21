@@ -4,6 +4,7 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 
 mod runner;
 pub use runner::{command, fixture};
+pub mod sample;
 
 static NEXT: AtomicUsize = AtomicUsize::new(0);
 

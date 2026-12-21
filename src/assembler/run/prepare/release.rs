@@ -15,6 +15,7 @@ pub(super) fn load(config: &Config) -> std::io::Result<Reads> {
         &config.reads2,
         config.max_pairs,
         config.audit.is_some(),
+        true,
     )
 }
 

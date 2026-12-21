@@ -4,6 +4,7 @@ mod cli;
 #[cfg(test)]
 mod liveness_gate;
 mod seeds;
+use super::reads::SeedCounts;
 pub(crate) use audit::{write_fasta, write_snv_audit};
 pub(super) use cli::{parse, Config};
 pub(super) use seeds::balanced_seed_candidates;

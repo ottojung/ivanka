@@ -15,14 +15,15 @@ fn solid_filter_matches_exact_sampled_counts_with_collisions() {
         let b = if i < 17 { vec![b'A'; 150] } else { a.clone() };
         seqs.extend([a, vec![b'T'; 150], b, vec![b'C'; 150]]);
     }
-    let mut expected = collect(&seqs, true);
+    let mut expected = collect(&seqs, true, false).counts;
     assert!(expected.len() > 1);
     expected.retain(|_, v| *v >= 15);
-    assert_eq!(collect(&seqs, false), expected);
+    let solid = collect(&seqs, false, false);
+    assert_eq!((solid.counts, solid.floor), (expected, 15));
 }
 #[test]
 fn saturating_filter_never_excludes_a_solid_key() {
-    let mut s = Sketch::new(1);
+    let mut s = Sketch::new(1, 15);
     for k in 0..100_000 {
         s.add(k);
     }

@@ -47,6 +47,6 @@ pub(super) fn write(
         mas,
     )?;
     let count = tandem::split(out, count)?;
-    audit::write(audit_path, &audit, &contigs, &reads.seed_counts)?;
+    audit::write(audit_path, &audit, &contigs, &reads.seed_counts.counts)?;
     Ok(count)
 }

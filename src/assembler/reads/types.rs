@@ -16,11 +16,29 @@ pub(crate) struct Overhang {
 pub(crate) type ReadOverhangs = Vec<Overhang>;
 pub(crate) type OverhangCache = RefCell<HashMap<Vec<u8>, Rc<ReadOverhangs>>>;
 
+/// Sampled seed k-mer counts and the occurrences a seed needs.
+pub(crate) struct SeedCounts {
+    pub(crate) counts: HashMap<u64, u32>,
+    pub(crate) floor: u32,
+}
+
+/// A seed k-mer normally needs this many sampled occurrences.
+pub(crate) const SOLID: u32 = 15;
+
+impl Default for SeedCounts {
+    fn default() -> Self {
+        Self {
+            counts: HashMap::new(),
+            floor: SOLID,
+        }
+    }
+}
+
 pub(crate) struct Reads {
     // Each read and its reverse complement have different index IDs.
     pub(crate) seqs: Vec<Vec<u8>>,
     pub(crate) index: super::index::ReadIndex,
-    pub(crate) seed_counts: HashMap<u64, u32>,
+    pub(crate) seed_counts: SeedCounts,
     pub(crate) max_read_len: usize,
     pub(crate) overlength_rejections: Cell<usize>,
     pub(crate) overhang_cache: OverhangCache,

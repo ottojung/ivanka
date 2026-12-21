@@ -259,11 +259,12 @@ def _receipt_index(root):
     except ValueError as exc:
         raise CanaryError("PX receipt index is invalid; cannot prove a case "
                           "untouched") from exc
-    entries = data.get("entries") if isinstance(data, dict) else None
-    if data.get("schema") != sched.INDEX_SCHEMA or not isinstance(entries, dict):
+    if (not isinstance(data, dict)
+            or data.get("schema") != sched.INDEX_SCHEMA
+            or not isinstance(data.get("entries"), dict)):
         raise CanaryError("PX receipt index is invalid; cannot prove a case "
                           "untouched")
-    return entries
+    return data["entries"]
 
 
 def _untouched_case(cases, root, tool):

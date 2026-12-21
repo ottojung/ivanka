@@ -414,7 +414,8 @@ class TestCanaryPlan(unittest.TestCase):
         for content in ("not json", json.dumps({"schema": "wrong",
                                                 "entries": {}}),
                         json.dumps({"schema": px_canary.sched.INDEX_SCHEMA,
-                                    "entries": []})):
+                                    "entries": []}),
+                        json.dumps([]), json.dumps(None)):
             with self.subTest(content=content):
                 (root / "receipts" / "index.json").write_text(content)
                 with self.assertRaisesRegex(px_canary.CanaryError,

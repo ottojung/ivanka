@@ -47,3 +47,10 @@ pub(super) fn grow(
         support: round.supporting.len(),
     }
 }
+
+#[cfg(feature = "phase-lock-primary-experiment")]
+pub(super) fn lock(blocked: &mut Option<HashSet<u32>>, first: Option<&HashSet<u32>>) {
+    if blocked.is_none() {
+        *blocked = first.cloned();
+    }
+}

@@ -42,3 +42,12 @@ pub(super) fn mixed_reads(h0: &[u8], h1: &[u8]) -> Reads {
     std::fs::remove_dir_all(&dir).unwrap();
     reads
 }
+
+#[cfg(feature = "phase-lock-primary-experiment")]
+#[test]
+fn phase_lock_keeps_the_first_fork_mask() {
+    let (mut blocked, first) = (None, [7].into());
+    super::path::lock(&mut blocked, Some(&first));
+    super::path::lock(&mut blocked, Some(&[9].into()));
+    assert_eq!(blocked, Some([7].into()));
+}

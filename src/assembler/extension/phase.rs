@@ -45,6 +45,8 @@ pub(super) fn decide(
             if forked.first.is_none() {
                 forked.first = super::branch::fork(seq, proposal);
             }
+            #[cfg(feature = "phase-lock-primary-experiment")]
+            super::path::lock(blocked, forked.first.as_ref().map(|f| &f.blocked));
         }
     }
 }

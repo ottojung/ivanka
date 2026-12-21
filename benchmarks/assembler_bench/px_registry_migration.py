@@ -302,6 +302,40 @@ def _failed_pilot(root, item, adapter_commit):
                for cohort in ("physical", "synthetic"))
 
 
+def _verify_benchmark_current(root, active, item):
+    """Refuse a benchmark receipt that no longer describes the live cohort.
+
+    Finalization records the exact active registry and receipt index it
+    summarized. Both move as PX work continues: one new terminal receipt (for
+    example Unicycler PX-R122's authorized attempt 3 on 2026-12-21) makes the
+    published per-sample rows stale even though the old receipt still parses
+    and still carries the right tool, image and cohort flag. An activation
+    must never publish those stale rows, so the receipt has to bind the
+    registry being migrated and the current index. The staged registry itself
+    is not the comparison: it carries this tool's new benchmark row.
+    """
+    if item.get("status") != "benchmarked":
+        return
+    evidence = item.get("benchmark_evidence")
+    if not isinstance(evidence, dict):
+        raise MigrationError(
+            "benchmarked tool has no benchmark proof: " + item["id"])
+    receipt = _load(evidence["path"])
+    if receipt.get("registry_sha256") != _digest(active):
+        raise MigrationError(
+            "benchmark receipt does not bind the active registry: "
+            + item["id"])
+    try:
+        current_index = _digest(sched.index_path(root))
+    except OSError as exc:
+        raise MigrationError(
+            "current receipt index is unavailable: " + item["id"]) from exc
+    if receipt.get("receipt_index_sha256") != current_index:
+        raise MigrationError(
+            "benchmark receipt does not bind the current receipt index: "
+            + item["id"])
+
+
 def verify_additive(root, plan, staged, staged_data):
     """Admit one tool without changing or downgrading any existing arm."""
     active = _relative(root, plan["active_registry"])
@@ -374,6 +408,7 @@ def verify_additive(root, plan, staged, staged_data):
             target_old, old_pins.get(plan["tool_id"])) != _tool_identity(
             target_new, new_pins.get(plan["tool_id"])):
         raise MigrationError("eligible arm identity changed: " + plan["tool_id"])
+    _verify_benchmark_current(root, active, target_new)
     return active, active_data
 
 

@@ -31,7 +31,9 @@ records four corrections: zero contigs is not a success in this pipeline
 `decorator` for networkx, the optional `-correct yes` path also needs
 `numpy`/`scipy`, and `pygraphviz` is unnecessary. Raw evidence is in
 `verification-20261221/` with its own `SHA256SUMS`. The license decision is
-still open and the default remains keep-blocked.
+still open and the default remains keep-blocked. The applied design
+corrections and the exact image/canary/admission blockers are recorded in
+`DESIGN_CORRECTIONS_20261221.md`.
 
 ## Blocking facts
 

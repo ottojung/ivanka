@@ -43,6 +43,55 @@ class WeightedAlignmentTests(unittest.TestCase):
         self.assertEqual(weighted_scores(c, None), {})
         self.assertEqual(shared_minimum(c, {**u, "iva": 0}), 0)
 
+    def test_empty_roster_has_no_weight_and_scale_floor(self):
+        # No observed covered rival means UM is unknown, never zero.
+        self.assertIsNone(shared_minimum({}, {}))
+        self.assertEqual(weighted_scores({}, 0), {})
+        # The sample scale is at least 100 even with no covered observation.
+        self.assertEqual(sample_scale({}), 100)
+        self.assertEqual(sample_scale({"iva": 100}), 100)
+        self.assertEqual(sample_scale({"iva": 101}), 101)
+
+    def test_no_per_sample_alignment_floor(self):
+        # The founder correction removed any 0.10 (or other) per-sample
+        # floor: a sample whose whole roster scores below 0.10 still
+        # qualifies on a strictly positive candidate advantage.
+        def row(name, c, r):
+            return {"id": name, "input_sha256": "a"*64, "results": {
+                "ivanka": {"status": "success", "score": c},
+                "iva": {"status": "success", "score": r, EVIDENCE: evidence(0)}}}
+        report = compare_cohort([row("tiny", 9, 8)], ("iva",), weighted=True)
+        self.assertTrue(report["pass"])
+        self.assertAlmostEqual(report["per_case"][0][WEIGHTED]["ivanka"], .09)
+        self.assertAlmostEqual(report["per_case"][0][WEIGHTED]["iva"], .08)
+        self.assertTrue(report["comparisons"]["iva"]["weighted_alignment_psi"]
+                        ["positive_all_r_ge_1"])
+
+    def test_public_zero_and_missing_minimum(self):
+        def sample(ivanka_evidence):
+            return {"failures": [], "diagnostics": {
+                "ivanka": {"covered_alignment_score": 120},
+                "iva": {"covered_alignment_score": 100}},
+                EVIDENCE: ivanka_evidence}
+        run = {"tools": ["ivanka", "iva"], "samples": [
+            sample({"ivanka": evidence(0), "iva": evidence(0)}),
+            # iva is an observed covered rival without evidence: UM unknown.
+            sample({"ivanka": evidence(0)}),
+        ]}
+        refresh_weighted(run)
+        zero, missing = run["samples"]
+        # Zero UM is valid and gives full weight, never an unavailable row.
+        self.assertEqual(zero["diagnostics"]["iva"][MINIMUM], 0)
+        self.assertEqual(zero["diagnostics"]["iva"][UNMAPPED], 0)
+        self.assertAlmostEqual(zero["diagnostics"]["iva"][WEIGHTED], 5/6)
+        self.assertEqual(zero["diagnostics"]["ivanka"][WEIGHTED], 1)
+        # Missing UM is unavailable: no minimum and no weighted value, and
+        # in particular no zero substituted for the unknown.
+        for tool in ("ivanka", "iva"):
+            self.assertNotIn(MINIMUM, missing["diagnostics"][tool])
+            self.assertNotIn(WEIGHTED, missing["diagnostics"][tool])
+        check_weighted(run)
+
     def test_weighted_psi_accepts_zero_minimum(self):
         # A genuine zero shared minimum is valid: Q=(1-UM)*C/M is then C/M.
         # It must not be rejected or reinterpreted as an inverse-square score.

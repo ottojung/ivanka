@@ -203,6 +203,21 @@ class QualificationTests(unittest.TestCase):
         self.assertTrue(Pass(q.QA0.evaluate(panel(
             synthetic=("s",), rows=(row("s", arms),)))))
 
+    def test_physical_weighted_has_no_alignment_floor(self):
+        # No 0.10 (or other) per-sample alignment floor: every weighted
+        # score here is below 0.10, and a strictly positive candidate
+        # advantage still passes the physical dominance qualification.
+        arms = complete_arms(
+            ivanka={"covered_alignment": 9, "unmapped_to_covered_fraction": 0},
+            **{a: {"covered_alignment": 8, "unmapped_to_covered_fraction": 0}
+               for a in RIVALS})
+        p = panel(physical=("p",), rows=(row("p", arms),))
+        r = p.rows[0]
+        self.assertEqual(r.weight, 1)
+        self.assertEqual(q.PhysicalAlign.get(r, "ivanka"), Fraction(9, 100))
+        self.assertEqual(q.Advantage(q.PhysicalAlign).get(r, "iva"), Fraction(1, 100))
+        self.assertTrue(Pass(q.QA_PHYSICAL.evaluate(p)))
+
     def test_both_resource_floors_have_exact_boundaries(self):
         for resource, qualification in (("peak_ram", q.QR0),
                                         ("retired_instructions", q.QT0)):

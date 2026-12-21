@@ -7,7 +7,9 @@ mod seeds;
 mod write_results;
 use super::extension::extend;
 use super::ranking::{canonical_kmer, select_supported_contigs_with_kmers};
-use super::reads::{encode, fasta_seeds, rc, rolling_canonical_kmers, FastMap, Reads, K};
+use super::reads::{
+    encode, fasta_seeds, rc, rolling_canonical_kmers, FastMap, KmerCounts, Reads, K,
+};
 use super::run_seed::{append_preserving_diversity, assemble_candidates, rescue_short};
 use super::setup::{balanced_seed_candidates, parse, write_fasta, write_snv_audit, Config};
 use std::{io, time::Instant};

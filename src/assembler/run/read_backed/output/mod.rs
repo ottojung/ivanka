@@ -1,4 +1,4 @@
-use super::{circle, island, rc, tiling, Entry, Reads, K};
+use super::{circle, island, rc, tiling, Entry, KmerCounts, Reads, K};
 mod phase_variants;
 pub(super) use phase_variants::{append, append_late};
 mod orient;

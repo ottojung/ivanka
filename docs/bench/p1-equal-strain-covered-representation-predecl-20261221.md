@@ -49,6 +49,12 @@ evaluator.
   every arm. Zero arms reach 0.90 in L; only Velvet-s011 reaches 0.90 in U
   (0.9231). Ivanka: L 0.6645 / 0.7459 / 0.7660 / 0.6945 / 0.7390, U 0.6856
   / 0.7728 / 0.7947 / 0.7095 / 0.7638.
+- All 16 equal strains (111 measured arms): the only arms reaching 0.90 in
+  L are Ivanka-s003 0.9210 and Ivanka-s010 0.9186; in U they are
+  Ivanka-s003 0.9771, Ivanka-s010 0.9776 and Velvet-s011 0.9231. The two
+  Ivanka arms are exactly the tandem concatenations of the two haplotypes
+  already extracted by `30758fd6`, so U does not rescue any legitimate arm
+  either.
 - Related mixtures, 21 arms: no Ivanka arm reaches 0.90 in either view
   (best Ivanka U 0.8490), while MEGAHIT minority_30pct-s010 reaches
   U 0.9676. U exceeds L in most arms (Ivanka complex_mixture-s000 0.4080
@@ -139,11 +145,16 @@ NO-GO) because the control shows no specificity.
 For each primary and arm, first matching rule wins:
 
 1. `region-diversified`: R >= 2.
-2. `covered-recovered`: M_L >= 0.90.
-3. `uncovered-recovered`: M_U >= 0.90 (depth-cutoff or metric effect).
-4. `raw-deficit`: M_raw < 0.90.
-5. `representation-capped`: M_raw >= 0.90, M_L < 0.90, M_U < 0.90, R = 1.
-6. `mixed`: otherwise.
+2. `tandem-artifact`: M_L >= 0.90 or M_U >= 0.90, and the substantive MAX
+   row is a tandem concatenation of the two truths (post hoc: one truth
+   aligns to one half and the other truth to the other half, and the
+   half-vs-half self alignment is high). This is a directly contradicted
+   recombinant, not a recovered haplotype (Intent 004).
+3. `covered-recovered`: M_L >= 0.90.
+4. `uncovered-recovered`: M_U >= 0.90 (depth-cutoff or metric effect).
+5. `raw-deficit`: M_raw < 0.90.
+6. `representation-capped`: M_raw >= 0.90, M_L < 0.90, M_U < 0.90, R = 1.
+7. `mixed`: otherwise.
 
 ## Decision rule (fixed now, never relaxed after an outcome)
 
@@ -157,6 +168,8 @@ For each primary and arm, first matching rule wins:
     extraction in a follow-up);
   - else any primary `covered-recovered` or `uncovered-recovered` ->
     **GO-METRIC** (report; no Rust-only lane follows);
+  - else any primary `tandem-artifact` -> **TANDEM-ONLY** (NO-GO for a
+    legitimate Rust-only covered lane; report the recombinant artifact);
   - else any primary `raw-deficit` -> **RAW-LANE** (route to the raw
     investigation, not the covered axis);
   - else all five primaries `representation-capped` -> **CONFIRM-CAP**

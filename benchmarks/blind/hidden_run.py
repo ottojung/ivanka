@@ -22,6 +22,7 @@ import argparse
 import hashlib
 import json
 import os
+import subprocess
 import time
 from pathlib import Path
 
@@ -102,6 +103,10 @@ def run_arm(case_dir, dest, arm, image, timer, env, spawn_timeout=60):
         finally:
             child.wait()
             accounting = finish_spawn(child)
+            # The open command has no --rm; the open runner removes the
+            # container in its teardown, and so does this one.
+            subprocess.run(["podman", "rm", "--ignore", name], env=env,
+                           stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     record["exit_code"] = child.returncode
     if accounting is not None:
         record["kernel"] = kernel_values(accounting)

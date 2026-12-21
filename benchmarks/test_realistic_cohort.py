@@ -36,11 +36,20 @@ class RealisticCohortTest(unittest.TestCase):
 
     def test_cohort_covers_every_design_depth_and_read_length(self):
         specs = cohort.specs()
-        self.assertEqual(len(specs), 242)
+        self.assertEqual(len(specs), 286)
         self.assertEqual({(s.design, s.depth, s.read_length) for s in specs if s.seed < 2},
                          {(d, x, r) for d in cohort.DESIGNS for x in cohort.DEPTHS
-                          for r in cohort.READ_LENGTHS})
-        self.assertEqual(len({s.name() for s in specs}), 242)
+                          for r in cohort.READ_LENGTHS}
+                         | {(d, x, 251) for d in cohort.DESIGNS for x in cohort.MICALL_DEPTHS})
+        self.assertEqual(len({s.name() for s in specs}), 286)
+
+
+    def test_micall_runs_pick_cases_by_read_length_and_depth(self):
+        from benchmarks.realistic import run_micall
+        cases = [{"id": n, "spec": {"read_length": r, "depth": d}}
+                 for n, r, d in (("a", 251, 300), ("b", 251, 1000), ("c", 301, 3000))]
+        self.assertEqual([c["id"] for c in run_micall.chosen(cases, 251, 1000)], ["b"])
+        self.assertEqual(len(run_micall.chosen(cases)), 3)
 
 
 if __name__ == "__main__":

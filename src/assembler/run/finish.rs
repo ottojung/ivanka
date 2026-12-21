@@ -4,7 +4,11 @@ use super::{
 };
 use std::error::Error;
 mod audit;
+mod lineage;
+#[cfg(test)]
+mod lineage_tests;
 mod reservoir;
+mod run;
 mod sequence;
 mod tandem;
 
@@ -20,33 +24,8 @@ pub(super) fn write(
     residual: Vec<Vec<u8>>,
     skip_matching_seeds: Option<&str>,
 ) -> Result<usize, Box<dyn Error>> {
-    let super::prepare::Prepared {
-        reads,
-        contigs,
-        support,
-        protected,
-        rescue,
-        phase_variants,
-        late_phase_variants,
-        mas,
-    } = prepared;
-    let pool = reservoir::prepare(standard, &contigs, &support);
-    let extra = (residual, rescue);
-    let (mut contigs, audit) = sequence::select(contigs, support, max, protected, &reads, extra);
-    let count = reservoir::finish(
-        out,
-        &mut contigs,
-        &reads,
-        max,
-        protected,
-        standard,
-        skip_matching_seeds,
-        pool,
-        phase_variants,
-        late_phase_variants,
-        mas,
-    )?;
-    let count = tandem::split(out, count)?;
+    let (audit, contigs, reads, count) =
+        run::run(out, max, standard, prepared, residual, skip_matching_seeds)?;
     audit::write(audit_path, &audit, &contigs, &reads.seed_counts)?;
     Ok(count)
 }

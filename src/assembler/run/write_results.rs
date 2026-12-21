@@ -15,6 +15,7 @@ pub(super) fn write(
     pool: Vec<Vec<u8>>,
     phase_variants: Vec<Vec<u8>>,
     late_phase_variants: Vec<(Vec<u8>, usize)>,
+    lineage: &[usize],
 ) -> io::Result<usize> {
     if standard {
         read_backed::write(
@@ -25,6 +26,7 @@ pub(super) fn write(
             pool,
             phase_variants,
             late_phase_variants,
+            lineage,
         )
     } else if let Some(path) = skip_matching_seeds.filter(|_| !reads.seqs.is_empty()) {
         let keep = super::seed_duplicates::keep_indices(contigs, path)?;

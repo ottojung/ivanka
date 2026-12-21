@@ -1,0 +1,33 @@
+# Live pin verification, 2026-12-21T06:02:58Z, host marceline-dev
+# command: git ls-remote <repo> | grep <pinned sha prefix>
+
+== PEHaplo https://github.com/chjiao/PEHaplo pin eeb56432
+eeb564329ed7f5b5b99d1b79a81d7962fc13eeca	HEAD
+eeb564329ed7f5b5b99d1b79a81d7962fc13eeca	refs/heads/master
+
+== karect https://github.com/aminallam/karect pin ba3ad54e
+ba3ad54e5f8ccec5fa972333fcf441ac0c6c2be0	HEAD
+ba3ad54e5f8ccec5fa972333fcf441ac0c6c2be0	refs/heads/master
+ba3ad54e5f8ccec5fa972333fcf441ac0c6c2be0	refs/tags/v1.0
+
+== sga https://github.com/jts/sga pin 0944b3f1
+0944b3f163d127ffb6bbfc03bd284a47c6b90018	refs/tags/v0.10.15
+
+== genometools https://github.com/genometools/genometools pin 5f13cb8c
+5f13cb8c4220d2c8a23b26ff8fa21ac297532cdc	refs/tags/v1.6.7^{}
+
+== bowtie2 https://github.com/BenLangmead/bowtie2 pin 0c6a1c75
+0c6a1c75e047ad8bf70c178fa3cb1528fba6adc2	refs/tags/v2.5.5
+
+== samtools https://github.com/samtools/samtools pin 7162950d
+7162950d0988480faeddeb49f03520737e13a9c4	refs/heads/master
+7162950d0988480faeddeb49f03520737e13a9c4	refs/tags/1.25^{}
+
+== htslib https://github.com/samtools/htslib pin 20b9f2a8
+20b9f2a85371732a10f4ea285b9708ceb2dd41e2	refs/heads/master
+20b9f2a85371732a10f4ea285b9708ceb2dd41e2	refs/tags/1.25^{}
+
+== Apsp https://github.com/chjiao/Apsp pin 38893756
+388937567005903d0432027e85a26f1d566fd9c3	HEAD
+388937567005903d0432027e85a26f1d566fd9c3	refs/heads/master
+388937567005903d0432027e85a26f1d566fd9c3	refs/tags/V0

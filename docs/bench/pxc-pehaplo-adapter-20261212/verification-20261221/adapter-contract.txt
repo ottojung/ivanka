@@ -1,0 +1,59 @@
+# Adapter command/output contract checked against the pinned PEHaplo source
+# PEHaplo eeb564329ed7f5b5b99d1b79a81d7962fc13eeca, 2026-12-21T06:03:49Z
+
+## pehaplo.py argument parser
+    18	    basic = parser.add_argument('-f1', dest='input_f1', type=str, required=True, help='input .1 part of paired-end fastq or fasta file')
+    19	    basic = parser.add_argument('-f2', dest='input_f2', type=str, required=True, help='input .2 part of paired-end fastq or fasta file')
+    20	    basic = parser.add_argument('-l', '--overlap_len', dest='overlap_len', type=int, required=True, help='overlap threshold between reads for reads orientation adjustment')
+    21	    basic = parser.add_argument('-l1', '--overlap_stage1', dest='overlap_len1', type=int, help='overlap cutoff to remove potentially wrong overlaps after merging linked cliques, default same as -l')
+    22	    basic = parser.add_argument('-r', '--read_len', dest='read_len', type=int, required=True, help='reads length')
+    23	    basic = parser.add_argument('-F', '--fragment_len', dest='fragment_len', type=int, help='paired-end reads insert size, default as 2.5*read_len')
+    24	    basic = parser.add_argument('-std', dest='fragment_std', type=int, help='standard deviation of paired-end reads insert size, default as 100') 
+    25	    basic = parser.add_argument('-n', '--dup_n', dest='dup_n', type=int, help='the reads kept should be duplicated at least n times, default as keep all the duplicates removed reads')
+    26	    basic = parser.add_argument('-correct', dest='contig_correct', type=str, help='whether apply alignment based contigs correction(yes/no), default = no')
+    27	    basic = parser.add_argument('-t', '--threads', dest='threads', type=int, help='threads for karect, sga, bowtie2')
+    28	    basic = parser.add_argument('-m', '--memory', dest='memory', type=str, help='maximal memory for readjoiner (xGB), default: 2GB')
+
+## -correct semantics
+$ git grep -n "contig_correct" pehaplo.py
+HEAD:pehaplo.py:26:    basic = parser.add_argument('-correct', dest='contig_correct', type=str, help='whether apply alignment based contigs correction(yes/no), default = no')
+HEAD:pehaplo.py:107:        if args.contig_correct == 'yes':
+
+## post-assembly sga steps on Contigs.fa (unconditional)
+    97	        # ---------------- remove duplicated contigs ------------------
+    98	        if args.threads:
+    99	            subprocess.check_call('sga index -t %s Contigs.fa' % args.threads, shell=True)
+   100	            subprocess.check_call('sga rmdup -t %s -e 0.005 Contigs.fa' % args.threads, shell=True)
+   101	        else:
+   102	            subprocess.check_call('sga index Contigs.fa', shell=True)
+   103	            subprocess.check_call('sga rmdup -e 0.005 Contigs.fa', shell=True)
+   104	        subprocess.check_call('mv Contigs.rmdup.fa Contigs.fa', shell=True)
+
+## apsp_overlap_clique.py argv contract
+   311	fa_file=sys.argv[1]
+   312	pair_file=sys.argv[2]
+   313	overlap = sys.argv[3]
+   314	
+   315	# parameters
+   316	read_len = int(sys.argv[4])
+   317	Fragment_len = int(sys.argv[5])
+   318	overlap_cutoff = int(sys.argv[6])
+
+## Apsp invocation
+   323	subprocess.call("Apsp sequences.txt -p 4 -m %s -o 2 >overlap_whole.txt" % overlap, shell=True)
+
+## Contigs.fa is opened for writing unconditionally
+   336	f_contig1=open('Contigs.fa','w')
+
+## contigs are written only when their length >= Fragment_len
+   459	    contigs=get_assemblie(G_subgraph, all_paths, read_db)  # a dictionary, key: path information, value: assembled sequence
+   460	    for contig_key in contigs:
+   461	        if len(contigs[contig_key])>=Fragment_len:
+   462	            title='>contig'+'_'+str(len(contigs[contig_key]))+'_'+str(contig_index)
+   463	            f_contig1.write(title+'\n'+contigs[contig_key]+'\n')
+   464	            contig_index+=1
+
+## Python 2 syntax (print statement)
+HEAD:pehaplo.py:47:        print "Error correction begins -------------------------------------------------"
+HEAD:pehaplo.py:58:        print "Removing duplicates and substrings -------------------------------------"
+HEAD:pehaplo.py:74:        print "Reads orientation adjustment ------------------------------------------"

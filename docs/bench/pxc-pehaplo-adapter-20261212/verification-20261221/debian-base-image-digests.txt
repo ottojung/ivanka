@@ -1,0 +1,8 @@
+# Base image identity, checked 2026-12-21T06:03:12Z against registry-1.docker.io
+# command: Docker Hub token for library/debian, then GET /v2/library/debian/manifests/buster-slim
+# (Accept: manifest.list.v2+json / oci.image.index.v1+json), sha256sum the body
+
+index manifest-list sha256: bb3dc79fddbca7e8903248ab916bb775c96ec61014b3d02b4f06043b604726dc
+linux/amd64 manifest digest: sha256:32220ea48be72979c9f0810d69f3de9145c9584c2ee966c6ec26edbcf4640c0b
+
+# design predeclared: index sha256:bb3dc79f... and amd64 sha256:32220ea4... (both match)

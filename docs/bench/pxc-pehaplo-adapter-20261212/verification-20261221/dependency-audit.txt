@@ -1,0 +1,60 @@
+# Runtime dependency audit of the pinned pipeline, 2026-12-21T06:03:56Z
+
+## Python imports in modules executed on the default path (-correct no)
+-- pehaplo.py
+import re,sys,os,pdb,subprocess
+import argparse
+-- apsp_overlap_clique.py
+import re,sys,pdb,subprocess
+import networkx as nx
+from datetime import datetime
+from lib.Graph_simplify import *
+from lib.Graph_assemble import *
+-- lib/Graph_simplify.py
+import re,sys,pdb
+import networkx as nx
+-- lib/Graph_assemble.py
+import re,sys,pdb
+import networkx as nx
+-- tools/join_pair_end_fasta.py
+import re,sys,pdb
+-- tools/get_dup_num_reads.py
+import sys
+-- tools/get_pairs_title_from_nondup.py
+import re,sys,pdb
+-- tools/Seperate_strand_single_pair.py
+import re,sys,pdb
+import networkx as nx
+import subprocess
+-- tools/gen_dup_pair_file.py
+import re,sys,pdb
+
+## Python imports in the optional -correct yes path
+-- tools/identify_misjoin_contigs.py
+import re,sys,pdb,subprocess
+import math
+import networkx as nx
+import numpy as np
+from scipy import stats
+
+## pygraphviz is imported only by lib/Gen_graph.py
+4:import pygraphviz
+$ git grep -n "Gen_graph" HEAD
+(no importer)
+
+## networkx 1.11 install/runtime requirements
+setup.py:16   from setuptools import setup
+setup.py:114  install_requires = ['decorator>=3.4.0']
+networkx/utils/decorators.py:7  from decorator import decorator
+
+## sga v0.10.15 refuses an empty input file
+# refs/heads/v0.10.15 0944b3f163d127ffb6bbfc03bd284a47c6b90018
+   349	        opt::prefix = stripFilename(opt::readsFile);
+   350	
+   351	    // Check if input file is empty
+   352	    size_t filesize = getFilesize(opt::readsFile);
+   353	    if(filesize == 0)
+   354	    {
+   355	        std::cerr << SUBPROGRAM ": input file is empty\n";
+   356	        exit(EXIT_FAILURE);
+   357	    }

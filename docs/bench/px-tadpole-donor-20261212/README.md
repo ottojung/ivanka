@@ -1,12 +1,15 @@
 # Tadpole donor recipe (BBTools fb1a2727 + headless JRE)
 
-Status: **donor executed 2026-12-13; final adapter image and lineage
-attestation pending.** The committed donor recipe built
-`localhost/ivanka-exploratory-tadpole-donor:bbtools-7eaa09de` (image ID
-`2f20c908…`, manifest `sha256:322049b5…`). This directory is still not a
-benchmark image, receipt or pilot: `frozen_tadpole_lineage.json` keeps
-`donor_image_id` and `final_image_sha256` null, and the final adapter image
-from that donor and adapter `3fd7f695` has not been built. The donor's tool
+Status: **donor executed 2026-12-13; its image is no longer present; final
+adapter image and lineage attestation pending.** The committed donor recipe
+built `localhost/ivanka-exploratory-tadpole-donor:bbtools-7eaa09de` (image
+ID `2f20c908…`, manifest `sha256:322049b5…`); the configured store no longer
+holds it (verified 2026-12-21, see the
+[donor image loss note](../px-tadpole-donor-image-loss-20261221.md)), so the
+window must rebuild it. This directory is still not a benchmark image,
+receipt or pilot: `frozen_tadpole_lineage.json` keeps `donor_image_id` and
+`final_image_sha256` null, and the final adapter image from adapter
+`3fd7f695` has not been built. The donor's tool
 distribution was smoke-tested on 2026-12-14 (one 585 bp contig,
 `sha256:96cadfad…`); [`donor-attestation.json`](donor-attestation.json)
 records the verified identity and the smoke. The full donor identity, the
@@ -146,15 +149,16 @@ tool smoke, not a qualification measurement.
 
 ## Remaining window work
 
-The donor exists. A bounded exclusive guarded build window (plus build-mode
-registry authority, or supervisor dispatch under an armed watchdog) is
-still required to:
+The donor image is not currently present (verified 2026-12-21), so the
+window must rebuild it first. A bounded exclusive guarded build window
+(plus build-mode registry authority, or supervisor dispatch under an armed
+watchdog) is still required to:
 
-1. render the committed plan with
-   `ASSEMBLER_TOOL_IMAGE=sha256:322049b5…` and
-   `TOOL_IMAGE_ID=2f20c908…`, then build the free tag
-   `localhost/ivanka-exploratory-tadpole:3fd7f695c378`;
-2. record `final_image_sha256` and attest it in
+0. rebuild the donor from `Containerfile.donor-bbtools` and record its new
+   image ID, manifest digest and JRE package record;
+1. render the committed plan with the new donor digest and ID, then build
+   the free tag `localhost/ivanka-exploratory-tadpole:3fd7f695c378`;
+2. record `donor_image_id` and `final_image_sha256` and attest them in
    `frozen_tadpole_lineage.json`;
 3. run one physical and one synthetic canary, then migrate the registry.
 

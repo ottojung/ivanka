@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
 """Offline verifier for the Tadpole donor recipe and the measured pilot identity.
 
-The donor recipe is unexecuted, so its content pins are checked against the
-frozen lineage, the frozen-ten parent attestation and the JRE identity read
-from the measured pilot image.  With ``--archive`` the byte-pinned BBTools
+The donor recipe has no lineage identity, so its content pins are checked
+against the frozen lineage, the frozen-ten parent attestation and the JRE
+identity read from the measured pilot image.  With ``--archive`` the byte-pinned BBTools
 archive is extracted into a temporary directory and the script hash and
 committed-class manifest are re-computed.  With ``--jre-packages`` a donor's
 ``/opt/jre-packages.txt`` is compared with the measured pilot.

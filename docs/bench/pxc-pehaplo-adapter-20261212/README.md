@@ -35,11 +35,21 @@ still open and the default remains keep-blocked. The applied design
 corrections and the exact image/canary/admission blockers are recorded in
 `DESIGN_CORRECTIONS_20261221.md`.
 
+`NATIVE_CONTRACT_AND_LICENSE_EVIDENCE_20261221.md` adds a runtime test of the
+output contract and new third-party license metadata. The core can emit an
+empty `Contigs.fa` legitimately, but the pinned whole pipeline cannot exit 0
+with one because `sga index` rejects the empty file. The conda package
+`broad-viral/pehaplo` declares GPLv2, but it contains no license text and is
+not an upstream grant. Raw evidence is in `evidence-native-contract-20261221/`
+with its own `SHA256SUMS`. The license decision remains open and the default
+remains keep-blocked.
+
 ## Blocking facts
 
 - Pinned PEHaplo `eeb56432` has no LICENSE/COPYING file; the only statement is
   an unversioned `__license__ = "GPL"` in `pehaplo.py`.
-- Apsp `38893756`, which PEHaplo executes, has no license statement at all.
+- Apsp `38893756`, which PEHaplo executes, has no project-level license
+  statement; its `testutils.cpp/.hpp` carry GPL-3.0-or-later notices.
 - The dependency set at the pins is a mixed GPL-2.0 / GPL-3.0 / ISC / MIT
   aggregate.
 

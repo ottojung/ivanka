@@ -42,6 +42,26 @@ def _document(name):
     return json.loads(path.read_text()), path
 
 
+def _check_ray_zlib(data):
+    """The Ray build path must require zlib and prove it read a gzip input."""
+    steps = data.get("donor_steps")
+    if not isinstance(steps, list) or not any(
+            isinstance(step, str) and "HAVE_LIBZ=y" in step for step in steps):
+        raise ValueError("Ray recipe must build with HAVE_LIBZ=y")
+    verification = data.get("build_verification")
+    if not isinstance(verification, dict):
+        raise ValueError("Ray recipe lacks build verification")
+    if verification.get("require_zlib") is not True:
+        raise ValueError("Ray recipe must require zlib")
+    if (verification.get("make_variables") or {}).get("HAVE_LIBZ") != "y":
+        raise ValueError("Ray recipe make variables must set HAVE_LIBZ=y")
+    probe = verification.get("gzip_read_probe")
+    if not isinstance(probe, str) or "gzip" not in probe.lower():
+        raise ValueError("Ray recipe lacks a gzipped-read probe")
+    if verification.get("zlib_linkage_is_supporting_evidence_only") is not True:
+        raise ValueError("Ray recipe must not treat zlib linkage as the read proof")
+
+
 def checked(name):
     """Return a validated recipe document or fail closed."""
     data, path = _document(name)
@@ -83,6 +103,8 @@ def checked(name):
         return data
     if name not in EXPECTED:
         raise ValueError("unknown recipe: " + name)
+    if name == "ray":
+        _check_ray_zlib(data)
     adapter, source = EXPECTED[name]
     if (data.get("tool") != name or data.get("adapter_commit") != adapter
             or data.get("source_commit") != source):

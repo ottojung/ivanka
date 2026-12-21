@@ -194,3 +194,83 @@ registry migrations remain parent/operator-owned.
   PASS, 10 nonqualifying build plans.
 - Evidence bundle `/tmp/opencode/bYQK-ufDF-20261221/evidence` with
   `SHA256SUMS` (per-run `result.json` and adapter logs under `runs/`).
+
+## 8. Follow-up code and exact remaining steps (2026-12-21)
+
+Two adapter proposals follow from this record. Neither is pinned in
+`build_plans.json`, neither moves a frozen lineage, and no image, registry,
+receipt, grant, lease or STOP was written.
+
+### 8.1 Minia: contig sequences are not the stable content
+
+Four default-thread R001 runs (two fresh `f781bf6f`, two donor `7903bad7`)
+through the adapter all had 1780 contigs, 97 318 nt, the same sorted
+contig-length multiset and the same canonical 31-mer multiset. Every
+pairwise exact contig multiset differed, however: 1052-1196 records in
+symmetric difference, i.e. 526-598 of the 1780 contigs replaced, and every
+byte hash differed. The earlier "same 1780 contigs / 97 318 nt" statement is
+about counts, not equal content, and must not be read as byte or sequence
+identity.
+
+Proposed adapter commit `3e151b0c` on
+`bench/assembler-minia-content-multiset-zKKK-20261221` (parent
+`ff75f0f2`) adds `contig_content_multiset()` / `same_contig_content()` for
+exact sorted `(length, sequence)` comparison with duplicates preserved, and
+`stable_assembly_content()` / `same_stable_assembly()` for sorted lengths
+plus the canonical k-mer multiset at the assembler's k (31). Ten focused
+tests pass. Exact content equality is only claimed for controlled runs;
+parallel runs use the stable identity, which is an empirical invariant, not
+a determinism proof.
+
+### 8.2 Ray: zlib is part of the build contract
+
+The preserved donor Ray ELF `3e93abc5…` contains no `libz` soname and no
+`gzopen`/`gzread`/`inflate` strings, so gzip support is not demonstrated for
+it; it also cannot execute on this host because it needs OpenMPI 4's
+`libmpi_cxx.so.40`. The following runs use the zlib-enabled source build
+`f224b892…` (OpenMPI 5.0.10, zlib 1.3) or the deliberately no-zlib build
+`197beb62…`:
+
+| Pair | Input | Ray build | Result |
+| --- | --- | --- | --- |
+| R154 | gz | zlib `f224b892` | ok, 2 contigs, 448 nt, `4d6544eb…` |
+| R154 | plain | zlib `f224b892` | ok, 2 contigs, 448 nt, `4d6544eb…` |
+| R153 | gz | zlib `f224b892` | ok, 1 contig, 306 nt, `a5174801…` |
+| R154 | gz | no zlib `197beb62` | `RuntimeError`: zero reads, `HAVE_LIBZ=y` named |
+
+The gz and plain rows are identical, so the zlib build really reads the gzipped
+input. The no-zlib row previously surfaced only as a missing FASTA after a
+"no k-mers" panic.
+
+Proposed adapter commit `645f32c1` on
+`bench/assembler-ray-zlib-guard-zKKK-20261221` (parent `9e02a920`) raises a
+`RuntimeError` naming `HAVE_LIBZ=y` when a gzipped input produced a completed
+zero-read rank, chained to the original `CalledProcessError` when present.
+Plain FASTQ with no reads keeps its generic failure, and successful logs'
+bare "has 0 sequence reads" partition lines are not mistakes for the failure
+marker. Six focused tests pass. The recipe
+`docs/bench/px-experimental-recipes/ray-rayplatform-c8d9fe2.json` now records
+the `HAVE_LIBZ=y` make variable and the gzip read probe, enforced by
+`benchmarks/px_experimental_recipes.py`.
+
+### 8.3 Remaining steps
+
+1. **Ray tool image (parent/operator).** Rebuild the native Ray donor with
+   `make MPICXX=mpicxx HAVE_LIBZ=y` and verify it with the gzip read probe,
+   then build the adapter image and record its actual id. The existing donor
+   image `ef26acf7…` carries the no-zlib ELF and cannot be admitted as the
+   gz-capable tool image. Target tag `localhost/ivanka-exploratory-ray:9e02a9205fc3`
+   is absent.
+2. **Minia tool image (parent/operator).** The live donor image is
+   `d218919d…` with Minia `7903bad7…`; an admitted image from the committed
+   recipe is still required before the `ff75f0f2` pin can be consumed, and
+   the proposed `3e151b0c` adapter would need its own later admission.
+3. **Registry migration (parent/operator).** Rows stay at their current
+   pins until a source-bound image receipt exists; a pin-only or
+   receipt-less advance fails closed.
+4. **Canary assertions.** A parallel Minia canary asserts
+   `same_stable_assembly()` (lengths and canonical 31-mers), never a byte
+   hash; a Ray gz canary asserts the same FASTA as the plain run, and a
+   no-zlib binary must produce the explicit zlib error.
+5. **IDBA-UD** is owned by another agent's issue (`Ko9Dluh1TsVNXWSNw5VuZp-ostermann`)
+   and is deliberately not changed here.

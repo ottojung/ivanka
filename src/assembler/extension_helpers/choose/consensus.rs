@@ -1,5 +1,4 @@
-use super::base::BASES;
-use super::range::{count, edge, exhausted};
+use super::base::{code, BASES};
 use super::Fork;
 
 /// Report the strongest second allele once per extension. A minority is
@@ -13,14 +12,12 @@ pub(crate) fn choose_extension_forked(
 ) -> (Vec<u8>, Option<Fork>) {
     let mut out = Vec::new();
     let mut fork = None;
-    // Sort once, then track the single range sharing the chosen prefix.
-    // Each step narrows that range by binary search instead of rescanning
-    // every surviving suffix, which is the same count with less work.
-    let mut suffixes = overhangs.iter().map(AsRef::as_ref).collect::<Vec<_>>();
-    suffixes.sort_unstable();
-    let (mut lo, mut hi) = (0, suffixes.len());
+    let mut remaining = overhangs.iter().map(AsRef::as_ref).collect::<Vec<_>>();
     let mut counts = [0usize; 4];
-    count(&suffixes, lo, hi, 0, &mut counts);
+    remaining
+        .iter()
+        .filter_map(|s| s.first().and_then(|&b| code(b)))
+        .for_each(|j| counts[j] += 1);
     for i in 0..max_extension {
         let mut sorted = counts;
         sorted.sort_unstable_by(|a, b| b.cmp(a));
@@ -41,12 +38,16 @@ pub(crate) fn choose_extension_forked(
             });
         }
         out.push(base);
-        lo = exhausted(&suffixes, lo, hi, i);
-        let low = edge(&suffixes, lo, hi, i, base, false);
-        hi = edge(&suffixes, low, hi, i, base, true);
-        lo = low;
+        // Keep the suffixes that agree here and count the next base among them,
+        // in one pass: the same counts a separate pass would find.
         let mut next = [0usize; 4];
-        count(&suffixes, lo, hi, i + 1, &mut next);
+        remaining.retain(|suffix| {
+            let keep = suffix.get(i) == Some(&base);
+            if let Some(j) = suffix.get(i + 1).and_then(|&b| code(b)).filter(|_| keep) {
+                next[j] += 1;
+            }
+            keep
+        });
         counts = next;
     }
     (out, fork)

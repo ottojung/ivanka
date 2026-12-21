@@ -1,6 +1,5 @@
 use super::{polish, rc, Reads};
 
-mod caps;
 mod controls;
 mod library;
 mod nested_controls;

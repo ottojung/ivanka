@@ -1,5 +1,4 @@
 use super::{build_index, encode, rc, Reads, K};
-use std::collections::HashMap;
 #[test]
 fn long_read_extends_across_ambiguous_suffix_without_losing_its_anchor() {
     // The only valid 31-mer anchors precede the last 250 bases. A 250-base

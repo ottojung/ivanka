@@ -23,7 +23,7 @@ fn solid_filter_matches_exact_sampled_counts_with_collisions() {
 }
 #[test]
 fn saturating_filter_never_excludes_a_solid_key() {
-    let mut s = Sketch::new(1);
+    let mut s = Sketch::new(1, 15);
     for k in 0..100_000 {
         s.add(k);
     }

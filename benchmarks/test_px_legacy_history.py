@@ -106,3 +106,84 @@ class LegacyHistoryTests(unittest.TestCase):
         legacy.validate(result, {})
         with self.assertRaises(ValueError):
             public.check_case(dict(old, runtime_seconds=None), self.canonical)
+
+    def _read_metrics_case(self):
+        from dataclasses import asdict
+        from benchmarks.read_metrics_oracle import Config
+        from assembler_bench import read_metrics_sidecar as sidecar
+        stages = {"covered": {
+            "status": "measured",
+            "source_sha256": {"conseq.csv": self.canonical["output_sha256"]},
+            "counts": {"pairs": 5, "reliable_kmers": 4, "assembly_kmers": 4,
+                       "shared_kmers": 2, "tolerant_compatible_pairs": 1},
+            "values": {"seeded_mean_pair_nll_upper_bound": 1.5,
+                       "read_kmer_recall": 0.5, "read_kmer_precision": 0.5,
+                       "read_supported_continuity_nt": 10.0,
+                       "paired_read_consistency": 0.2},
+            "provenance": "execution_pinned"}, "uncovered": {
+            "status": "unavailable", "source_sha256": {}, "counts": {},
+            "values": {}, "provenance": "no_verified_retained_stage"}}
+        proof = {
+            "schema": sidecar.SCHEMA, "sidecar_sha256": "d" * 64,
+            "source": {"tool": "idba-ud", "cohort": "real", "alias": "R053",
+                       "image_sha256": self.canonical["image_sha256"],
+                       "reads": self.pair,
+                       "covered_sha256": self.canonical["output_sha256"],
+                       "receipt_file_sha256": "c" * 64},
+            "config": asdict(Config()), "implementation": sidecar.code_identity(),
+            "sampling": {"method": "bottom-k", "sampled_pairs": 5,
+                         "original_pair_count": 5},
+            "stages": stages, "terminal_seal_sha256": None,
+            "sibling_registry_sha256": None}
+        diagnostics = {stage + "_" + key: value
+                       for stage, record in stages.items()
+                       for key, value in record["values"].items()}
+        old = dict(self.canonical, read_metrics_evidence=proof,
+                   diagnostics=dict(self.canonical["diagnostics"], **diagnostics))
+        return old, proof
+
+    def test_verified_read_metrics_extension_preserved(self):
+        old, _ = self._read_metrics_case()
+        result = public.check_case(old, self.canonical, tool="idba-ud",
+                                   receipt_sha256="c" * 64)
+        self.assertEqual(result[legacy.KEY]["kind"], "legacy_read_metrics")
+        self.assertEqual(result[legacy.KEY]["case"], old)
+        self.assertEqual(result[legacy.KEY]["tool"], "idba-ud")
+        legacy.validate(result, {})
+
+    def test_read_metrics_extension_refusals(self):
+        old, proof = self._read_metrics_case()
+        # No tool identity, no preservation.
+        with self.assertRaises(ValueError):
+            public.check_case(old, self.canonical)
+        # The proof must belong to the exact archived receipt.
+        with self.assertRaises(ValueError):
+            public.check_case(old, self.canonical, tool="idba-ud",
+                              receipt_sha256="b" * 64)
+        # A derived diagnostic value cannot be edited independently.
+        tampered = dict(old, diagnostics=dict(old["diagnostics"],
+                                              covered_read_kmer_recall=0.75))
+        with self.assertRaises(ValueError):
+            public.check_case(tampered, self.canonical, tool="idba-ud")
+        # The archived case stays authoritative on every shared key.
+        with self.assertRaises(ValueError):
+            public.check_case(old, dict(self.canonical, score=299.0),
+                              tool="idba-ud")
+        # Extra unproven top-level fields are not a read-metrics extension.
+        with self.assertRaises(ValueError):
+            public.check_case(dict(old, note="extra"), self.canonical,
+                              tool="idba-ud")
+        # A structurally valid but unverified proof is refused.
+        broken = copy.deepcopy(proof)
+        broken["stages"]["covered"]["values"]["read_kmer_recall"] = 0.25
+        with self.assertRaises(ValueError):
+            public.check_case(dict(old, read_metrics_evidence=broken),
+                              self.canonical, tool="idba-ud")
+        # A preserved record cannot smuggle a different shape.
+        result = public.check_case(old, self.canonical, tool="idba-ud")
+        for bad in (dict(result, previous_publication=dict(result[legacy.KEY],
+                                                           tool=None)),
+                    dict(result, previous_publication=dict(result[legacy.KEY],
+                                                          kind="legacy_pilot"))):
+            with self.assertRaises(ValueError):
+                legacy.validate(bad, {})

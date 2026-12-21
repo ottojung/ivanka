@@ -77,8 +77,13 @@ The founder asked to encode this order:
 
 Three nodes follow from this intent:
 
-- `ProductionMilestones` points to this intent. Its fact
-  `production_milestones_complete` holds once every milestone above is done.
+- `ProductionMilestones` points to this intent and is done once every
+  milestone above is done. Each milestone is its own node, in the order
+  above: `OutputLocking` (fact `output_locking_complete`), `BlindTest`
+  (`blind_test_ready`) and `RealisticCohort` (`realistic_cohort_complete`)
+  can be worked at once; `ModelCore` (`model_core_complete`) depends on all
+  three; `ComplexityBounds` (`complexity_bounds_complete`) depends on
+  `ModelCore`.
 - `ProductionIntegration` depends on `ProductionMilestones`. It requires
   properly integrating the results of the milestones into
   `benchmarks/workplan.py`: replacing the fact placeholders of this intent

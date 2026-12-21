@@ -252,16 +252,39 @@ class WorkPlan(unittest.TestCase):
         self.assertIn("GeneralizationAudit", GRAPH.query(Context(good_panel(), facts))["ready"])
 
     def test_production_track_follows_beta_release_independently(self):
-        production = {"production_milestones_complete", "production_workplan_integrated",
-                      "production_release_verified"}
+        milestones = ("OutputLocking", "BlindTest", "RealisticCohort", "ModelCore",
+                      "ComplexityBounds")
+        milestone_facts = {"output_locking_complete", "blind_test_ready",
+                           "realistic_cohort_complete", "model_core_complete",
+                           "complexity_bounds_complete"}
+        production = milestone_facts | {"production_workplan_integrated",
+                                        "production_release_verified"}
         state = GRAPH.query(Context(good_panel(), frozenset(set(FACTS) - production)))
         beta = state["nodes"]["Beta Release"]
         self.assertTrue(beta["done"])
         self.assertFalse(set(beta["ancestors"]) & {
-            "ProductionMilestones", "ProductionIntegration", "Production Release"})
-        self.assertIn("ProductionMilestones", state["ready"])
+            *milestones, "ProductionMilestones", "ProductionIntegration",
+            "Production Release"})
+        # Milestones 1 to 3 start together; the core waits for all three and
+        # the bounds wait for the core (Intent 027's recorded order).
+        self.assertEqual(sorted(set(milestones) & set(state["ready"])),
+                         ["BlindTest", "OutputLocking", "RealisticCohort"])
+        self.assertEqual(state["nodes"]["ModelCore"]["blocked_by"],
+                         ["OutputLocking", "BlindTest", "RealisticCohort"])
+        self.assertEqual(state["nodes"]["ComplexityBounds"]["blocked_by"], ["ModelCore"])
+        self.assertEqual(state["nodes"]["ProductionMilestones"]["blocked_by"],
+                         list(milestones))
         self.assertEqual(state["nodes"]["ProductionIntegration"]["blocked_by"],
                          ["ProductionMilestones"])
+        locked = GRAPH.query(Context(good_panel(), frozenset(
+            set(FACTS) - (production - {"output_locking_complete"}))))
+        self.assertIn("OutputLocking", locked["completed"])
+        self.assertEqual(locked["nodes"]["ModelCore"]["blocked_by"],
+                         ["BlindTest", "RealisticCohort"])
+        joined = GRAPH.query(Context(good_panel(), frozenset(
+            set(FACTS) - {"production_workplan_integrated", "production_release_verified"})))
+        self.assertIn("ProductionMilestones", joined["completed"])
+        self.assertIn("ProductionIntegration", joined["ready"])
         self.assertEqual(state["nodes"]["Production Release"]["depends_on"],
                          ["ProductionIntegration", "Beta Release"])
         self.assertIn("Production Release", state["blocked"])

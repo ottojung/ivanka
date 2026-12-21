@@ -92,6 +92,36 @@ class ReadbackTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "campaign digest"):
             readback.collect(self.root, **dict(kwargs, campaign_sha="e"*64))
 
+    def test_rival_ram_remeasure_plan_is_a_calibration_readback(self):
+        p = self.root / "campaign.json"
+        (self.root / "case-a").mkdir()
+        plan = self.root / "plan.json"
+        plan.write_text(json.dumps({"schema": readback.rival_ram_remeasure.SCHEMA}))
+        self.args["plan_sha"] = readback.sha256(plan)
+        self.campaign["calibration_plan_sha256"] = self.args["plan_sha"]
+        p.write_text(json.dumps(self.campaign))
+        measured = {"case": "case-a", "status": "verified", "meets_admission": True}
+        kwargs = dict(campaign_sha=readback.sha256(p), plan_path=plan,
+                      parent_root=self.root, **self.args)
+        with patch.object(readback.execution, "load_plan", return_value={}), \
+                patch.object(readback, "verify_attempt", return_value=measured):
+            report = readback.collect(self.root, **kwargs)
+        self.assertEqual(report["schema"], readback.SCHEMA)
+        self.assertEqual(report["records"], [measured])
+        self.assertEqual(report["pending"], ["case-b"])
+
+    def test_plan_tool_roster_is_enforced(self):
+        folder = self.root / "case-a/result/case-a"
+        folder.mkdir(parents=True)
+        plan = {"plan_sha256": "c" * 64,
+                "cases": {"case-a": {"case_id": "case-a", "tools": ["megahit"]}}}
+        (folder / "case.json").write_text(json.dumps({"case_id": "case-a",
+                                                      "role": "calibration"}))
+        binding = {"tool": "spades", "attestation_sha256": "d" * 64}
+        with patch.object(readback, "check_prepared", return_value=binding), \
+                self.assertRaisesRegex(ValueError, "authorize"):
+            readback.verify_attempt(self.root / "case-a", {}, "case-a", plan, tool="spades")
+
     def test_unsealed_case_without_receipt_cannot_be_witness(self):
         with patch.object(readback, "check_prepared", side_effect=AssertionError("unexpected")):
             self.assertIsNone(readback.verify_attempt(self.root, {}, "case-a", {}, tool="ivanka"))

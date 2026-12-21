@@ -13,6 +13,7 @@ from benchmarks.uncovered_scoring import evaluate
 from . import calibration_execution as execution
 from . import calibration_rival as rivals
 from . import p1_synthetic_readback as historical
+from . import rival_ram_remeasure
 from .p1_bounded_pilot_runner import build_command
 from .p1_full464_controller import DEFAULT_DATA, DEFAULT_TIMER, PINS, sha256
 from .p1_synthetic_cohort import terminal_cid
@@ -106,6 +107,9 @@ def verify_attempt(home, campaign, case, plan, *, tool, timer=Path(DEFAULT_TIMER
     binding = check_prepared(home, campaign, case, plan, tool=tool)
     row = execution.read(folder / "case.json")
     entry = plan["cases"][case]
+    allowed = entry.get("tools")
+    require(allowed is None or tool in allowed,
+            "calibration plan does not authorize this tool")
     expected = {"plan_sha256": plan["plan_sha256"], **entry}
     if binding is not None:
         expected["frozen_rival"] = binding
@@ -180,7 +184,8 @@ def collect(root, *, campaign_sha, plan_path, plan_sha, parent_root, tool, sourc
     from . import fresh_seed_experiment
     plan_doc = execution.read(plan_path)
     require(sha256(plan_path) == plan_sha, "readback plan digest differs")
-    require(plan_doc["schema"] in (execution.SCHEMA, fresh_seed_experiment.SCHEMA), "unknown readback plan schema")
+    require(plan_doc["schema"] in (execution.SCHEMA, fresh_seed_experiment.SCHEMA,
+                                   rival_ram_remeasure.SCHEMA), "unknown readback plan schema")
     experiment = plan_doc["schema"] == fresh_seed_experiment.SCHEMA
     records, pending, deferred = [], [], []
     for case in selected:

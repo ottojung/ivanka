@@ -24,19 +24,22 @@
 > Historical 400-case pipelines, source identities and raw scores
 > remain separately inspectable, but can never count as v6.
 >
-> **November 17, 2026 scientific v5 restart:** The default HXB2
+> **Historical: November 17, 2026 scientific v5 restart (superseded by
+> v6 above).** The default HXB2
 > generator has been redesigned (matched biological truths across
 > read-stress families, empirically aggregated per-cycle quality,
 > sparse 3–24× depth, modeled insert mixtures, and tie-aware 50:50
-> evaluation). The new cohort must be regenerated and all 400 × 7
-> integrated MiCall arms rerun. Old v1/v2/v3/v4 records are **historical
-> only**, not evidence for v5 qualification. The current source code
+> evaluation). That 400-case v5 cohort was regenerated and later carried
+> unchanged into v6's 25 original families. Old v1/v2/v3/v4/v5 records are
+> **historical only**, not evidence for v6 qualification. The current source code
 > supports a distinct seed-900–903 holdout, reserved for post-freeze
-> evaluation. See [scientific v5](../../docs/scientific-synthetic-v5.md).
-> The new per-arm limits are 50 minutes and 5 GiB.
+> evaluation. See [scientific v5](../../docs/scientific-synthetic-v5.md)
+> (historical). Its 50-minute / 5 GiB per-arm limits are superseded by
+> 2,400 seconds / 4,000,000,000 bytes (see AGENTS.md).
 
 
-**Current execution order (November 18):** First finish the 198 physical
+**Historical execution order (November 18):** This order was used to
+measure the 662 cases for the first releases. First finish the 198 physical
 samples for all six non-Ivanka assemblers, including their eligible frozen
 resource retries. Next complete those **same six assemblers on all 464
 synthetic cases**. Only then run Ivanka, physical 198 first and synthetic
@@ -55,12 +58,13 @@ HXB2/other-HIV-subtype homologous recombinants**, optionally with
 ≤5% uniformly random, untargeted substitutions. **Generic random
 A/C/G/T genomes are forbidden.** The legacy v1 generic-random generator and its 400-case dataset are
 **historical diagnostics only**; the default generator is HXB2-derived.
-A previous source-pinned 400-case cohort was generated and verified,
-but the replacement scientific v5 cohort is **not yet fully generated or
-qualified**. The **full MiCall-integrated synthetic comparison** and
-its final independent qualification remain incomplete. The
-Assembler Bench Pages report exists at `/bench/` for verified
-historical real-run evidence; no synthetic PASS is claimed.
+The earlier source-pinned 400-case cohorts (including scientific v5) are
+historical. The current synthetic cohort is the 464-case
+[scientific v6](../../docs/scientific-synthetic-v6.md) cohort; together
+with the 198 physical inputs it forms the 662 cases measured by the
+full MiCall-integrated comparison. Release `v0.1.0-beta.1` passed
+P0–P5 on all 662 cases, with its certificate on the `benchmark-data`
+branch. The Assembler Bench Pages report is at `/bench/`.
 
 **MiCall source requirement:** Every assembler's MiCall integration
 and all MiCall benchmark containers must be committed, built and pinned
@@ -350,9 +354,8 @@ python3 -m benchmarks.expanded.micall_synthetic \
 ```
 
 `--limit 1` is a diagnostic development smoke **only**, never a
-passing 400-case run. The complete seven-way MiCall result, both
-cohort-stratified strict all-r Ψ metrics and the public Pages report
-are still unqualified.
+passing run. Qualification uses the full 464-case v6 cohort and the
+198 physical inputs.
 
 The synthetic cohort additionally needs independent HXB2 ancestry
 validation; old random-genome cohort scores remain ineligible. Passing a local combine step

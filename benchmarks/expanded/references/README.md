@@ -125,7 +125,10 @@ confirmation does **not** prove any seven-way dominance, all-r Ψ
 acceptance, or guaranteed success on other v4 families. A completely
 fresh, source-pinned v4 run and independent gate must establish that.
 
-## Scientific v5 input replacement (November 17, 2026)
+## Historical: scientific v5 input replacement (November 17, 2026)
+
+Superseded by the v6 section below; only the v6 464-case cohort is
+eligible for qualification now.
 
 The previous v4 high-depth cohort and its SHA256 identity remain frozen
 historical input. The redesigned synthetic v5 generator uses the same
@@ -137,11 +140,11 @@ records per mate per library, first 150 read cycles; no identifiers or bases).
 The reproducible *quality-only* reducer is
 `benchmarks/expanded/derive_quality_profile.py`.
 
-Only a new v3-schema 400-case cohort with ordinary 10,000-pair samples,
-3/6/12/24× low-depth cases and an independent validator certificate is
-eligible for renewed qualification; see
-[scientific synthetic v5](../../../docs/scientific-synthetic-v5.md).
-No v5 generated FASTQ/results SHA256 is claimed until generation finishes.
+At the time, a new v3-schema 400-case cohort with ordinary 10,000-pair
+samples, 3/6/12/24× low-depth cases and an independent validator
+certificate was required for renewed qualification; see
+[scientific synthetic v5](../../../docs/scientific-synthetic-v5.md)
+(historical). That cohort's 25 families carry unchanged into v6.
 
 
 ## v6: Mixed HCV/HIV and HCV/V3 benchmark truths (November 17, 2026)

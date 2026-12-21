@@ -468,7 +468,9 @@ PARALLEL_GUARD_DIGESTS = {
     'fail_closed_guard/p1_harness.py': 'b42b8882966196639cdaaa3a11afdcca37953e4f5f0bee531e0de403a4bc3e87',
     'fail_closed_guard/teardown.py': 'ccead4431bec33bc0c83d509c4b0367e056c027cffbe5ad7bdfdb78fba842be7',
     'fail_closed_guard/resource_pool.py': '0861fc46cfaf87ab8c55d65f98c1d3caf91a1405eebc28010c5c9eb976733dbd',
-    'fail_closed_guard/resource_budget.py': '1dce75149d4a5dfe31212c92cc9eb9286f2f443ec46a93328a11581a5ca93dfd',
+    # Measured-admission split: the 4 GB per-arm cap, guard limit and every
+    # arm profile are unchanged; only the capacity charge may be lower.
+    'fail_closed_guard/resource_budget.py': 'a201ba2afc6782a3ec85680d246bfe94e55fd69a86517d740ad6914da44e6dfd',
     'fail_closed_guard/parallel_spawn_permit.py': '5a0b23cbb5911db277bf6a186aa6492c2ab0f6cfeb2d9b510f5fe2b47314b743',
     'fail_closed_guard/parallel_p1_reservation.py': 'bcb34a0ad232be0a7b439f891bfa37508be18909036159b6383f41681716bcec',
     'fail_closed_guard/parallel_recovery.py': '8e2140cea2a90063be3ac0803e2ac049b19525f385b7b23aad0249725054ecb1',

@@ -240,10 +240,41 @@ def _attempts(root, tool, case):
             receipts / "attempts" / stem)
 
 
+def _receipt_index(root):
+    """The canonical receipt index, required before a case is called untouched.
+
+    ``px_cohort_scheduler._load_index`` treats a missing index as an empty
+    history for historical pools. That is not safe for selection: when the
+    receipts tree is unavailable (a lost or binned store), every case would
+    look untouched and the recorded "first untouched" reason would be false.
+    """
+    path = sched.index_path(root)
+    try:
+        raw = path.read_bytes()
+    except OSError as exc:
+        raise CanaryError("PX receipt index is unavailable; cannot prove a "
+                          "case untouched") from exc
+    try:
+        data = json.loads(raw)
+    except ValueError as exc:
+        raise CanaryError("PX receipt index is invalid; cannot prove a case "
+                          "untouched") from exc
+    if (not isinstance(data, dict)
+            or data.get("schema") != sched.INDEX_SCHEMA
+            or not isinstance(data.get("entries"), dict)):
+        raise CanaryError("PX receipt index is invalid; cannot prove a case "
+                          "untouched")
+    return data["entries"]
+
+
 def _untouched_case(cases, root, tool):
+    entries = _receipt_index(root)
     for case in cases:
+        identifier = sched.receipt_id(dict(tool_id=tool, cohort=case.cohort,
+                                          alias=case.alias))
         receipt, attempts = _attempts(root, tool, case)
-        if (not receipt.exists() and not receipt.is_symlink()
+        if (identifier not in entries
+                and not receipt.exists() and not receipt.is_symlink()
                 and not any(attempts.parent.glob(
                     attempts.name + ".attempt-*.json"))):
             return case

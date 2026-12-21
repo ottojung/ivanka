@@ -46,6 +46,14 @@ class FakeSource:
         return list(self._cases[cohort])
 
 
+def write_receipt_index(root, entries=None):
+    """The canonical pool receipt index the canary selection must read."""
+    receipts = Path(root) / "receipts"
+    receipts.mkdir(parents=True, exist_ok=True)
+    (receipts / "index.json").write_text(json.dumps(
+        {"schema": px_canary.sched.INDEX_SCHEMA, "entries": entries or {}}))
+
+
 class TestCanaryPlan(unittest.TestCase):
     def setUp(self):
         self.plan = px_canary.load_plan(CANARY, lineage_path=LINEAGE)
@@ -284,6 +292,7 @@ class TestCanaryPlan(unittest.TestCase):
     def test_contract_selection_prefers_a_verifiable_prior_failure(self):
         root = Path(self.tmp.name) / "pool"
         (root / "receipts" / "attempts").mkdir(parents=True)
+        write_receipt_index(root)
         physical = [FakeCase("PX-R%03d" % i, "physical", self.tmp.name)
                     for i in (1, 2, 3, 4)]
         synthetic = [FakeCase("PX-H%03d" % i, "synthetic", self.tmp.name)
@@ -379,6 +388,7 @@ class TestCanaryPlan(unittest.TestCase):
     def test_untouched_case_skips_a_dangling_receipt_symlink(self):
         root = Path(self.tmp.name) / "dangling-pool"
         (root / "receipts" / "attempts").mkdir(parents=True)
+        write_receipt_index(root)
         first = FakeCase("PX-H001", "synthetic", self.tmp.name)
         second = FakeCase("PX-H002", "synthetic", self.tmp.name)
         (root / "receipts" / "unicycler-synthetic-PX-H001.json").symlink_to(
@@ -387,12 +397,55 @@ class TestCanaryPlan(unittest.TestCase):
             px_canary._untouched_case([first, second], root,
                                       "unicycler").alias, "PX-H002")
 
+    def test_untouched_case_refuses_when_the_receipt_index_is_unavailable(self):
+        # A lost or binned receipts tree must not make every case look
+        # untouched: the "first untouched" claim needs the canonical index.
+        root = Path(self.tmp.name) / "no-index-pool"
+        (root / "receipts" / "attempts").mkdir(parents=True)
+        case = FakeCase("PX-H001", "synthetic", self.tmp.name)
+        with self.assertRaisesRegex(px_canary.CanaryError,
+                                    "receipt index is unavailable"):
+            px_canary._untouched_case([case], root, "tadpole")
+
+    def test_untouched_case_refuses_an_invalid_receipt_index(self):
+        root = Path(self.tmp.name) / "invalid-index-pool"
+        (root / "receipts").mkdir(parents=True)
+        case = FakeCase("PX-H001", "synthetic", self.tmp.name)
+        for content in ("not json", json.dumps({"schema": "wrong",
+                                                "entries": {}}),
+                        json.dumps({"schema": px_canary.sched.INDEX_SCHEMA,
+                                    "entries": []}),
+                        json.dumps([]), json.dumps(None)):
+            with self.subTest(content=content):
+                (root / "receipts" / "index.json").write_text(content)
+                with self.assertRaisesRegex(px_canary.CanaryError,
+                                            "receipt index is invalid"):
+                    px_canary._untouched_case([case], root, "tadpole")
+
+    def test_untouched_case_honours_the_index_without_a_receipt_file(self):
+        # The index is the canonical history: an entry there is a measurement
+        # even when the individual receipt file is no longer on disk.
+        root = Path(self.tmp.name) / "indexed-pool"
+        (root / "receipts" / "attempts").mkdir(parents=True)
+        first = FakeCase("PX-H001", "synthetic", self.tmp.name)
+        second = FakeCase("PX-H002", "synthetic", self.tmp.name)
+        identifier = px_canary.sched.receipt_id(
+            dict(tool_id="tadpole", cohort="synthetic", alias="PX-H001"))
+        write_receipt_index(root, {identifier: "f" * 64})
+        self.assertEqual(
+            px_canary._untouched_case([first, second], root,
+                                      "tadpole").alias, "PX-H002")
+        with self.assertRaisesRegex(px_canary.CanaryError,
+                                    "no untouched synthetic case"):
+            px_canary._untouched_case([first], root, "tadpole")
+
     def test_untouched_case_fails_closed_when_every_case_is_measured(self):
         # A fully measured tool has no unspent synthetic case (the current
         # Tadpole admission blocker). The contract must refuse rather than
         # reuse a measured receipt or a retry history for a canary.
         root = Path(self.tmp.name) / "measured-pool"
         (root / "receipts" / "attempts").mkdir(parents=True)
+        write_receipt_index(root)
         case = FakeCase("PX-H001", "synthetic", self.tmp.name)
         receipt = root / "receipts" / "unicycler-synthetic-PX-H001.json"
         attempt = (root / "receipts" / "attempts"
@@ -511,6 +564,7 @@ class TestCanaryPlan(unittest.TestCase):
     def _admission(self, results, operate, evidence):
         baseline = Path(self.tmp.name) / "baseline.json"
         baseline.write_text(json.dumps({"root": self.tmp.name}))
+        write_receipt_index(self.tmp.name)
         binding = ("a" * 64, "c" * 40, "d" * 40)
         with mock.patch.object(px_canary, "_prior_binding",
                                return_value=binding), \
@@ -720,6 +774,7 @@ class TestCanaryPlan(unittest.TestCase):
                              "synthetic": [first, second]})
         baseline = Path(self.tmp.name) / "baseline.json"
         baseline.write_text(json.dumps({"root": self.tmp.name}))
+        write_receipt_index(self.tmp.name)
         operated = []
 
         def operate(registry, baseline, tool, mode, argv, reserve):

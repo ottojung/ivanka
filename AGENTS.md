@@ -376,6 +376,40 @@ to QT0, the retired-instruction floor. Evidence at the decision: on H418
 SPAdes (1,709G) and Ivanka (1,683G) all missed while writing the same 9,057-nt
 genome. QR+, QT+ and every other floor keep all rivals.
 
+## Main carries only measured Ivanka builds
+
+Founder request, 2026-12-21 UTC, after v0.1.0-beta.1: "set up Antonina
+workers ... to constantly improve Ivanka, like basically work on the
+maximization task without violating any of the P0 to P5." The maximization
+task is the QMET! node (Maximize MAG_EXTRA on identical comparator panels).
+This supersedes the promotion rule in the next section wherever they differ.
+
+- Main's Ivanka build tree (`src`, `Cargo.toml`, `Cargo.lock`, `build.rs`,
+  `source_lints`, `tests`, the paths tag binding compares) is always the build
+  tree of a measured source listed in
+  [benchmarks/measured_builds.json](benchmarks/measured_builds.json).
+  `python -m benchmarks.measured_builds check` verifies a commit; on every push
+  to main the canonical suite asserts it
+  (`test_measured_builds.test_main_carries_a_measured_build`). Changes outside the build tree (benchmarks, docs,
+  scripts, site) land on main as before.
+- Ivanka source improvements go on branches from `maxloop/next`, the
+  integration branch. Before one is merged into `maxloop/next` it needs green
+  Rust tests, formatting, the CI clippy set and reference isolation, a native
+  output-identity and metric comparison against the current `maxloop/next` on
+  the cohort inputs (disclosing every changed output), and one independent
+  approving review of the exact commit. Native proxies never claim QMET!.
+- The measuring loop on marceline-dev (s6 service `ivanka-maxloop`, files in
+  `/workspace/ivanka-maxloop`) measures each new `maxloop/next` build tree with
+  one full candidate campaign, publishes it, builds its private evidence and
+  queries the live work graph. It lands that build on main, appends it here and
+  signs the next `v0.1.0-beta.N` tag only when P0, P1, P2, P3, P4, P5, PX,
+  EvidenceAdapter, ReliabilityAudit and DiagnosticValidation are completed and
+  the QMET! objective strictly exceeds the current main build's on the same
+  snapshot and comparator panel. Otherwise main keeps its build, and the
+  verdict with the failing checks is posted on the board for the developers of
+  `maxloop/next` to fix forward or revert.
+- Intent 025 governs every attempt, rerun and count in these campaigns.
+
 ## Main is the current best established assembler
 
 Founder decision, 2026-12-01 UTC: keep the best established Ivanka

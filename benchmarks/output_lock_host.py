@@ -82,12 +82,14 @@ def main(argv=None):
     parser.add_argument("--synthetic-cohort", required=True)
     parser.add_argument("--jobs", type=int, default=min(8, os.cpu_count() or 1))
     parser.add_argument("--timeout", type=int, default=3600)
+    parser.add_argument("--scratch", help="parent folder for the temporary outputs "
+                        "(on a host with a disk cleaner, a folder registered with it)")
     parser.add_argument("--update", action="store_true",
                         help="rewrite the manifest instead of comparing")
     args = parser.parse_args(argv)
     cases = physical_cases(args.physical_spec) + synthetic_cases(args.synthetic_cohort)
     binary = str(Path(args.binary).resolve())
-    with tempfile.TemporaryDirectory(prefix="ivanka-host-lock-") as scratch:
+    with tempfile.TemporaryDirectory(prefix="ivanka-host-lock-", dir=args.scratch) as scratch:
         with ThreadPoolExecutor(args.jobs) as pool:
             actual = list(pool.map(lambda c: run_case(binary, scratch, c, args.timeout), cases))
     if args.update:

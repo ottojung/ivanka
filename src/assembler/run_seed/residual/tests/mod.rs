@@ -7,6 +7,7 @@ use super::rc;
 use super::Reads;
 use super::{append, extend};
 
+mod approx;
 mod containment;
 mod driver;
 mod helpers;

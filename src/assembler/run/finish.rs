@@ -22,17 +22,21 @@ pub(super) fn write(
 ) -> Result<usize, Box<dyn Error>> {
     let super::prepare::Prepared {
         reads,
-        contigs,
-        support,
+        mut contigs,
+        support: mut counts,
         protected,
         rescue,
         phase_variants,
         late_phase_variants,
         mas,
     } = prepared;
-    let pool = reservoir::prepare(standard, &contigs, &support);
+    // Reachable split runs before every downstream consumer (reservoir
+    // pool, selection, residual/rescue appends and native fragments), so
+    // no pool entry or selected contig can carry a composite this reaches.
+    audit::phase_split(&mut contigs, &mut counts, &reads, protected);
+    let pool = reservoir::prepare(standard, &contigs, &counts);
     let extra = (residual, rescue);
-    let (mut contigs, audit) = sequence::select(contigs, support, max, protected, &reads, extra);
+    let (mut contigs, audit) = sequence::select(contigs, counts, max, protected, &reads, extra);
     let count = reservoir::finish(
         out,
         &mut contigs,

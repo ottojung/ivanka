@@ -11,12 +11,20 @@ import json
 from collections import defaultdict
 from pathlib import Path
 
+from benchmarks import work_likelihood_budget_resolution as likelihood_budget
+from benchmarks import work_replacement_rival_cap_failures as cap_failures
 from benchmarks.assembler_bench import branch_data
 from benchmarks.assembler_bench import read_metrics_archive_publication as archive
 from benchmarks.evidence_resolution import obligations, resolve
-from benchmarks import work_likelihood_budget_resolution as likelihood_budget
-from benchmarks import work_replacement_rival_cap_failures as cap_failures
 from benchmarks.qualification_dsl import RIVALS, rational
+from benchmarks.work_candidate_synthetic_diagnostics import (
+    RIVAL_SCHEMA,
+    bind_historical,
+    version_for,
+)
+from benchmarks.work_candidate_synthetic_diagnostics import (
+    records as candidate_records,
+)
 from benchmarks.work_evidence import (
     SCHEMA,
     integrated_versions,
@@ -26,9 +34,6 @@ from benchmarks.work_evidence import (
     read_cohort,
     read_json,
     require,
-)
-from benchmarks.work_candidate_synthetic_diagnostics import (
-    RIVAL_SCHEMA, bind_historical, records as candidate_records, version_for,
 )
 from benchmarks.work_rival_coverage_bundle import proposals as coverage_proposals
 from benchmarks.work_rival_softclip_bundle import proposals as clipping_proposals
@@ -420,8 +425,38 @@ def superseded_batch_members(fresh, panel, cohort, claims=frozenset()):
     return result
 
 
+def revalidate_fact_records(records, existing_records):
+    """Carry already-adopted facts verbatim; never refresh or invent them."""
+    from benchmarks.workplan import FACTS
+
+    existing = {}
+    for record in existing_records or []:
+        if record.get("kind") != "fact":
+            continue
+        name = record.get("name")
+        require(isinstance(name, str) and name, "invalid existing fact record")
+        require(name not in existing, "duplicate existing fact record")
+        existing[name] = record
+    facts = {}
+    for record in records:
+        name = record.get("name")
+        require(isinstance(name, str) and name in FACTS, "unknown fact record")
+        require(name not in facts, "non-unique fact record")
+        require(record.get("verified") is True, "fact must be verified")
+        evidence = record.get("evidence")
+        require(isinstance(evidence, str) and Path(evidence).is_absolute(),
+                "fact evidence path must be absolute")
+        require(Path(evidence).is_file(), "fact evidence missing")
+        require(record == existing.get(name), "changed fact record")
+        facts[name] = record
+    evidences = [record["evidence"] for record in facts.values()]
+    require(len(evidences) == len(set(evidences)), "non-unique fact evidence")
+    return len(facts)
+
+
 def revalidate_records(public, records, *, aligner_sha, aligner_version, reader=None,
-                       version=None, panel=None, cohort=None, evidence=None):
+                       version=None, panel=None, cohort=None, evidence=None,
+                       existing_records=None):
     """Every existing record must be justified by its own cited report.
 
     A frozen rival's replacement-input calibration report is regenerated
@@ -442,7 +477,11 @@ def revalidate_records(public, records, *, aligner_sha, aligner_version, reader=
     grouped = defaultdict(list)
     candidates = defaultdict(list)
     calibration = defaultdict(list)
+    fact_records = []
     for record in records:
+        if record.get("kind") == "fact":
+            fact_records.append(record)
+            continue
         if record.get("tool") == "ivanka":
             require(record["kind"] == "metric" and version is not None,
                     "candidate requires exact version reconciliation")
@@ -461,6 +500,8 @@ def revalidate_records(public, records, *, aligner_sha, aligner_version, reader=
                 "unrelated record needs separate reconciliation: " + str((kind, metric)))
         grouped[(kind, metric, record["evidence"])].append(record)
     counts = defaultdict(int)
+    if fact_records or any(r.get("kind") == "fact" for r in (existing_records or [])):
+        counts["fact"] = revalidate_fact_records(fact_records, existing_records)
     for (kind, metric, reference), old in grouped.items():
         report = report_for(reference)
         if kind == "resolution_batch":
@@ -634,7 +675,8 @@ def prepare(report, evidence, public, *, snapshot, existing_root, out,
     records, superseded = reconcile_superseded(records, panel, cohort)
     counts = revalidate_records(public, records, aligner_sha=aligner_sha,
                                aligner_version=aligner_version, version=version,
-                               panel=panel, cohort=cohort, evidence=evidence)
+                               panel=panel, cohort=cohort, evidence=evidence,
+                               existing_records=old["records"])
     before = resolve(panel, {}, defer_candidate_execution=True)["pending_count"]
     new = {**old, "snapshot": snapshot, "records": records}
     out.mkdir()

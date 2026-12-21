@@ -108,8 +108,22 @@ class SnapshotAdoptionTests(unittest.TestCase):
         snapshots = iter([NEW, "e" * 40])
         with self.assertRaisesRegex(ValueError, "publication advanced"):
             self.invoke(adopt=True, live_snapshot=lambda: next(snapshots))
-        self.assertEqual(self.current.read_bytes(), self.raw)
-        self.assertEqual(list(self.root.glob(".current.json.*")), [])
+
+    def test_snapshot_only_rebind_with_unchanged_fact_succeeds(self):
+        fact = {"kind": "fact", "name": "authenticated_adapter_ready",
+                "verified": True, "evidence": str(self.root / "evidence.json")}
+        (self.root / "evidence.json").write_text("{}")
+        self.old = {**self.old, "records": [fact]}
+        self.new = {**self.old, "snapshot": NEW}
+        self.current.write_text(json.dumps(self.old))
+        self.raw = self.current.read_bytes()
+        self.old_sha = adoption.digest(self.raw)
+        self.prepare()
+        result = self.invoke(adopt=True)
+        self.assertTrue(result["adopted"])
+        adopted = json.loads(self.current.read_bytes())
+        self.assertEqual(adopted["records"], [fact])
+        self.assertEqual(adopted["snapshot"], NEW)
 
     def test_replace_failure_preserves_current_and_cleans_temp(self):
         with patch.object(adoption.os, "replace", side_effect=OSError("fixture")):

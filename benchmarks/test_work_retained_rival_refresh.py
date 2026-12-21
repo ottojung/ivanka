@@ -507,7 +507,7 @@ class RetainedRivalRefresh(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "source/value differs"):
                 revalidate_records({}, [{**s,"value":"11"}], **kw)
             with self.assertRaisesRegex(ValueError, "separate reconciliation"):
-                revalidate_records({}, [{"kind":"fact","name":"other"}], **kw)
+                revalidate_records({}, [{"kind":"note","name":"other"}], **kw)
             with self.assertRaisesRegex(ValueError, "resolution changed"):
                 revalidate_records({}, [{**r,"members":[{"sample":"R002","tool":"iva"}]}], **kw)
 
@@ -540,6 +540,59 @@ class RivalCalibrationRevalidation(unittest.TestCase):
                 patch.object(m, "version_for", lambda evidence, b: {**arm, "tool": "megahit"}):
             with self.assertRaisesRegex(ValueError, "another assembler"):
                 m.revalidate_records({}, rows, evidence={}, **kw)
+
+
+class FactRecordRevalidation(unittest.TestCase):
+    def _fact(self, root, name="authenticated_adapter_ready", verified=True):
+        evidence = root / (name + ".json")
+        evidence.write_text("{}")
+        return {"kind": "fact", "name": name, "verified": verified,
+                "evidence": str(evidence)}
+
+    def test_unchanged_fact_record_passes_snapshot_only_rebind(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            fact = self._fact(root)
+            old = [fact]
+            self.assertEqual(revalidate_records({}, [dict(fact)], aligner_sha="a"*64,
+                                                aligner_version="test", existing_records=old),
+                             {"fact": 1})
+
+    def test_changed_fact_value_is_refused(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            fact = self._fact(root)
+            changed = {**fact, "verified": False}
+            with self.assertRaisesRegex(ValueError, "verified"):
+                revalidate_records({}, [changed], aligner_sha="a"*64,
+                                    aligner_version="test", existing_records=[fact])
+            changed_name = {**fact, "name": "diagnostic_variants_validated"}
+            with self.assertRaisesRegex(ValueError, "changed fact record"):
+                revalidate_records({}, [changed_name], aligner_sha="a"*64,
+                                    aligner_version="test", existing_records=[fact])
+
+    def test_missing_or_non_unique_fact_evidence_is_refused(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            fact = self._fact(root)
+            missing = {**fact, "evidence": str(root / "missing.json")}
+            with self.assertRaisesRegex(ValueError, "evidence missing"):
+                revalidate_records({}, [missing], aligner_sha="a"*64,
+                                    aligner_version="test", existing_records=[fact])
+            shared = str(root / "shared.json")
+            Path(shared).write_text("{}")
+            a = {"kind": "fact", "name": "authenticated_adapter_ready",
+                 "verified": True, "evidence": shared}
+            b = {"kind": "fact", "name": "diagnostic_variants_validated",
+                 "verified": True, "evidence": shared}
+            with self.assertRaisesRegex(ValueError, "non-unique fact evidence"):
+                revalidate_records({}, [a, b], aligner_sha="a"*64,
+                                    aligner_version="test", existing_records=[a, b])
+
+    def test_unrelated_record_still_needs_reconciliation(self):
+        with self.assertRaisesRegex(ValueError, "separate reconciliation"):
+            revalidate_records({}, [{"kind": "note", "name": "other"}],
+                               aligner_sha="a"*64, aligner_version="test")
 
 
 if __name__ == "__main__":

@@ -32,15 +32,3 @@ fn saturating_filter_never_excludes_a_solid_key() {
     }
     assert!(s.maybe_solid(u64::MAX));
 }
-#[test]
-fn only_a_whole_sample_without_solid_kmers_lowers_the_floor() {
-    let read = b"ACGTTGCAAGGCTTACCGATGACCTAGGATCCATGCAAGTCG".to_vec();
-    let seqs: Vec<Vec<u8>> = (0..6)
-        .flat_map(|_| [read.clone(), vec![], read.clone(), vec![]])
-        .collect();
-    let thin = collect(&seqs, false, true);
-    assert_eq!(thin.floor, 5);
-    assert!(!thin.counts.is_empty() && thin.counts.values().all(|&n| n >= 5));
-    let residual = collect(&seqs, false, false);
-    assert_eq!((residual.counts.len(), residual.floor), (0, 15));
-}

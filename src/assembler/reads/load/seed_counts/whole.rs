@@ -2,13 +2,13 @@ use super::{count_sampled_seed_kmers, sampled, solid, thin, HashMap, SeedCounts,
 
 /// Only a whole sample (`thin`) may lower the floor, and only when no k-mer
 /// reaches SOLID, so every deeper sample keeps exactly its former seeds.
+/// The audit keeps every count, so it lowers the floor on the same samples.
 pub(in super::super) fn collect(seqs: &[Vec<u8>], audit: bool, thin: bool) -> SeedCounts {
     let counts = if audit { all(seqs) } else { solid::count(seqs) };
-    if !audit && thin && counts.is_empty() {
-        return SeedCounts {
-            counts: thin::count(seqs),
-            floor: thin::FLOOR,
-        };
+    if thin && !counts.values().any(|&n| n >= SOLID) {
+        let counts = if audit { counts } else { thin::count(seqs) };
+        let floor = thin::FLOOR;
+        return SeedCounts { counts, floor };
     }
     SeedCounts {
         counts,

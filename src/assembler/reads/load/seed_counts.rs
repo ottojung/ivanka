@@ -42,3 +42,5 @@ fn sampled(seqs: &[Vec<u8>]) -> impl Iterator<Item = &[u8]> {
 
 #[cfg(test)]
 mod tests;
+#[cfg(test)]
+mod thin_tests;

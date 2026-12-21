@@ -16,7 +16,7 @@ pub(super) use seed_counts::count_sampled_seed_kmers;
 impl Reads {
     #[cfg(test)]
     pub(crate) fn load(fq1: &str, fq2: &str, max_pairs: Option<usize>) -> io::Result<Self> {
-        Self::load_for_assembly(fq1, fq2, max_pairs, true)
+        Self::load_for_assembly(fq1, fq2, max_pairs, true, true)
     }
 
     pub(crate) fn load_for_assembly(
@@ -24,9 +24,10 @@ impl Reads {
         fq2: &str,
         max_pairs: Option<usize>,
         audit: bool,
+        whole_sample: bool,
     ) -> io::Result<Self> {
         let (seqs, pairs) = pairs::parse_pairs(fq1, fq2, max_pairs, audit)?;
-        let seed_counts = seed_counts::collect(&seqs, audit, true);
+        let seed_counts = seed_counts::collect(&seqs, audit, whole_sample);
         eprintln!(
             "building index for {} read pairs ({} oriented sequences)",
             pairs,

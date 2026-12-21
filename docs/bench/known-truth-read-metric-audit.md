@@ -12,8 +12,9 @@ The final alignment value must match the corresponding signed per-truth
 recovery fraction. Missing alignment, recovery or source-bound evidence
 stays missing. The original pair-sample binding is checked before each
 pairwise ordering. Likelihood is lower-is-better; molecule k-mer recall
-and precision, assembly supported fraction and joint placement fraction
-are higher-is-better diagnostics, not a composite or a qualification gate.
+and precision, assembly supported fraction, joint placement fraction and
+the version 3 junction supported fraction are higher-is-better
+diagnostics, not a composite or a qualification gate.
 
 Run from the repository root:
 
@@ -39,6 +40,33 @@ molecule recall, and 176 each for molecule precision and assembly
 supported fraction. This is descriptive, not a claim that any single
 metric is superior on the complete benchmark. Read support can favor a
 shorter reconstruction and exact matches can miss reads with errors.
+
+### Version 3 junction panel
+
+The version 3 continuity proof adds `junction_supported_fraction`, a
+higher-is-better local junction measure that the version 2 panels never
+included. It is audited in its own panel, individual and common, and is
+deliberately not added to the existing common support or common-all
+panels, whose membership and numbers stay exactly as before. A retained
+version 2 proof has no junction key: that arm is missing from the
+version 3 panel, never a measured zero. Multiplicity and missingness
+follow the same rules as the other panels.
+
+On signed snapshot 752953f (2026-12-21 UTC), every pre-existing panel is
+byte-identical to the audit without the version 3 panel. The new panel
+has no complete arm for the covered stage, because no retained signed
+covered-stage continuity proof carries the junction key at this
+snapshot; that is missing evidence, not a zero. For the uncovered stage
+it has 1,162 complete arms in 134 cases and 4,856 compatible pairs, with
+164 strict reversals against final alignment, 179 same-order pairs, 8
+pairs tied on alignment only, 3,752 tied on junction support only and
+753 tied on both. Mean best-to-worst tie-resolution regret is
+39.27–975.99 alignment points, with an alignment spread in 128 cases;
+115 cases have at least one junction-optimal tied arm that is also
+alignment-best, but only 3 have every such arm alignment-best.
+This is a descriptive readback on one scoring truth with nonrandom
+missingness, not evidence that the junction metric predicts benchmark
+success.
 
 ### Case-balanced ordering and selection regret
 

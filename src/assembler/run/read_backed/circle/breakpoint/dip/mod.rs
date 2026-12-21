@@ -12,6 +12,8 @@ mod index;
 mod locate;
 mod place;
 mod profile;
+#[cfg(feature = "reopened-rotation-experiment")]
+mod rotation;
 #[cfg(test)]
 mod tests;
 use super::{encode, Reads, K};

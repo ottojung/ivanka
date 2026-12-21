@@ -26,10 +26,20 @@ pub(in super::super) fn recover_entries(
             reads,
             native_len.saturating_sub(sequence.len()),
         );
+        let added = entries[0].1.len().saturating_sub(sequence.len());
+        if added > 0 {
+            eprintln!("IVANKA_REOPENED_TERMINAL_WITNESS added={added}");
+        }
         let length = entries[0].1.len();
         if let Some((name, _)) = entries[0].0.rsplit_once(" len=") {
             entries[0].0 = format!("{name} len={length}");
         }
     }
     entries
+}
+
+/// Independently witnessed terminal extension length of a reopened rotation.
+#[cfg(feature = "reopened-rotation-experiment")]
+pub(in super::super) fn witness(sequence: &mut Vec<u8>, reads: &Reads, budget: usize) -> usize {
+    recover(sequence, reads, budget)
 }

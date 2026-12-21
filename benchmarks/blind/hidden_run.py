@@ -59,6 +59,7 @@ def stage(case_dir, r1, r2):
     reads = Path(case_dir) / "reads"
     reads.mkdir(parents=True)
     for source, name in ((r1, "R1.fastq.gz"), (r2, "R2.fastq.gz")):
+        source = Path(source).resolve()  # the container sees no host symlink target
         try:
             os.link(source, reads / name)
         except OSError:

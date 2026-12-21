@@ -1,5 +1,8 @@
 use super::{encode, rc, FastMap, K};
 
+#[cfg(any(feature = "residual-approx-explained", test))]
+mod approx;
+
 /// Exact containment test against the contigs emitted so far.
 pub(super) struct Filter<'a> {
     contigs: &'a [Vec<u8>],
@@ -22,13 +25,25 @@ impl<'a> Filter<'a> {
     }
 
     /// A mate is explained when it, or its reverse complement, occurs
-    /// verbatim in some contig; no approximate match is accepted.
+    /// verbatim in some contig; no approximate match is accepted. The
+    /// `residual-approx-explained` experiment relaxes this to the bounded
+    /// mismatch test in `approx`.
     pub(super) fn contains(&self, read: &[u8]) -> bool {
         if read.is_empty() {
             return false;
         }
         let reverse = rc(read);
-        self.occurs(read) || self.occurs(&reverse)
+        self.forward(read) || self.forward(&reverse)
+    }
+
+    #[cfg(feature = "residual-approx-explained")]
+    fn forward(&self, needle: &[u8]) -> bool {
+        self.approx(needle)
+    }
+
+    #[cfg(not(feature = "residual-approx-explained"))]
+    fn forward(&self, needle: &[u8]) -> bool {
+        self.occurs(needle)
     }
 
     /// Same answer as scanning every contig window: only positions whose

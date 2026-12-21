@@ -1,7 +1,6 @@
 mod gate;
 #[cfg(feature = "haplotype-cluster-experiment")]
 mod haplotype;
-#[cfg(not(feature = "haplotype-cluster-experiment"))]
 mod near_copy;
 #[cfg(all(test, feature = "haplotype-cluster-experiment"))]
 mod tests;

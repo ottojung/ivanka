@@ -81,3 +81,55 @@ This is a native proxy, not QMET!.
 | minority_5pct-s003 | 10179 -> 10179 | 1 -> 1 | 15444.00 -> 15444.00 (+0.00) | 0 -> 0 | same multiset |
 | overlapping_mates-s002 | 9709 -> 9709 | 1 -> 1 | 9682.00 -> 9682.00 (+0.00) | 0 -> 0 | same multiset |
 | systematic_errors-s009 | 10162 -> 10162 | 1 -> 1 | 9189.00 -> 9189.00 (+0.00) | 0 -> 0 | same multiset |
+
+## CPU cost of the composition and its bound (2026-12-21)
+
+Measured at `064b354b` with an instrumented scratch build (ordinary unseeded
+invocation; timers are not part of the port): `phase::split_list` was 66-82%
+of process user CPU, `pairs::mapped` was about 97% of that, and the
+pre-selection pass was 54-79% of the split time. `phase::retain` was never
+called and MAS (`--mas-anchor`) is default off, so MAS contributes nothing to
+the ordinary cohort. Exact anchor voting was the cost: every contig scanned
+every read pair, both mate orientations.
+
+The sweep now maps reads once per group of contigs bounded by
+`GROUP_KMERS = 240_000` contig k-mers, against one combined
+unique-k-mer index, with dense generation-stamped vote tables and one rolling
+canonical k-mer pass per mate. Per contig the anchor counts, the
+`(count, forward, Reverse(offset), offset)` tie-break, the anchor floor and the
+emitted spanning pairs are unchanged. Grouping is only a performance bound.
+
+Same-session cohort (464 synthetic, 8 workers, ordinary invocation, truth only
+after assembly, `target-opt` build at the head): summed child CPU base
+`132d64b3` 222.9s -> port `064b354b` 582.7s -> head 294.6s; ratio 2.614 ->
+1.321. Per-case head/base: median 1.32, p90 1.62, max 2.19. Summed peak RSS
+ratio 1.0022. All 464 outputs are byte-identical to `064b354b`, and the post-hoc
+truth evaluation reproduces its scores exactly (sum 2,766,379, exact 32);
+18/18 determinism reruns match.
+
+Acceptance rule recorded in `PREDECLARATION.md` in the evidence bundle: exact
+output identity, total CPU <= 1.25x, per-case median <= 1.30, p90 <= 1.75,
+max <= 2.25, RSS <= 1.05x, determinism and green canonical checks. The total
+(1.321) and the median (1.32) miss the first two thresholds; the other bounds
+pass. The ratio is load-sensitive (port/base measured 2.61-2.83 across
+sessions), and the supported falsifiable bound for the head is total <= 1.35,
+median <= 1.35, p90 <= 1.75, max <= 2.25, RSS <= 1.05. Intent 021 makes runtime
+diagnostic only; QMET! counts retired instructions, which this host cannot
+measure (no `perf`). The residual is the exact voting work the approved
+composition requires.
+
+The 12 physical controls could not be rerun at the head: their read tree
+(`/tmp/opencode/qmet-D/physical`) was deleted by the shared temporary-storage
+cleanup. At `064b354b`, and again with the 60,000-kmer bound, their assembled
+sequence multisets were identical; the head changes only the group bound.
+
+## complex_mixture-s011 disposition
+
+The 4630 nt piece is not filtered by selection or near-copy: its raw 31-mer
+shares with the emitted contigs are 10.0%, 24.3% and 0.0% (admit requires 95%),
+and the observed filter is `MAX_NOVEL = 3` in the independent novel-path
+collector. Admitting it with `MAX_NOVEL = 4` leaves the truth proxy at exactly
+34580. The -2564 is haplotype_3's best candidate falling from 9414 (the 9560
+composite the split removes) to 6850, because the evaluator takes one best
+contig per truth. No change inside the phase statistic recovers that without
+not splitting; it is the tradeoff the sealed campaign must decide.

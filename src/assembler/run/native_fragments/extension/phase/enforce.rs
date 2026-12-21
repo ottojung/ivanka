@@ -36,18 +36,17 @@ pub(crate) fn split_list(
     protected: usize,
     limit: usize,
 ) {
-    let old = std::mem::take(contigs);
+    let mut old = std::mem::take(contigs);
     let old_counts: Vec<usize> = counts.as_ref().map_or_else(Vec::new, |c| (*c).to_vec());
     let mut new_counts: Option<Vec<usize>> = counts.as_ref().map(|_| Vec::new());
+    let mut judged = super::group::judged(&old, protected, limit, reads).into_iter();
     let mut out: Vec<Vec<u8>> = Vec::with_capacity(old.len());
-    for (i, seq) in old.into_iter().enumerate() {
-        let count = old_counts.get(i).copied().unwrap_or(0);
-        let pcs = (i >= protected && out.len() < limit)
-            .then(|| super::split::pieces(&seq, reads))
-            .unwrap_or_default();
+    for (i, seq) in old.drain(..).enumerate() {
+        let pcs = judged.next().flatten().unwrap_or_default();
         let taken = !pcs.is_empty() && out.len() + pcs.len() <= limit;
         let pcs = if taken { pcs } else { vec![seq] };
         if let Some(cs) = &mut new_counts {
+            let count = old_counts.get(i).copied().unwrap_or(0);
             cs.extend(std::iter::repeat_n(count, pcs.len()));
         }
         out.extend(pcs);

@@ -1,4 +1,4 @@
-use super::pairs::Pair;
+use super::map::Pair;
 
 /// Minimum spanning pairs with enough observed bases on both sides.
 pub(super) const MIN_SPAN: usize = 20;

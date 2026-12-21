@@ -1,5 +1,5 @@
 use super::change::change_point;
-use super::pairs::Pair;
+use super::map::Pair;
 use std::cmp::Reverse;
 use std::collections::HashMap;
 

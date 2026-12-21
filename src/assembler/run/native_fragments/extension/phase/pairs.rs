@@ -1,12 +1,5 @@
-use super::map::Index;
-use super::{choose, rc, Reads};
-
-/// Insert gap allowed between the two mates of a spanning pair.
-pub(super) const MAX_GAP: i64 = 2000;
-
-/// Both mates of one original pair placed on one sequence, in order:
-/// `(left mate, left start, right mate, right start)`.
-pub(super) type Pair<'a> = (&'a [u8], usize, &'a [u8], usize);
+use super::map::{Index, Pair, Votes, MAX_GAP};
+use super::{choose, rc, rolling_canonical_kmers, Reads};
 
 /// Map every original pair once. A pair is kept only when both mates place
 /// in opposite orientations -- a true spanning pair for junctions between
@@ -14,11 +7,16 @@ pub(super) type Pair<'a> = (&'a [u8], usize, &'a [u8], usize);
 pub(super) fn mapped<'a>(seq: &[u8], reads: &'a Reads) -> Vec<Pair<'a>> {
     let index = Index::new(seq);
     let mut out = Vec::new();
+    let mut kmers: Vec<u64> = Vec::new();
+    let mut votes = Votes::default();
     for chunk in reads.seqs.chunks_exact(4) {
-        let (Some(a), Some(b)) = (
-            index.map(&chunk[0], &chunk[1]),
-            index.map(&chunk[2], &chunk[3]),
-        ) else {
+        kmers.clear();
+        kmers.extend(rolling_canonical_kmers(&chunk[0]));
+        let a = index.map(&kmers, chunk[0].len(), &mut votes);
+        kmers.clear();
+        kmers.extend(rolling_canonical_kmers(&chunk[2]));
+        let b = index.map(&kmers, chunk[2].len(), &mut votes);
+        let (Some(a), Some(b)) = (a, b) else {
             continue;
         };
         if a.1 == b.1 {
@@ -32,9 +30,8 @@ pub(super) fn mapped<'a>(seq: &[u8], reads: &'a Reads) -> Vec<Pair<'a>> {
             (second.0, second.1, first.0, first.1)
         };
         let gap = rstart as i64 - (lstart + left.len()) as i64;
-        if gap <= MAX_GAP && gap > -(left.len() as i64) {
-            out.push((left, lstart, right, rstart));
-        }
+        let fits = gap <= MAX_GAP && gap > -(left.len() as i64);
+        out.extend(fits.then_some((left, lstart, right, rstart)));
     }
     out
 }

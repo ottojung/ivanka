@@ -5,7 +5,7 @@ mod mas_tests;
 pub(super) mod phase;
 #[cfg(feature = "residual-fragment-emission")]
 mod residual;
-use super::{rc, represent, rolling_canonical_kmers, Reads};
+use super::{rc, represent, rolling_canonical_kmers, FastMap, Reads};
 #[cfg(feature = "residual-fragment-emission")]
 pub(crate) use residual::residual;
 use std::collections::HashSet;

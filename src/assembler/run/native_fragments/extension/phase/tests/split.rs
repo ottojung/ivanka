@@ -5,9 +5,9 @@ use super::readers::reads;
 use super::{rc, Reads};
 
 fn assert_split(contig: &[u8], data: &Reads) -> usize {
-    let pcs = pieces(contig, data);
+    let pcs = pieces(&[contig], data).pop().expect("one piece list");
     assert_eq!(pcs.len(), 2, "composite contig must split once");
-    assert_eq!(pcs.concat(), contig, "pieces are exact substrings");
+    assert_eq!(pcs.concat(), contig.to_vec(), "pieces are exact substrings");
     pcs[0].len()
 }
 

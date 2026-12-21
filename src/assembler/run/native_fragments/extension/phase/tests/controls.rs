@@ -4,7 +4,10 @@ use super::readers::{discordant, reads, sparse};
 use super::Reads;
 
 fn assert_unchanged(contig: &[u8], data: &Reads) {
-    assert_eq!(pieces(contig, data), vec![contig.to_vec()]);
+    assert_eq!(
+        pieces(&[contig], data).pop().expect("one list"),
+        vec![contig.to_vec()]
+    );
 }
 
 #[test]

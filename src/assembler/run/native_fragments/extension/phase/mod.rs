@@ -1,8 +1,7 @@
 mod breakpoints;
 mod change;
 mod enforce;
-#[cfg(test)]
-mod fixtures;
+mod group;
 mod map;
 mod pairs;
 mod score;
@@ -10,7 +9,7 @@ mod split;
 #[cfg(test)]
 mod tests;
 
-use super::{choose, rc, rolling_canonical_kmers, Reads};
+use super::{choose, rc, rolling_canonical_kmers, FastMap, Reads};
 
 /// Candidate filter for extension, recycle and fill consumers. Callers
 /// recompute it after every contig mutation (see those call sites).

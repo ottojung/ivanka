@@ -12,8 +12,9 @@ pub(super) fn assemble_deep(
 ) {
     let mut deep = reads
         .seed_counts
+        .counts
         .iter()
-        .filter(|(_, count)| **count >= 15)
+        .filter(|(_, count)| **count >= reads.seed_counts.floor)
         .map(|(&seed, &count)| (seed, count))
         .collect::<Vec<_>>();
     deep.sort_unstable_by(|a, b| b.1.cmp(&a.1).then_with(|| a.0.cmp(&b.0)));

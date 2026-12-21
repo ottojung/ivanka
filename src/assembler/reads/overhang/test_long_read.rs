@@ -15,7 +15,7 @@ fn long_read_extends_across_ambiguous_suffix_without_losing_its_anchor() {
         index: build_index(&seqs),
         seqs,
         max_read_len: read.len(),
-        seed_counts: HashMap::new(),
+        seed_counts: Default::default(),
         overhang_cache: Default::default(),
         overlength_rejections: Default::default(),
     };

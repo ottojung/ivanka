@@ -20,7 +20,7 @@ pub(super) fn count(seqs: &[Vec<u8>]) -> HashMap<u64, u32> {
         });
     }
     drop(sketch);
-    counts.retain(|_, n| *n >= 15);
+    counts.retain(|_, n| *n >= super::SOLID);
     counts.shrink_to_fit();
     counts
 }

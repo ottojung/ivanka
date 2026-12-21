@@ -10,7 +10,7 @@ pub(super) use dna::{
     MAX_EXTENSION,
 };
 pub(super) use input::fasta_seeds;
-pub(super) use types::Reads;
+pub(super) use types::{Reads, SeedCounts};
 #[cfg(test)]
 mod test_input;
 #[cfg(test)]

@@ -15,7 +15,7 @@ pub(super) fn assemble_primary(
     let mut alternates = Vec::<(Vec<u8>, usize)>::new();
     let mut walked = Walked::default();
     for (seed, count) in candidates {
-        if attempted >= primary_limit || count < 15 {
+        if attempted >= primary_limit || count < reads.seed_counts.floor {
             break;
         }
         // A seed inside an accepted haplotype-length contig re-walks that

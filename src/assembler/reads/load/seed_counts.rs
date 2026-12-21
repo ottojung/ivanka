@@ -1,7 +1,10 @@
-use super::{HashMap, K};
+use super::{HashMap, SeedCounts, K, SOLID};
 mod sketch;
 mod solid;
+mod thin;
+mod whole;
 use sketch::Sketch;
+pub(super) use whole::collect;
 
 fn visit(read: &[u8], mut emit: impl FnMut(u64)) {
     let (mut f, mut r, mut valid) = (0u64, 0u64, 0usize);
@@ -35,17 +38,6 @@ fn sampled(seqs: &[Vec<u8>]) -> impl Iterator<Item = &[u8]> {
     seqs.chunks_exact(4)
         .take(50000)
         .flat_map(|p| [p[0].as_slice(), p[2].as_slice()])
-}
-
-pub(super) fn collect(seqs: &[Vec<u8>], audit: bool) -> HashMap<u64, u32> {
-    if !audit {
-        return solid::count(seqs);
-    }
-    let mut counts = HashMap::new();
-    for read in sampled(seqs) {
-        count_sampled_seed_kmers(read, &mut counts);
-    }
-    counts
 }
 
 #[cfg(test)]

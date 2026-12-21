@@ -12,7 +12,7 @@ fn internal_seed_overhang_can_extend() {
     let reads = Reads {
         seqs: vec![read],
         index: index.into_iter().collect(),
-        seed_counts: HashMap::new(),
+        seed_counts: Default::default(),
         max_read_len,
         overhang_cache: Default::default(),
         overlength_rejections: Default::default(),

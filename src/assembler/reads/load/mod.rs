@@ -2,7 +2,7 @@ use super::dna::{rc, K};
 use super::fastq::{mate_headers, FastqSeqReader};
 use super::index::build_index;
 use super::input::read_open;
-use super::types::Reads;
+use super::types::{Reads, SeedCounts, SOLID};
 use std::collections::HashMap;
 use std::io;
 
@@ -26,7 +26,7 @@ impl Reads {
         audit: bool,
     ) -> io::Result<Self> {
         let (seqs, pairs) = pairs::parse_pairs(fq1, fq2, max_pairs, audit)?;
-        let seed_counts = seed_counts::collect(&seqs, audit);
+        let seed_counts = seed_counts::collect(&seqs, audit, true);
         eprintln!(
             "building index for {} read pairs ({} oriented sequences)",
             pairs,
@@ -37,7 +37,7 @@ impl Reads {
         eprintln!(
             "index built: {} keys, {} distinct sampled seed kmers",
             index.len(),
-            seed_counts.len()
+            seed_counts.counts.len()
         );
         Ok(Self {
             seqs,

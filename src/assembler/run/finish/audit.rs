@@ -36,7 +36,7 @@ pub(super) fn select(
         supporting_counts,
         max,
         protected_seed_count,
-        &reads.seed_counts,
+        &reads.seed_counts.counts,
         Some(&reads.seqs),
     )
 }

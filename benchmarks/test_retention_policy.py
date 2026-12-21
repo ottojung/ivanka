@@ -343,3 +343,113 @@ class VisualRetirementTests(unittest.TestCase):
             self.assertEqual(report["removed_image_directories"], 2)
             self.assertTrue((base / "arm").is_dir())
             self.assertFalse((base / "arm" / "plots").exists())
+
+
+class VisualRetirementBoundaryTests(unittest.TestCase):
+    """Refusal and replay boundaries of nested visual cleanup."""
+
+    def test_mixed_case_visuals_are_retired_without_pruning_nonempty_directories(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            arm = Path(tmp).resolve() / "arm"
+            deep = arm / "diagnostics" / "deep"
+            deep.mkdir(parents=True)
+            (deep / "REPORT.PDF").write_bytes(b"%PDF-1.4\n")
+            (deep / "plot.SVG").write_text("<svg/>")
+            kept = arm / "diagnostics" / "kept.json"
+            kept.write_text("{}\n")
+            report = r.remove_visuals(arm)
+            self.assertEqual(report["removed_images"], 2)
+            self.assertFalse(deep.exists())
+            self.assertTrue((arm / "diagnostics").is_dir())
+            self.assertEqual(kept.read_text(), "{}\n")
+
+    def test_remove_visuals_refuses_a_symlinked_or_non_directory_arm(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            base = Path(tmp).resolve()
+            target = base / "target"
+            target.mkdir()
+            (target / "plot.png").write_bytes(b"\x89PNG")
+            linked = base / "linked"
+            linked.symlink_to(target, target_is_directory=True)
+            with self.assertRaisesRegex(ValueError, "unsafe benchmark output"):
+                r.remove_visuals(linked)
+            self.assertTrue((target / "plot.png").exists())
+            regular = base / "regular"
+            regular.write_text("not a directory")
+            with self.assertRaisesRegex(ValueError, "unsafe benchmark output"):
+                r.remove_visuals(regular)
+
+    def test_tampered_seal_sidecar_refuses_before_visual_removal(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            arm = Path(tmp).resolve() / "arm"
+            arm.mkdir()
+            final = arm / "nuc.csv"
+            final.write_text("counts\n")
+            nested = arm / "plots"
+            nested.mkdir()
+            pdf = nested / "figure.pdf"
+            pdf.write_bytes(b"%PDF-1.4\n")
+            source = {"image_id": "a" * 64}
+            seal, sidecar = r.seal_terminal_evidence(
+                arm, {"metrics": {"outputs": {
+                    "nuc.csv": {"sha256": r._hash(final)}}}}, source)
+            sidecar.write_text("0" * 64 + "\n")
+            with self.assertRaisesRegex(r.RetentionGateError,
+                                        "terminal evidence hash mismatch"):
+                r.terminal_retire(arm, evidence_path=seal,
+                                  source_hashes=source, container_dead=True,
+                                  compress_tables=False)
+            self.assertTrue(pdf.exists())
+            self.assertEqual(final.read_text(), "counts\n")
+
+    def test_symlinked_scratch_root_is_refused_before_promotion_or_deletion(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            base = Path(tmp).resolve()
+            arm = base / "arm"
+            arm.mkdir()
+            real = base / "real_scratch"
+            real.mkdir()
+            reads = real / "reads.fastq"
+            reads.write_text("@r\nA\n+\n#\n")
+            (arm / "scratch").symlink_to(real, target_is_directory=True)
+            final = arm / "nuc.csv"
+            final.write_text("counts\n")
+            source = {"image_id": "a" * 64}
+            seal, _ = r.seal_terminal_evidence(
+                arm, {"metrics": {"outputs": {
+                    "nuc.csv": {"sha256": r._hash(final)}}}}, source)
+            with self.assertRaisesRegex(ValueError, "unsafe benchmark scratch"):
+                r.terminal_retire(arm, evidence_path=seal,
+                                  source_hashes=source, container_dead=True,
+                                  compress_tables=False)
+            self.assertTrue(reads.exists())
+            self.assertTrue((arm / "scratch").is_symlink())
+            self.assertEqual(final.read_text(), "counts\n")
+
+    def test_terminal_retire_replay_after_visual_pruning_removes_nothing(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            arm = Path(tmp).resolve() / "arm"
+            arm.mkdir()
+            final = arm / "nuc.csv"
+            final.write_text("counts\n")
+            nested = arm / "plots" / "deep"
+            nested.mkdir(parents=True)
+            (nested / "figure.pdf").write_bytes(b"%PDF-1.4\n")
+            source = {"image_id": "a" * 64}
+            seal, _ = r.seal_terminal_evidence(
+                arm, {"metrics": {"outputs": {
+                    "nuc.csv": {"sha256": r._hash(final)}}}}, source)
+            first = r.terminal_retire(arm, evidence_path=seal,
+                                      source_hashes=source,
+                                      container_dead=True,
+                                      compress_tables=False)
+            self.assertEqual(first["removed_images"], 1)
+            self.assertFalse((arm / "plots").exists())
+            replay = r.terminal_retire(arm, evidence_path=seal,
+                                       source_hashes=source,
+                                       container_dead=True,
+                                       compress_tables=False)
+            self.assertFalse(replay["retired"])
+            self.assertEqual(replay["removed_images"], 0)
+            self.assertEqual(replay["removed_unlisted_files"], 0)
+            self.assertEqual(final.read_text(), "counts\n")

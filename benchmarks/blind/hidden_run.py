@@ -89,7 +89,7 @@ def run_arm(case_dir, dest, arm, image, timer, env, spawn_timeout=60):
     dest = Path(dest)
     dest.mkdir(parents=True)
     (dest / "bad_cycles.csv").write_text("tile,cycle\n")
-    name = "ivanka-hidden-" + hashlib.sha256(f"{dest}:{image}".encode()).hexdigest()[:18]
+    name = "ivanka-hidden-" + hashlib.sha256(f"{dest}:{image}:{time.time_ns()}".encode()).hexdigest()[:18]
     cidfile = dest.parent / f"{arm}.cid"
     command = runner.build_command(case_dir, dest, image, timer, name, cidfile)
     runner.assert_reference_blind(command)

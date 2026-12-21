@@ -593,6 +593,47 @@ def _recover_unindexed_receipt(root, arm):
     return data
 
 
+def recover_preserved_failure(root, arm, prior):
+    """Finish a retry receipt publication interrupted before the canonical write.
+
+    A retry writes its attempt receipt before the canonical receipt and index.
+    If the process stops between those writes, the canonical receipt still
+    names the previous attempt, and every later dispatch repeats the same
+    retry. Adopt only an already fully validated FAILED next attempt, and only
+    while the exact prior canonical receipt is unchanged: the preserved bytes
+    become canonical verbatim. A successful attempt keeps its separate
+    post-execution diagnostics path. Anything else returns None unchanged.
+    """
+    if (not isinstance(prior, dict)
+            or prior.get("outcome") != "failure"
+            or prior.get("failure_reason") not in INFRASTRUCTURE_FAILURE_REASONS):
+        return None
+    attempt = prior.get("attempt", 1)
+    if attempt >= AUTHORIZED_EXTRA_ATTEMPT:
+        return None
+    with receipt_transaction(root, write=True):
+        if _verify_receipt(root, arm) != prior:
+            return None
+        preserved = attempt_path(root, arm, attempt + 1)
+        if preserved.is_symlink() or not preserved.is_file():
+            return None
+        blob = preserved.read_bytes()
+        try:
+            data = _verified_receipt_data(root, arm, blob,
+                                          hashlib.sha256(blob).hexdigest())
+        except (MissingRetryHistory, ReceiptIntegrityError, ValueError,
+                KeyError, TypeError):
+            # A preserved attempt that cannot be fully validated is not
+            # adoption evidence; leave the canonical receipt untouched.
+            return None
+        if (data.get("attempt") != attempt + 1
+                or data.get("outcome") != "failure"
+                or _json_bytes(data) != blob):
+            return None
+        _write_canonical_receipt(root, arm, data)
+        return data
+
+
 def _receipt_block(exc):
     """Public, precise blocked-arm record for an unattested receipt."""
     row = {"arm": exc.arm, "reason": "receipt_" + exc.reason.replace(" ", "_")}

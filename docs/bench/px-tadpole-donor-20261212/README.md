@@ -177,10 +177,44 @@ The live PX supervisor holds `.global-worker.lock` shared and the standalone
 launcher takes `LOCK_EX` for `--mode build`, so an agent cannot self-grant a
 window; the 2026-12-21 one was granted by the parent owner on V9ro.
 
+## Canary admission state (2026-12-21)
+
+No canary has run, and PX-B cannot mint its admission receipt by itself. At
+2026-12-21T16:04Z the exclusive global worker was held (20/20 non-blocking
+`LOCK_EX` probes busy, active P1/IDBA-UD leases and containers, the armed PX
+supervisor running), two foreign `STOP.<token>` sentinels were present and
+the root `STOP` was absent. A canary window is parent-owned
+(`V9roZ0y80gjXs7WrOCgNbH-moral`), and no grant names one; the only Tadpole
+window grant (`px-tadpole-rebuild-2cfb0336-20261221T1430Z`) explicitly
+excluded the canary.
+
+Even under a granted window the current replacement contract cannot select a
+Tadpole canary. `assembler_bench.px_canary` requires the synthetic canary to
+be the first canonical case with no receipt and no attempt record at all
+(`_untouched_case`), but all 464 synthetic cases already have a Tadpole
+receipt on the measured pilot image `c736c0c3…` (454 success, 10 failure).
+A prototype packet bound to the rebuilt lineage fails read-only with
+`CanaryError: no untouched synthetic case for tadpole`; the physical
+selection succeeds because 12 failed physical receipts exist on `c736c0c3…`.
+The same limitation applies to every fully measured tool, so resolving it is
+a contract decision for the parent owner (escalated to the founder if it
+changes the scientific contract), not a silent code change.
+
+The lineage also records only `donor_image_id` and `final_image_sha256`.
+`px_canary.load_plan` additionally binds `attested_build.final_image_id` and
+`attested_build.final_image_tag`, which the window attestation records but
+the lineage does not yet carry; adding them is a reviewed lineage edit. There
+is no `frozen_tadpole_canary_plan.json`.
+
+Remaining owners: parent `V9roZ0y80gjXs7WrOCgNbH-moral` for the exclusive
+window and the synthetic-case contract decision; PX-B for the reviewed
+lineage/plan packet once those are decided.
+
 ## Non-claims
 
-The donor build and native smoke created no final adapter image, canary,
-arm, registry entry, receipt, lineage field, STOP, lease or frozen-MiCall
-change. `frozen_tadpole_lineage.json` still keeps `donor_image_id` and
-`final_image_sha256` null until the final image exists. All PX arms remain
-NONQUALIFYING.
+The 2026-12-14 donor build and native smoke created no final adapter image,
+canary, arm, registry entry, receipt, lineage field, STOP, lease or
+frozen-MiCall change. The 2026-12-21 window later recorded `donor_image_id`
+and `final_image_sha256` in `frozen_tadpole_lineage.json`; no canary, pilot,
+registry entry or benchmark receipt exists for the rebuilt images. All PX
+arms remain NONQUALIFYING.

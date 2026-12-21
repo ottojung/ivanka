@@ -1,0 +1,75 @@
+# v17 command log (run on marceline-dev, 2026-12-21 UTC)
+
+ROOT=/tmp/opencode/Pcy67QW-x0Ksvf-multiseed-rep-20261221
+REPO=$ROOT/ivanka
+EVD=$ROOT/evidence
+VENV=/workspace/micall-frozen-seven-20261117/bench-ci-venv/bin/python
+
+hostname   # marceline-dev
+
+# isolated clone and branch
+git clone --no-checkout https://github.com/ottojung/ivanka.git $REPO
+cd $REPO
+git fetch origin main work/x0Ksvf-multiseed-empty-v8-20261220
+git checkout -b work/x0Ksvf-multiseed-empty-rep-v17-20261221 84611ffcd90fa224ad65136463558d8efefb45c3
+git rev-parse origin/main   # be7adba73a3144d26e4f70184a7c191d5ba54a83
+sha256sum AGENTS.md docs/intents/021-alignment-ram-qualification.md
+
+# recovery-first: v8 sealed records from its pushed branch, read-only, no arm rerun
+# SEAL.sha256 51 entries each matched the 51 runs.jsonl output digests;
+# summary V PASS binding 12/12 empty 1/12 (24126) catastrophic 2/12 verdict V6-EMPTY-REPLICATED
+
+# predeclaration hash and board post BEFORE any v17 case or arm
+cd $REPO/benchmarks/expanded
+sha256sum PREDECLARATION-multiseed-empty-rep-v17-20261221.md
+# d4ba6398fe145e3226eaa7f09205b5719e3c449687b8509a383d6fb8a57b2be8
+antonina board comment --id x0KsvfS2hPqfj2ZTQlaQW7-cunning \
+  --author agent-Pcy67QWGTJxEb9U8vANhak-standard \
+  --body "$(cat $ROOT/prereg-comment.txt)" --json
+# posted 2026-12-21T18:44:12Z
+git add benchmarks/expanded/PREDECLARATION-multiseed-empty-rep-v17-20261221.md \
+        benchmarks/expanded/PREDECLARATION-multiseed-empty-rep-v17-20261221.sha256
+git commit -S   # ad21baad47af35236c97b99a9da197b7a40d9302
+git push -u origin work/x0Ksvf-multiseed-empty-rep-v17-20261221
+
+# release binaries from 84611ff, CARGO_TARGET_DIR outside the repo
+export CARGO_TARGET_DIR=$ROOT/target CARGO_INCREMENTAL=0
+cargo build --release --bin ivanka
+cargo build --release --bin ivanka --features umi-multimolecule-strand-experiment
+cargo build --release --bin ivanka --features umi-copy-cap-128
+cargo build --release --bin ivanka --features umi-decision-trace
+# copied to $EVD/bin/ivanka-{off,on64,on128,trace}; digests equal the sealed v8 ones
+
+# 147 declared arms (146 cells plus one determinism repeat)
+cd $REPO
+PYTHONPATH=.:benchmarks $VENV -m benchmarks.expanded.multiseed_empty_v17 \
+  --data-root $ROOT/data --out $EVD/out \
+  --off-bin $EVD/bin/ivanka-off --on64-bin $EVD/bin/ivanka-on64 \
+  --on128-bin $EVD/bin/ivanka-on128 --trace-bin $EVD/bin/ivanka-trace
+# on a host kill the identical command is relaunched; digest-verified records are skipped
+
+# seal verified before truth was opened
+cd $EVD/out && sha256sum -c SEAL.sha256
+
+# validation
+cd $REPO
+PYTHONPATH=.:benchmarks $VENV -m unittest benchmarks.test_multiseed_empty_v17
+cargo fmt --check
+cargo test --bin ivanka
+$VENV benchmarks/reference_isolation.py
+
+# bundle digest
+cd $EVD && sha256sum -c SHA256SUMS
+
+# NOTE (2026-12-21 18:47Z): the shared bench-ci-venv path was moved by the
+# janitor during this run. The runner process keeps its loaded interpreter.
+# Later invocations (verifier, scoring) use the archived environment:
+#   /workspace/.janise-bin/8d10c526aec2d469/item/bin/python  (Bio 1.88, numpy 2.5.4)
+PYTHONPATH=.:benchmarks /workspace/.janise-bin/8d10c526aec2d469/item/bin/python \
+  -m benchmarks.expanded.verify_multiseed_empty_v17 --root $ROOT
+
+# NOTE (2026-12-21 19:0xZ): the archived bench-ci-venv was moved again by the
+# janitor, so the resumed runner and all later Python invocations use the
+# stable qai review environment:
+#   /workspace/qai-repo/micall-pr1565-review/.venv/bin/python
+#   (Python 3.12.13, Bio 1.88, numpy 2.5.5)

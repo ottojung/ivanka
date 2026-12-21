@@ -1,0 +1,29 @@
+host: marceline-dev (hostname verified)
+agent: Pcy67QWGTJxEb9U8vANhak-standard
+issue: x0KsvfS2hPqfj2ZTQlaQW7-cunning
+repository: https://github.com/ottojung/ivanka.git
+clone: /tmp/opencode/Pcy67QW-x0Ksvf-multiseed-rep-20261221/ivanka
+branch: work/x0Ksvf-multiseed-empty-rep-v17-20261221
+base: 84611ffcd90fa224ad65136463558d8efefb45c3 (same source base as sealed v8)
+origin/main: be7adba73a3144d26e4f70184a7c191d5ba54a83
+AGENTS.md sha256: 5ff01de0e75562390a06cb3a0b7966b59c7010739f62556832901b695669732c
+docs/intents/021-alignment-ram-qualification.md sha256: 9205af5026c9ea514da49920c5df528c945310be70f961b926ebe315bcada747
+predeclaration: benchmarks/expanded/PREDECLARATION-multiseed-empty-rep-v17-20261221.md
+predeclaration sha256: d4ba6398fe145e3226eaa7f09205b5719e3c449687b8509a383d6fb8a57b2be8
+predeclaration commit: ad21baad47af35236c97b99a9da197b7a40d9302
+board post: 2026-12-21T18:44:12Z (before any v17 case generation or arm)
+cargo: 1.93.0
+rustc: (see COMMANDS.txt)
+CARGO_TARGET_DIR: /tmp/opencode/Pcy67QW-x0Ksvf-multiseed-rep-20261221/target
+CARGO_INCREMENTAL: 0
+
+binaries (built from 84611ff):
+off    6c84df3c57977e3266d44cca62af76886f973d21474271f035c2967ec52e0854
+on64   ada1260455317da412e11b31aa6b8b9f30bb42484f2d4e81054626106f3967b9
+on128  cb335bc8d50d99c33069acd31057b724aaf90a25ce3c8cfadc79b0750c0c814f
+trace  bf40605f328054c25b3bb0544a77e3ad6f0d45ca6c8d6e1b0766be514ccd6d09
+
+The four digests equal the sealed v8 (and v7) binary digests recorded on the
+board (off 6c84df3c, on64 ada12604, on128 cb335bc8, trace bf40605f), so the
+same source and toolchain produced the same binaries as the sealed v8 panel.
+No v8 arm was rerun.

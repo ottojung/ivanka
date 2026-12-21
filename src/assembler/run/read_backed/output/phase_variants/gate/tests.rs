@@ -1,4 +1,4 @@
-use super::{near_copy, rc, two_haplotypes};
+use super::{rc, two_haplotypes};
 
 /// A deterministic pseudo-random sequence, so k-mers do not repeat.
 fn seq(seed: u64, len: usize) -> Vec<u8> {
@@ -16,9 +16,9 @@ fn seq(seed: u64, len: usize) -> Vec<u8> {
 /// Copy of `base` with a substitution every `step` bases.
 fn mutate(base: &[u8], step: usize) -> Vec<u8> {
     let mut out = base.to_vec();
-    out.iter_mut()
-        .step_by(step)
-        .for_each(|b| *b = if *b == b'A' { b'C' } else { b'A' });
+    for i in (0..out.len()).step_by(step) {
+        out[i] = if out[i] == b'A' { b'C' } else { b'A' };
+    }
     out
 }
 
@@ -29,7 +29,8 @@ fn entries(seqs: &[Vec<u8>]) -> Vec<(String, Vec<u8>)> {
 #[test]
 fn two_distinct_full_contigs_skip_novels() {
     let a = seq(1, 2000);
-    assert!(two_haplotypes(&entries(&[a.clone(), mutate(&a, 40)]), &[a]));
+    let b = mutate(&a, 40);
+    assert!(two_haplotypes(&entries(&[a.clone(), b]), &[a]));
 }
 
 #[test]
@@ -49,11 +50,4 @@ fn reverse_duplicate_is_not_a_second_haplotype() {
         &entries(&[a.clone(), rc(&a)]),
         &[mutate(&a, 40)]
     ));
-}
-
-#[test]
-fn near_copy_distinguishes_a_copy_from_a_diverged_path() {
-    let a = seq(4, 2000);
-    assert!(near_copy(&a, &entries(&[mutate(&a, 200)])));
-    assert!(!near_copy(&a, &entries(&[seq(5, 2000)])));
 }

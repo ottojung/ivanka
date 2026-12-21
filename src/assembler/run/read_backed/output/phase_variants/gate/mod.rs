@@ -28,19 +28,6 @@ pub(super) fn two_haplotypes(contigs: &[(String, Vec<u8>)], variants: &[Vec<u8>]
         .any(|(i, a)| full[i + 1..].iter().any(|b| distinct(a, b)))
 }
 
-/// True when at least half of `seq`'s k-mers already occur in one emitted
-/// contig on either strand. A near-copy adds little read-covered sequence but
-/// makes the downstream stitcher align another long contig.
-pub(super) fn near_copy(seq: &[u8], contigs: &[(String, Vec<u8>)]) -> bool {
-    contigs.iter().any(|(_, other)| {
-        let reverse = rc(other);
-        let words: HashSet<&[u8]> = other.windows(K).chain(reverse.windows(K)).collect();
-        let total = seq.windows(K).count();
-        let shared = seq.windows(K).filter(|w| words.contains(w)).count();
-        total > 0 && shared * 2 >= total
-    })
-}
-
 /// True when the shorter contig shares too few k-mers with the longer one.
 fn distinct(a: &[u8], b: &[u8]) -> bool {
     let (short, long) = if a.len() <= b.len() { (a, b) } else { (b, a) };

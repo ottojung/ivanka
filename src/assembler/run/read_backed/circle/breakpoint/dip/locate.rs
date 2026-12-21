@@ -21,8 +21,6 @@ pub(crate) fn locate(sequence: &[u8], overlap: usize, reads: &Reads) -> Option<u
     let coverage = coverage(sequence, reads)?;
     let (low, high) = profile(&coverage, margin)?;
     let cut = (low + high) / 2;
-    #[cfg(feature = "reopened-rotation-experiment")]
-    let cut = super::rotation::choose(sequence, overlap, low, high, reads, cut);
     if cut >= size || repeat_dip(sequence, cut) {
         return None;
     }

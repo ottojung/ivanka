@@ -7,15 +7,12 @@
 mod band;
 mod detect;
 mod fasta;
-#[cfg(all(test, feature = "tandem-homolog-split-experiment"))]
+#[cfg(test)]
 mod tests;
 use super::{rolling_canonical_kmers, FastMap};
 
 /// Rewrite the FASTA at `path`; return the number of contigs it now holds.
 pub(super) fn split(path: &str, written: usize) -> std::io::Result<usize> {
-    if !cfg!(feature = "tandem-homolog-split-experiment") {
-        return Ok(written);
-    }
     let records = fasta::read(path)?;
     let mut out: Vec<(String, Vec<u8>, bool)> = Vec::new();
     for (id, seq) in records {

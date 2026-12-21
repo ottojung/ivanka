@@ -25,7 +25,7 @@ real runs.
 | --- | --- | --- |
 | Cases reconstructed (of 44) | 25 | 40 |
 | Cases with a MiCall consensus | 38 | 40 |
-| Cases where the arm's score is lower than the other's | 18 | 0 |
+| Cases where the arm scores below the other (no consensus counts as below) | 16 | 0 |
 
 - On every clonal case both arms give the same score.
 - On 15 quasispecies cases IVA's consensus covers only part of the genome

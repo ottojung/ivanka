@@ -178,6 +178,28 @@ class V3PairedPanelTests(unittest.TestCase):
         self.assertEqual(covered["individual_panels"]
                          ["v3_joint_placement_fraction"]["complete_arms"], 0)
 
+    def test_v3_paired_key_stays_out_of_common_support_panels(self):
+        # The version 3 paired value is audited in its own common panel. It
+        # must not join the version 2 or version 3 support tuples: that
+        # one-line change would silently alter those panels' membership and
+        # numbers. Both the declared tuples and the summarized panels are
+        # pinned so the intent, not only today's data, is checked.
+        key = audit.V3_PAIRED_SUPPORT[0]
+        self.assertNotIn(key, audit.SUPPORT)
+        self.assertNotIn(key, audit.V3_SUPPORT)
+        result = self._audit(
+            v2_values={"ivanka": {"uncovered": {"values": {"joint_placement_fraction": .25}}}},
+            v3_values={"ivanka": {"uncovered": {"values": {"joint_placement_fraction": .5}}}})
+        uncovered = result["stages"]["uncovered"]
+        self.assertNotIn(key, uncovered["common_support_panel"]["required_metrics"])
+        self.assertNotIn(key, uncovered["common_all_panel"]["required_metrics"])
+        # The version 3 support panel keeps only its junction key; the
+        # paired key lives in its own panel.
+        self.assertEqual(uncovered["common_v3_support_panel"]["required_metrics"],
+                         ["alignment", *audit.V3_SUPPORT])
+        self.assertEqual(uncovered["common_v3_paired_support_panel"]["required_metrics"],
+                         ["alignment", *audit.V3_PAIRED_SUPPORT])
+
     def test_v3_paired_absent_or_non_numeric_is_missing_not_zero(self):
         # No version 3 slot at all, a proof without the key, and a non-numeric
         # value are all missing evidence; none becomes a measured zero.

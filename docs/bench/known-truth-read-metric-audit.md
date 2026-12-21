@@ -109,9 +109,14 @@ panels keep their exact membership and numbers:
 - continuity: `nonredundant_supported_nt`, `longest_supported_segment_nt`
   and `read_word_covered_fraction`, unit nt or fraction, all
   higher-is-better. The first two are the supported lengths the Founder's
-  continuity requirement names; `longest_supported_segment_nt` is also the
-  value the benchmark specification binds to Continuity, so leaving it
-  unaudited was the remaining ground-truth gap.
+  continuity requirement names; the benchmark specification binds
+  Continuity to the [v3 revision of
+  `longest_supported_segment_nt`](read-metrics-continuity-support.md), so
+  leaving it unaudited was the remaining ground-truth gap. Version 3 keeps
+  the version 2 definition of that length unchanged. When a stage retains
+  only a version 2 proof, its version 2 value is still the one consumed
+  here, under the version 2 schema and policy, never relabelled as a
+  version 3 claim.
 - paired consistency version 2: `unique_placement_fraction` (higher),
   `ambiguous_placement_fraction` (lower) and `mate_concordant_fraction`
   (higher).

@@ -13,3 +13,15 @@ assembler. manifest.json pins every file by SHA-256.
   references of the frozen MiCall project catalog.
 - read-profile-2x251-20261221.json: aggregate read statistics of the 198
   physical libraries (benchmarks/realistic/derive_profile.py).
+
+## Cohort v1
+
+`python -m benchmarks.realistic.cohort OUT_DIR` writes 242 cases: eleven
+designs (HIV near-full-length, the HIV V3 amplicon, the HCV NS5b amplicon
+for genotypes 1a to 6a, diploid HLA-B) at depths 5, 13, 30, 100 and 300,
+with 2x251 and 2x301 reads, clonal (seed 0) and as a three-haplotype
+quasispecies at 1% diversity (seed 1), plus one heavily contaminated sample
+per design and read length. Read lengths, per-cycle qualities and amplicon
+insert lengths come from the physical libraries; the parameters that no
+real library calibrated are listed in `model.ASSUMPTIONS` and copied into
+every case manifest.

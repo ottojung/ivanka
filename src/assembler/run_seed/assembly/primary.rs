@@ -17,7 +17,9 @@ pub(super) fn assemble_primary(
         if attempted >= primary_limit || count < 15 {
             break;
         }
-        let seedseq = decode(seed);
+        if super::skip_represented(contigs, seed) {
+            continue;
+        }
         // A k-mer can occur in both a dominant strain and a distinct supported
         // haplotype. Keep independent seed starts rather than treating a
         // previously traversed 31-mer as proof of redundant full contigs.
@@ -25,7 +27,7 @@ pub(super) fn assemble_primary(
         // still cap work and reported output.
         attempted += 1;
         attempted_seeds.insert(seed);
-        let grown = extend_forked(seedseq, &reads, 4, 1);
+        let grown = extend_forked(decode(seed), &reads, 4, 1);
         alternates.extend(grown.alternate);
         late_phase_variants.extend(grown.late_alternates);
         let (seq, support) = (grown.seq, grown.support);
@@ -42,9 +44,7 @@ pub(super) fn assemble_primary(
                 supporting_counts.push(support);
             }
         }
-        if attempted.is_multiple_of(20) {
-            eprintln!("tried {} seeds, accepted {}", attempted, contigs.len());
-        }
+        super::progress(attempted, contigs.len());
     }
     // One phase-preserving alternative represents a minority haplotype;
     // more would crowd the bounded downstream ranking panel.

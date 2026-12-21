@@ -46,5 +46,16 @@ mod tests {
         let contigs = vec![b"ACGT".repeat(10)];
         let inside = rolling_canonical_kmers(&contigs[0]).next().unwrap();
         assert!(represented(&contigs, inside) && !represented(&contigs, u64::MAX));
+        assert!(!super::super::skip_represented(&contigs, inside));
+    }
+
+    #[test]
+    fn the_primary_skip_is_opt_in_and_length_bounded() {
+        let contigs = vec![b"ACGT".repeat(150)];
+        let inside = rolling_canonical_kmers(&contigs[0]).next().unwrap();
+        assert_eq!(
+            super::super::skip_represented(&contigs, inside),
+            cfg!(feature = "primary-represented-seed-skip")
+        );
     }
 }

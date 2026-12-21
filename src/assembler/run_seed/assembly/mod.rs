@@ -9,6 +9,23 @@ mod late_select;
 mod late_tests;
 mod primary;
 mod variants;
+
+fn progress(attempted: usize, accepted: usize) {
+    if attempted.is_multiple_of(20) {
+        eprintln!("tried {} seeds, accepted {}", attempted, accepted);
+    }
+}
+
+/// Seeds inside an accepted haplotype-length contig need no second walk.
+/// Below the 500 nt haplotype floor a different anchor can still extend
+/// through a difficult junction, so short contigs stay eligible.
+fn skip_represented(contigs: &[Vec<u8>], seed: u64) -> bool {
+    cfg!(feature = "primary-represented-seed-skip")
+        && contigs
+            .iter()
+            .any(|c| c.len() >= 500 && rolling_canonical_kmers(c).any(|k| k == seed))
+}
+
 pub(crate) fn assemble_candidates(
     candidates: Vec<(u64, u32)>,
     reads: &Reads,

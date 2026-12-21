@@ -210,12 +210,14 @@ class RemapDispatch:
 
         Exact controller receipt bytes are preserved. Publication is atomic and
         non-overwriting: a canonical remap receipt is immutable evidence.
+        A precreated identical valid canonical receipt is accepted so a crash or
+        service restart after publish-but-before-recording can recover instead of
+        blocking the arm forever. A different or invalid existing receipt fails
+        closed.
         """
         alias = arm["alias"]
         source = attempt_dir / "receipt.json"
         target = self.root / sched.REMAP_RECEIPT_DIR / (alias + ".json")
-        if target.exists():
-            raise ValueError("remap receipt already exists for " + alias)
         blob = source.read_bytes()
         receipt = json.loads(blob)
         # Validate the COMPLETE guarded receipt against the arm before any
@@ -223,15 +225,39 @@ class RemapDispatch:
         # poison the canonical remap receipt directory.
         if sched.verify_remap_receipt_data(receipt, arm) is None:
             raise ValueError("remap receipt fails exact arm binding")
+        if target.exists() or target.is_symlink():
+            return self._recover_existing_receipt(target, arm, alias, blob)
         try:
             sched.publish_immutable_remap_receipt(self.root, alias, blob)
         except FileExistsError as exc:
+            # A concurrent writer won the race; accept only an identical valid
+            # canonical receipt, otherwise fail closed.
+            if target.exists() or target.is_symlink():
+                return self._recover_existing_receipt(target, arm, alias, blob)
             raise ValueError(str(exc)) from exc
         if target.read_bytes() != blob:
             raise ValueError("published remap receipt bytes changed")
         if sched.verify_remap_receipt(self.root, arm) is None:
             raise ValueError("published remap receipt fails exact arm binding")
         return receipt
+
+    def _recover_existing_receipt(self, target, arm, alias, blob):
+        """Accept only an identical, arm-valid existing canonical remap receipt."""
+        if target.is_symlink():
+            raise ValueError("remap receipt already exists for " + alias)
+        try:
+            existing_blob = target.read_bytes()
+        except OSError as exc:
+            raise ValueError("remap receipt already exists for " + alias) from exc
+        if existing_blob != blob:
+            raise ValueError("remap receipt already exists for " + alias)
+        try:
+            existing = json.loads(existing_blob)
+        except (OSError, ValueError, UnicodeError) as exc:
+            raise ValueError("existing remap receipt is invalid for " + alias) from exc
+        if sched.verify_remap_receipt_data(existing, arm) is None:
+            raise ValueError("existing remap receipt is invalid for " + alias)
+        return existing
 
     def __call__(self, arm, case, *, reserve_bytes=None,
                  global_stop_path=None, parallel_request=None):

@@ -247,7 +247,7 @@ Proposed adapter commit `645f32c1` on
 `RuntimeError` naming `HAVE_LIBZ=y` when a gzipped input produced a completed
 zero-read rank, chained to the original `CalledProcessError` when present.
 Plain FASTQ with no reads keeps its generic failure, and successful logs'
-bare "has 0 sequence reads" partition lines are not mistakes for the failure
+bare "has 0 sequence reads" partition lines are not mistaken for the failure
 marker. Six focused tests pass. The recipe
 `docs/bench/px-experimental-recipes/ray-rayplatform-c8d9fe2.json` now records
 the `HAVE_LIBZ=y` make variable and the gzip read probe, enforced by

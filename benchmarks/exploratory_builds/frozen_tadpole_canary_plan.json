@@ -1,0 +1,29 @@
+{
+  "schema": "ivanka.exploratory.frozen-tadpole-canary.v1",
+  "scope": "rebuilt-image plan; no case executed; no slot held; no admission",
+  "lineage_commit": "3fd7f695c378875fd7b3b80ca263601a66476c2f",
+  "lineage_identity_fields": ["tool_script_sha256"],
+  "image_tag": "localhost/ivanka-exploratory-tadpole:3fd7f695c378",
+  "final_image_sha256": "347c11da52052ac405c8eb8c449861c78b7898fd86a95434fc0aca9e05f0074a",
+  "final_image_id": "cf915c1eebfb76496efc9a3c97146500e9dbc155d95d90f2f8e6880dc11a587e",
+  "donor_image_id": "119081fe1f9fa184f194d39cc0290f79e49f28e5b9a3effd67ef32e2a31fd8fe",
+  "donor_image_sha256": "sha256:46f6c9283b6cca59423467a1837c7507f52b65c1b8122543c8f8c593230be0b8",
+  "tool_script_sha256": "2653ea21505d735443b5456b51bc1bab05f75b872f560044f3e255b7299cbff1",
+  "launcher": "assembler_bench.exploratory_runtime.cli",
+  "mode": "pilot",
+  "reserve_bytes": 0,
+  "max_wall_seconds": 2400,
+  "max_sampled_process_tree_rss_bytes": 4000000000,
+  "canaries": {
+    "physical": 1,
+    "synthetic": 1
+  },
+  "case_source": "frozen input manifest selected by the named slot coordinator; no generated, promoted or score-selected inputs",
+  "forbidden_podman_flags": ["-m", "--memory", "--memory-swap", "--net", "--network", "--cgroups", "--cgroupns", "--privileged"],
+  "forbidden_cidfile_prefix": "--cidfile",
+  "required_native_flags": ["--cidfile", "--memory=4000000000", "--network=none"],
+  "pilot_registry_names_this_image": false,
+  "remaining_admission": "one exclusive guarded window plus a PX-B admission receipt, or supervisor dispatch under an armed watchdog; the synthetic case contract is still unresolved because all 464 synthetic cases already have a Tadpole receipt on the measured pilot image",
+  "qualifying": false,
+  "hidden_evidence_free": true
+}

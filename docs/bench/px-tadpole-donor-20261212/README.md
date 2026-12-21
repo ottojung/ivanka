@@ -200,15 +200,16 @@ The same limitation applies to every fully measured tool, so resolving it is
 a contract decision for the parent owner (escalated to the founder if it
 changes the scientific contract), not a silent code change.
 
-The lineage also records only `donor_image_id` and `final_image_sha256`.
-`px_canary.load_plan` additionally binds `attested_build.final_image_id` and
-`attested_build.final_image_tag`, which the window attestation records but
-the lineage does not yet carry; adding them is a reviewed lineage edit. There
-is no `frozen_tadpole_canary_plan.json`.
+The lineage now carries the `attested_build` identities the window recorded
+(`final_image_id`, `final_image_tag` and the donor manifest digest), and
+`frozen_tadpole_canary_plan.json` is the reviewed plan-only packet binding
+them. `px_canary check` still fails at synthetic selection for the reason
+above; the packet is not admission and selects no case.
 
 Remaining owners: parent `V9roZ0y80gjXs7WrOCgNbH-moral` for the exclusive
-window and the synthetic-case contract decision; PX-B for the reviewed
-lineage/plan packet once those are decided.
+window and the synthetic-case contract decision. With both decided, PX-B can
+run exactly one physical and one synthetic canary and hand the result to the
+separate parent-owned registry migration.
 
 ## Non-claims
 

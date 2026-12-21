@@ -133,3 +133,35 @@ collector. Admitting it with `MAX_NOVEL = 4` leaves the truth proxy at exactly
 composite the split removes) to 6850, because the evaluator takes one best
 contig per truth. No change inside the phase statistic recovers that without
 not splitting; it is the tradeoff the sealed campaign must decide.
+
+## Independent replication and phase precision (2026-12-21)
+
+A second same-session cohort at `2e3d4a1c` (fresh isolated clone, own release
+builds of base `132d64b3`, port `064b354b` and the head, 8 workers, ordinary
+invocation, truth only after assembly) reproduces both the CPU reduction and
+the exact output identity: summed child CPU base 231.5s -> port 613.8s
+(2.652x) -> head 312.4s (1.350x); per-case head/base median 1.34, p90 1.71,
+max 2.40; summed peak RSS ratio 0.9994; 464/464 head outputs are byte-identical
+to the port and the same 22 differ from base. With the first run (1.321x) this
+puts the total near 1.33-1.35; it misses the 1.25 predeclared bound, and the
+2.40 worst case misses the 2.25 bound in this run. The ratio is load-sensitive
+and Intent 021 makes runtime diagnostic, so the residual is disclosed rather
+than retuned. The 12 physical controls remain unavailable: their read tree was
+deleted by shared temporary-storage cleanup.
+
+Two focused tests pin the new grouped path beyond the original two-contig case:
+a flat index whose start passes the 16-bit boundary still resolves exact
+occurrences (the packed head keeps start and run length in separate 16-bit
+fields), and a contig set large enough to need several groups maps exactly as
+the single-contig scan.
+
+Post-hoc phase precision on the 22 changed synthetic cases (truth opened only
+after assembly): the trace shows 33 split events. Local alignment of the
+emitted pieces to hidden truth separates two truths in only 5; the
+complex_mixture-s011 cut at 4630 is not one of them (both pieces match
+haplotype_3), and the clonal-s009 control also splits (68/236 one-sided-dirty,
+28.8%). Dirty fraction, dirty direction and span overlap completely between
+the 5 and the other 28, and the previously predeclared
+divergence-relative variant was NO-GO on its own panel. Tightening the armed
+cell from this evidence would be tuning, not a supported fix; the sealed
+campaign remains the decision point.

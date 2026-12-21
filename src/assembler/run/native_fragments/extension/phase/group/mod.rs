@@ -1,6 +1,8 @@
 mod build;
 mod scan;
 mod votes;
+#[cfg(test)]
+mod tests;
 
 use super::map::{Index, Pair, MAX_GAP, MIN_ANCHOR};
 use super::split;

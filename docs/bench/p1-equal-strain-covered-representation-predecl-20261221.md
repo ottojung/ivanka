@@ -16,6 +16,20 @@ Status: **predeclaration only**. No normal P1 slot is admitted at write
 time (section "Admission state"), so no arm was run. The request is
 recorded, not minted or consumed.
 
+## Review repair (2026-12-21, independent review of `ada47fa6`)
+
+The independent review requested changes on one blocking point: the
+all-16 exhaustive U >= 0.90 list omitted MEGAHIT-s014 (U 0.9116), and the
+evidence line cited neither `equal_strains_all16.json` nor
+`equal_strains_all_remainder.json`. This corrective commit, by
+`agent-ePT36MNw3uw8xBSm5XCqwk-hound`, recomputes both exhaustive lists
+from an independent re-run of the same preserved-evidence readback (all
+112 equal-strain rows reproduce the preserved values exactly), adds the
+missing arm and revises the overstated conclusion, cites the readback
+files, and dispositions the review's precision notes in place. No numeric
+decision threshold is changed and no rule is relaxed; the tandem test is
+made exact with the admission aligner and explicit thresholds.
+
 ## Recovery first (verified, not rerun)
 
 - The raw-axis equal-strain panel is NO-GO. Its signed results doc is
@@ -49,12 +63,15 @@ evaluator.
   every arm. Zero arms reach 0.90 in L; only Velvet-s011 reaches 0.90 in U
   (0.9231). Ivanka: L 0.6645 / 0.7459 / 0.7660 / 0.6945 / 0.7390, U 0.6856
   / 0.7728 / 0.7947 / 0.7095 / 0.7638.
-- All 16 equal strains (111 measured arms): the only arms reaching 0.90 in
-  L are Ivanka-s003 0.9210 and Ivanka-s010 0.9186; in U they are
-  Ivanka-s003 0.9771, Ivanka-s010 0.9776 and Velvet-s011 0.9231. The two
-  Ivanka arms are exactly the tandem concatenations of the two haplotypes
-  already extracted by `30758fd6`, so U does not rescue any legitimate arm
-  either.
+- All 16 equal strains (111 measured arms; arm value = weakest qualifying
+  truth, min over per-truth fractions): the only arms reaching 0.90 in L
+  are Ivanka-s003 0.9210 and Ivanka-s010 0.9186. In U four arms reach
+  0.90: Ivanka-s003 0.9771, Ivanka-s010 0.9776, Velvet-s011 0.9231 and
+  MEGAHIT-s014 0.9116 (L 0.8917, R = 1). The two Ivanka arms are the
+  tandem concatenations of the two haplotypes already extracted by
+  `30758fd6`, so U rescues no Ivanka arm other than those artifacts;
+  MEGAHIT-s014 shows that 0.90 in U is not a universal cap on equal
+  strains for rivals either.
 - Related mixtures, 21 arms: no Ivanka arm reaches 0.90 in either view
   (best Ivanka U 0.8490), while MEGAHIT minority_30pct-s010 reaches
   U 0.9676. U exceeds L in most arms (Ivanka complex_mixture-s000 0.4080
@@ -63,12 +80,20 @@ evaluator.
   for equal strains U stays essentially at L.
 - Controls, Ivanka: clonal-s000/s011 and discordant_pairs-s000/s011
   L = 0.9265 / 0.9848 / 0.9265 / 0.9400, R = 1.
-- Internal consistency: L reproduces the earlier exploratory equal-strain
-  weakest-truth range (0.6212-0.7634) on the same preserved arms; s007 and
-  s013 are 0.6645 and 0.7390.
+- Internal consistency: the earlier covered-axis exploration (`30758fd6`
+  evidence) reported a weakest-truth L range of 0.6212-0.7634 over its own
+  arm population. This readback's 34 severe equal-strain arms span
+  0.6136-0.7999 (s007 0.6645, s013 0.7390): the ranges overlap but are not
+  identical, the two populations are not demonstrated to be the same, and
+  no exact reproduction is claimed.
 
-Evidence: `covered_uncovered_readback.json` (84 arms) and
-`related_mixture_covered.json` in this owner's evidence directory.
+Evidence: `covered_uncovered_readback.json` (84 arms),
+`equal_strains_all16.json` (16 equal strains, 112 rows, 111 measured),
+`equal_strains_all_remainder.json` (the 11-case remainder of that set) and
+`related_mixture_covered.json` in this owner's evidence directory;
+`SHA256SUMS` 17/17 OK. The review repair's independent re-run of the same
+readback and its exhaustive-list recomputation are preserved at
+`/tmp/opencode/ePT36MNw-ouj-p1-20261221/evidence/` (`REPAIR.md`).
 
 ## Question
 
@@ -98,8 +123,9 @@ in the evidence `pins.json` (the runner's own per-arm binding).
 
 ## Arms
 
-- **A0 (required)**: the current main build, a retained admitted image:
-  source `49807814f0e7d64b72640804b0910b961ba22238`, image identity
+- **A0 (required)**: a retained admitted image built from source
+  `49807814f0e7d64b72640804b0910b961ba22238`, which is an ancestor of
+  `origin/main`, not the current tip; image identity
   `8b5167f1067fcf2af297bfd27d34a0798e45ecbfd39735405989c1e01e9d9542`,
   tag `v0.1.0-beta.1`, frozen MiCall base
   `da795bbdbfbdd3c735c59d0ee008dae1781c68268b24298235e6b2cfe50a23ad`.
@@ -146,10 +172,16 @@ For each primary and arm, first matching rule wins:
 
 1. `region-diversified`: R >= 2.
 2. `tandem-artifact`: M_L >= 0.90 or M_U >= 0.90, and the substantive MAX
-   row is a tandem concatenation of the two truths (post hoc: one truth
-   aligns to one half and the other truth to the other half, and the
-   half-vs-half self alignment is high). This is a directly contradicted
-   recombinant, not a recovered haplotype (Intent 004).
+   row is a tandem concatenation of the two truths. Exact post-hoc test
+   with the admission aligner (truth-global/semiglobal affine +1 match,
+   -1 mismatch, -2 gap open, -1 gap extension, both orientations): each
+   truth covers >= 90% of its length at >= 50% identity, the two
+   truth-aligned intervals on the row are disjoint, and together they
+   cover >= 90% of the row. The half-vs-half normalized alignment score is
+   reported as a diagnostic, not a threshold: the disjoint full-length
+   truth alignments already establish the head-to-tail recombinant. This
+   is a directly contradicted recombinant, not a recovered haplotype
+   (Intent 004).
 3. `covered-recovered`: M_L >= 0.90.
 4. `uncovered-recovered`: M_U >= 0.90 (depth-cutoff or metric effect).
 5. `raw-deficit`: M_raw < 0.90.
@@ -218,9 +250,13 @@ No STOP exists at write time.
 - Shared budget: `core_slots=3`, `threads=10`, arm memory 4 GB, budget
   sha256 `8e88d2e4...`; one active P1 claim was observed at 08:24Z and a
   PX claim at 08:31Z. The pool is live.
-- `maxloop/next` is `98c2fba8`; it has no portable plan or postbuild
-  receipt in the shared store, and neither does `3e163faa`. The champion
-  image is the only admitted artifact relevant here.
+- `maxloop/next` was `98c2fba8` at write time and may have advanced since;
+  it is not an arm of this predeclaration. Neither it nor `3e163faa` has a
+  portable plan under `benchmarks/expanded/release_portable_plans/` (six
+  plans at `origin/main`, none named by either source; the exact
+  repair-time read is in the repair evidence). No postbuild receipt for
+  either source was supplied to this predeclaration. The champion image is
+  the only admitted artifact relevant here.
 - Therefore **no normal P1 slot is admitted for this experiment now**.
   Do not run it by hand, and do not mint a grant.
 

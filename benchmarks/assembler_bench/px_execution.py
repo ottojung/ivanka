@@ -223,14 +223,51 @@ def assert_reference_blind(argv):
             raise ValueError("reference or truth path in assembler argv")
 
 
+def _final_max_candidates(output_dir):
+    """The established MAX locations, in precedence order."""
+    root = Path(output_dir)
+    return (root / sched.MAX_ARTIFACT, root / "scratch" / sched.MAX_ARTIFACT)
+
+
 def final_max(output_dir):
     """Locate MiCall's frozen final MAX artifact, never a raw contig."""
-    root = Path(output_dir)
-    for candidate in (root / sched.MAX_ARTIFACT,
-                      root / "scratch" / sched.MAX_ARTIFACT):
-        if candidate.is_file():
-            return candidate
+    for candidate in _final_max_candidates(output_dir):
+        try:
+            if candidate.is_file():
+                return candidate
+        except OSError:
+            # Unreadable is not absent: keep looking, and let the bounded
+            # diagnostic record the exact probe error if nothing is found.
+            continue
     return None
+
+
+def _bounded_oserror(error):
+    """Keep one filesystem error's stable fields, never a traceback dump."""
+    return {"type": type(error).__name__, "errno": error.errno,
+            "message": " ".join(str(error).split())[:240]}
+
+
+def final_max_diagnostic(output_dir):
+    """Explain a missing final MAX with fixed, bounded filesystem probes.
+
+    Only the two established candidate paths are inspected. Each probe records
+    exists/is_file/is_symlink or the OSError it raised, so an unreadable but
+    present output tree stays distinguishable from a genuinely absent one.
+    """
+    candidates = []
+    for candidate in _final_max_candidates(output_dir):
+        record = {"path": str(candidate)}
+        for name, probe in (("exists", candidate.exists),
+                            ("is_file", candidate.is_file),
+                            ("is_symlink", candidate.is_symlink)):
+            try:
+                record[name] = bool(probe())
+            except OSError as error:
+                record[name] = None
+                record[name + "_error"] = _bounded_oserror(error)
+        candidates.append(record)
+    return {"output_dir": str(Path(output_dir)), "candidates": candidates}
 
 
 def _timing_evidence(output_dir):
@@ -309,7 +346,8 @@ def run_guarded(registry, baseline, arm, case, output_dir, operate,
         return report
     artifact = final_max(output_dir)
     if artifact is None:
-        report.update(outcome="failure", failure_reason="no_final_max")
+        report.update(outcome="failure", failure_reason="no_final_max",
+                      final_max_diagnostic=final_max_diagnostic(output_dir))
         return report
     clock = _timing_evidence(output_dir)
     if clock is None:

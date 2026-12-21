@@ -1,6 +1,8 @@
 """Small, hermetic PX regressions: scheduling, binding, resume and Intent 018."""
+import errno
 import fcntl
 import json
+import os
 import runpy
 import tempfile
 from concurrent.futures import ThreadPoolExecutor
@@ -10,6 +12,7 @@ from unittest.mock import patch
 
 from assembler_bench import exploratory_space
 from assembler_bench import px_cohort_scheduler as sched
+from assembler_bench import px_execution as ex
 from assembler_bench import px_disk_retry_admission as admission
 from assembler_bench import px_remap_dispatch, px_supervisor as sup, remap_guarded_exec as gexec
 from assembler_bench import px_ram_semantics as ram, px_retention, remap_runner
@@ -603,6 +606,67 @@ class PxMinimalRegressions(unittest.TestCase):
             self.assertFalse(output.exists())
             self.assertEqual((archive / "sentinel").read_text(), "original attempt")
             self.assertEqual(sched.verify_receipt(root, case), receipt)
+
+    def _execution_case(self, root):
+        reads = root / "reads"
+        reads.mkdir()
+        r1, r2 = reads / "R1.fastq.gz", reads / "R2.fastq.gz"
+        r1.write_bytes(b"r1")
+        r2.write_bytes(b"r2")
+        case = sched.CasePair("H001", "H001", "synthetic", r1, r2)
+        arm = {"tool_id": "idba-ud", "cohort": "synthetic", "alias": "H001",
+               "image_sha256": "b" * 64, "input_sha256": case.input_hashes()}
+        return case, arm
+
+    @staticmethod
+    def _finished(*_args, **_kwargs):
+        return {"status": "finished", "log_sha256": "e" * 64, "peak_rss": 1}
+
+    def test_missing_final_max_records_bounded_candidate_probes(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            case, arm = self._execution_case(root)
+            output = root / "output"
+            output.mkdir()
+            report = ex.run_guarded({}, {}, arm, case, output, self._finished)
+            self.assertEqual(report["failure_reason"], "no_final_max")
+            diagnostic = report["final_max_diagnostic"]
+            self.assertEqual(diagnostic["output_dir"], str(output))
+            self.assertEqual([item["path"] for item in diagnostic["candidates"]],
+                             [str(output / "conseq.csv"),
+                              str(output / "scratch" / "conseq.csv")])
+            for item in diagnostic["candidates"]:
+                self.assertEqual((item["exists"], item["is_file"],
+                                  item["is_symlink"]), (False, False, False))
+                self.assertFalse([key for key in item if key.endswith("_error")])
+
+    @unittest.skipIf(os.geteuid() == 0, "root bypasses directory permissions")
+    def test_unreadable_final_max_candidate_is_not_reported_absent(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            case, arm = self._execution_case(root)
+            output = root / "output"
+            scratch = output / "scratch"
+            scratch.mkdir(parents=True)
+            (scratch / "conseq.csv").write_text(">final\nACGT\n")
+            scratch.chmod(0)
+            try:
+                report = ex.run_guarded({}, {}, arm, case, output,
+                                        self._finished)
+            finally:
+                scratch.chmod(0o755)
+            self.assertEqual(report["failure_reason"], "no_final_max")
+            first, second = report["final_max_diagnostic"]["candidates"]
+            self.assertEqual(first["exists"], False)
+            self.assertNotIn("exists_error", first)
+            self.assertIsNone(second["exists"])
+            self.assertEqual(second["exists_error"]["errno"], errno.EACCES)
+            self.assertIn("Permission denied",
+                          second["exists_error"]["message"])
+            self.assertIsNone(second["is_file"])
+            self.assertEqual(second["is_file_error"]["errno"], errno.EACCES)
+            self.assertIsNone(second["is_symlink"])
+            self.assertEqual(second["is_symlink_error"]["errno"], errno.EACCES)
 
     def test_terminal_receipt_is_not_resumed(self):
         with tempfile.TemporaryDirectory() as tmp:

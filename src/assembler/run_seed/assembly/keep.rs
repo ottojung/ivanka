@@ -17,17 +17,6 @@ pub(super) fn represented(contigs: &[Vec<u8>], seed: u64) -> bool {
         .any(|c| rolling_canonical_kmers(c).any(|k| k == seed))
 }
 
-#[cfg(test)]
-mod tests {
-    use super::*;
-    #[test]
-    fn represented_requires_an_accepted_contig() {
-        let contigs = vec![b"ACGT".repeat(10)];
-        let inside = rolling_canonical_kmers(&contigs[0]).next().unwrap();
-        assert!(represented(&contigs, inside) && !represented(&contigs, u64::MAX));
-    }
-}
-
 /// Pick the longest alternative that is clearly distinct from the primary
 /// contig. A fork that merely re-derives the majority is not a haplotype.
 pub(super) fn alternative(
@@ -47,4 +36,15 @@ pub(super) fn alternative(
         })
         .max_by_key(|(seq, _)| seq.len())
         .cloned()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn represented_requires_an_accepted_contig() {
+        let contigs = vec![b"ACGT".repeat(10)];
+        let inside = rolling_canonical_kmers(&contigs[0]).next().unwrap();
+        assert!(represented(&contigs, inside) && !represented(&contigs, u64::MAX));
+    }
 }

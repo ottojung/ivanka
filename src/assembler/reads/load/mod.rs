@@ -25,7 +25,7 @@ impl Reads {
         max_pairs: Option<usize>,
         audit: bool,
     ) -> io::Result<Self> {
-        let (seqs, pairs) = pairs::parse_pairs(fq1, fq2, max_pairs)?;
+        let (seqs, pairs) = pairs::parse_pairs(fq1, fq2, max_pairs, audit)?;
         let seed_counts = seed_counts::collect(&seqs, audit);
         eprintln!(
             "building index for {} read pairs ({} oriented sequences)",

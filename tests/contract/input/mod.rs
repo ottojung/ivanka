@@ -1,3 +1,4 @@
-pub(super) use super::support::{fixture, Fixture};
+pub(super) use super::support::{command, fixture, Fixture};
 mod formats;
 mod gzip;
+mod order;

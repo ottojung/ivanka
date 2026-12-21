@@ -5,6 +5,7 @@ mod controls;
 mod library;
 mod nested_controls;
 mod nesting;
+mod repeat;
 use library::reads;
 
 fn haplotype(len: usize) -> Vec<u8> {

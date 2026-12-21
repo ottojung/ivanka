@@ -1,5 +1,6 @@
 use super::{Entry, Statistics, K};
 
+mod admit;
 mod paths;
 pub(super) use paths::{eligible_paths, primary_supported};
 // Condition on assignable original pairs only when most pairs are assignable.

@@ -36,7 +36,7 @@ pub(super) fn report(count: usize, chosen: usize, statistics: &super::scoring::S
 }
 
 /// Append read-supported novel paths within `cap`.
-pub(super) fn augment(entries: &mut Vec<Entry>, cap: usize, novel: Vec<Vec<u8>>) {
+pub(super) fn augment(entries: &mut Vec<Entry>, cap: usize, novel: Vec<(Vec<u8>, bool)>) {
     phase_variants::append_novel(entries, novel, cap);
 }
 

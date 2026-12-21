@@ -142,6 +142,14 @@ class PublisherCheckoutQuarantineTests(unittest.TestCase):
         with self.assertRaises(publisher_checkout.TrackedChanges):
             publisher_checkout.quarantine(self.repo, self.destination)
 
+    def test_dotdot_destination_cannot_normalize_into_repository(self):
+        self.write("untracked.txt")
+        destination = self.root / "missing" / ".." / self.repo.name / "q"
+        with self.assertRaises(publisher_checkout.Unsafe):
+            publisher_checkout.quarantine(self.repo, destination)
+        self.assertTrue((self.repo / "untracked.txt").exists())
+        self.assertFalse((self.repo / "q").exists())
+
     def test_symlinked_destination_parent_is_refused(self):
         real = self.root / "real"
         real.mkdir()

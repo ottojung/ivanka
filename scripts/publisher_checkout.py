@@ -111,7 +111,10 @@ def _checked_destination(repo, destination):
         raise Unsafe("quarantine destination must be absolute")
     if destination.is_symlink():
         raise Unsafe("quarantine destination is a symlink")
-    if destination == repo or repo in destination.parents:
+    # Compare the fully resolved location, not the lexical path: a component
+    # such as ``missing/..`` normalizes back into the repository.
+    resolved = destination.resolve()
+    if resolved == repo or repo in resolved.parents:
         raise Unsafe("quarantine destination is inside the repository")
     probe = destination
     while not probe.exists() and not probe.is_symlink():

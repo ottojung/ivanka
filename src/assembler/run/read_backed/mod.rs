@@ -31,7 +31,7 @@ pub(super) fn write(
     let statistics = scoring::count(contigs, reads, &hits);
     let chosen = ranking::best_with_pairs(contigs, reads, &statistics);
     let mut selected = output::select(chosen, &contigs[chosen], &statistics.depth[chosen], reads);
-    let _novel = ranking::append_independent(&mut selected, contigs, reads, &statistics, chosen);
+    let (_n, x) = ranking::append_independent(&mut selected, contigs, reads, &statistics, chosen);
     output::report(contigs.len(), chosen, &statistics);
     drop(statistics);
     drop(hits);
@@ -48,7 +48,7 @@ pub(super) fn write(
         max,
     );
     output::finish(&mut selected, reads);
-    output::augment(&mut selected, max, _novel);
+    output::augment(&mut selected, max, _n, x);
     output::write(path, &selected)?;
     Ok(selected.len())
 }

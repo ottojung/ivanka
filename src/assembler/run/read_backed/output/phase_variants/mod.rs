@@ -1,5 +1,7 @@
 mod gate;
+mod pair;
 use super::{rc, K};
+pub(super) use pair::append_pair;
 
 /// Append read-backed phase alternates after ordinary contig selection.
 ///

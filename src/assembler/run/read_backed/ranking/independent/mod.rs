@@ -19,33 +19,34 @@ pub(in super::super) fn append(
     reads: &Reads,
     stats: &Statistics,
     primary: usize,
-) -> Vec<Vec<u8>> {
+) -> (Vec<Vec<u8>>, Vec<Vec<u8>>) {
+    let mut extras = Vec::new();
     if contigs.len() < 2 || contigs.len() > 16 || output.len() != 1 {
-        return Vec::new();
+        return (Vec::new(), Vec::new());
     }
     let eligible = choice::eligible_paths(contigs, stats, primary);
     report::eligibility(contigs, stats, &eligible, primary);
     if eligible.iter().filter(|&&yes| yes).count() < 2 {
-        return Vec::new();
+        return (Vec::new(), Vec::new());
     }
-    let masks = evidence::masks(contigs, reads, &eligible, Some((primary, &output[0].1)));
+    let seq = &output[0].1;
+    let masks = evidence::masks(contigs, reads, &eligible, Some((primary, seq)));
     report::support(&masks, &eligible, primary);
+    choice::cover::augment_pair(output, contigs, &eligible, &masks, primary, &mut extras);
     if !choice::primary_supported(&masks, primary) {
         choice::replace(output, contigs, stats, &eligible, primary, &masks);
-        return choice::collect_novel(output, contigs, &eligible, primary, &masks);
+        return (
+            choice::collect_novel(output, contigs, &eligible, primary, &masks),
+            std::mem::take(&mut extras),
+        );
     }
-    let additional = single::choose(
-        contigs,
-        reads,
-        stats,
-        &eligible,
-        primary,
-        &output[0].1,
-        &masks,
-    );
-    if additional.is_empty() {
-        return choice::collect_novel(output, contigs, &eligible, primary, &masks);
+    let a = single::choose(contigs, reads, stats, &eligible, primary, seq, &masks);
+    if a.is_empty() {
+        return (
+            choice::collect_novel(output, contigs, &eligible, primary, &masks),
+            std::mem::take(&mut extras),
+        );
     }
-    single::emit(output, contigs, additional, reads, stats);
-    Vec::new()
+    single::emit(output, contigs, a, reads, stats);
+    (Vec::new(), std::mem::take(&mut extras))
 }

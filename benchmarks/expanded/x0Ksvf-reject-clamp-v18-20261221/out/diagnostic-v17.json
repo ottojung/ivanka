@@ -1,0 +1,157 @@
+{
+  "25011": {
+    "v17": {
+      "off": {
+        "contig_count": 1,
+        "fraction": 0.9963689179375453,
+        "max_contig_len": 9604,
+        "score": 9963.689179375453,
+        "sha256": "465428b91e045040aebff6418d2e187a05d2d56c121d60149163aac7e558e0a9",
+        "truth31_union_recovery": 0.9963488420613394
+      },
+      "on128": {
+        "contig_count": 1,
+        "fraction": 0.9924266002697375,
+        "max_contig_len": 9566,
+        "score": 9924.266002697375,
+        "sha256": "9388ed0f8dbdd2c481e8ef931011236792dcb66690babe67e0d5cb757766f8ec",
+        "truth31_union_recovery": 0.9923847277279366
+      },
+      "on64": {
+        "contig_count": 0,
+        "fraction": 0.0,
+        "max_contig_len": 0,
+        "score": 0.0,
+        "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "truth31_union_recovery": 0.0
+      },
+      "trace": {
+        "contig_count": 0,
+        "fraction": 0.0,
+        "max_contig_len": 0,
+        "score": 0.0,
+        "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "truth31_union_recovery": 0.0
+      }
+    },
+    "v18_clamp": {
+      "contig_count": 1,
+      "fraction": 0.9924266002697375,
+      "max_contig_len": 9566,
+      "rc": 0,
+      "score": 9924.266002697375,
+      "sha256": "9388ed0f8dbdd2c481e8ef931011236792dcb66690babe67e0d5cb757766f8ec",
+      "truth31_union_recovery": 0.9923847277279366
+    },
+    "v18_traceclamp": {
+      "sha256": "9388ed0f8dbdd2c481e8ef931011236792dcb66690babe67e0d5cb757766f8ec",
+      "trace": {
+        "cap_with_entries": 0,
+        "copydist": [
+          {
+            "cap": 64,
+            "entries": 20800,
+            "maxcopies": 100,
+            "over": 19040
+          }
+        ],
+        "copydist_count": 1,
+        "ext_maxcopies": 92,
+        "reason_counts": {
+          "single-coordinate": 270,
+          "single-molecule": 77161
+        }
+      }
+    }
+  },
+  "25016": {
+    "v17": {
+      "off": {
+        "contig_count": 1,
+        "fraction": 0.9949380165289257,
+        "max_contig_len": 9631,
+        "score": 9949.380165289256,
+        "sha256": "ba663c101aaa1060518776fd5ad82aa9d47fe1e22076f59422fc972154144333",
+        "truth31_union_recovery": 0.9949222797927462
+      },
+      "on128": {
+        "contig_count": 1,
+        "fraction": 0.9898760330578512,
+        "max_contig_len": 9582,
+        "score": 9898.760330578512,
+        "sha256": "956dec6bd49a3c7306e13779cd94ce6ea83e32249142855f526859b9d93cb383",
+        "truth31_union_recovery": 0.9898445595854922
+      },
+      "on64": {
+        "contig_count": 0,
+        "fraction": 0.0,
+        "max_contig_len": 0,
+        "score": 0.0,
+        "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "truth31_union_recovery": 0.0
+      },
+      "trace": {
+        "contig_count": 0,
+        "fraction": 0.0,
+        "max_contig_len": 0,
+        "score": 0.0,
+        "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "truth31_union_recovery": 0.0
+      }
+    },
+    "v18_clamp": {
+      "contig_count": 1,
+      "fraction": 0.9898760330578512,
+      "max_contig_len": 9582,
+      "rc": 0,
+      "score": 9898.760330578512,
+      "sha256": "956dec6bd49a3c7306e13779cd94ce6ea83e32249142855f526859b9d93cb383",
+      "truth31_union_recovery": 0.9898445595854922
+    }
+  },
+  "25027": {
+    "v17": {
+      "off": {
+        "contig_count": 1,
+        "fraction": 0.9978319223621722,
+        "max_contig_len": 9665,
+        "score": 9978.319223621722,
+        "sha256": "1eb818e6e901764c9a82e20238bcee44a4db82d4682342916a777feef4c8b29d",
+        "truth31_union_recovery": 0.9991703826609977
+      },
+      "on128": {
+        "contig_count": 1,
+        "fraction": 0.988746644641751,
+        "max_contig_len": 9577,
+        "score": 9887.46644641751,
+        "sha256": "cf29638a001973b330ab8368fe932a8e0c5cf82b367b2cd8f67d49704d7a3532",
+        "truth31_union_recovery": 0.9900445919319714
+      },
+      "on64": {
+        "contig_count": 0,
+        "fraction": 0.0,
+        "max_contig_len": 0,
+        "score": 0.0,
+        "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "truth31_union_recovery": 0.0
+      },
+      "trace": {
+        "contig_count": 0,
+        "fraction": 0.0,
+        "max_contig_len": 0,
+        "score": 0.0,
+        "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "truth31_union_recovery": 0.0
+      }
+    },
+    "v18_clamp": {
+      "contig_count": 1,
+      "fraction": 0.988746644641751,
+      "max_contig_len": 9577,
+      "rc": 0,
+      "score": 9887.46644641751,
+      "sha256": "cf29638a001973b330ab8368fe932a8e0c5cf82b367b2cd8f67d49704d7a3532",
+      "truth31_union_recovery": 0.9900445919319714
+    }
+  }
+}

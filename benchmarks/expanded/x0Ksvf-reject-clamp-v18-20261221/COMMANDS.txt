@@ -1,0 +1,62 @@
+# v18 command log (run on marceline-dev, 2026-12-21 UTC)
+
+ROOT=/tmp/opencode/6Mdm95-x0Ksvf-reject-clamp-v18-20261221
+REPO=$ROOT/ivanka
+EVD=$ROOT/evidence
+VENV=/workspace/qai-repo/micall-pr1565-review/.venv/bin/python
+
+hostname   # marceline-dev
+
+# isolated clone and branch
+git clone --no-checkout https://github.com/ottojung/ivanka.git $REPO
+cd $REPO
+git fetch origin main
+git checkout -b work/x0Ksvf-reject-clamp-v18-20261221 84611ffcd90fa224ad65136463558d8efefb45c3
+git rev-parse origin/main   # f1a28fc67e806485a1c783a85a68249c883abe69
+git show origin/main:AGENTS.md | sha256sum   # 5ff01de0
+git show origin/main:docs/intents/021-alignment-ram-qualification.md | sha256sum  # 9205af50
+
+# predeclaration hashed, committed, pushed and board-posted BEFORE any v18 case or arm
+sha256sum benchmarks/expanded/PREDECLARATION-reject-clamp-v18-20261221.md
+# 67339203cc0c5e1a76877dac777af35817cbbb6925f6e4e66d659d29f1601a21
+git commit -S   # 9c0c08093deacb96ecca5cf9fb1887889cc1de9f
+git push -u origin work/x0Ksvf-reject-clamp-v18-20261221
+antonina board comment --id x0KsvfS2hPqfj2ZTQlaQW7-cunning \
+  --author agent-6Mdm95czo8YYwI9z4zNd0K-baron \
+  --body "$(cat $ROOT/prereg-comment.txt)" --json
+# posted 2026-12-21T20:07:29Z
+
+# release binaries from 84611ff, CARGO_TARGET_DIR outside the repo
+export CARGO_TARGET_DIR=$ROOT/target CARGO_INCREMENTAL=0
+cargo build --release --locked --bin ivanka
+cargo build --release --locked --bin ivanka --features umi-multimolecule-strand-experiment
+cargo build --release --locked --bin ivanka --features umi-copy-clamp
+cargo build --release --locked --bin ivanka --features umi-copy-cap-128
+cargo build --release --locked --bin ivanka --features umi-decision-trace
+cargo build --release --locked --bin ivanka --features umi-copy-clamp,umi-decision-trace
+# each copied immediately to $EVD/bin/ivanka-{off,on64,clamp,on128,trace,traceclamp}
+
+# 249 declared arms (245 cells plus two repeats)
+cd $REPO
+PYTHONPATH=.:benchmarks $VENV -m benchmarks.expanded.reject_clamp_v18 \
+  --data-root $ROOT/data --out $EVD/out \
+  --v17-root /tmp/opencode/Pcy67QW-x0Ksvf-multiseed-rep-20261221 \
+  --off-bin $EVD/bin/ivanka-off --on64-bin $EVD/bin/ivanka-on64 \
+  --clamp-bin $EVD/bin/ivanka-clamp --on128-bin $EVD/bin/ivanka-on128 \
+  --trace-bin $EVD/bin/ivanka-trace --traceclamp-bin $EVD/bin/ivanka-traceclamp
+# on a host kill the identical command is relaunched; digest-verified records are skipped
+
+# seal verified before truth was opened
+cd $EVD/out && sha256sum -c SEAL.sha256
+
+# validation
+cd $REPO
+PYTHONPATH=.:benchmarks $VENV -m unittest benchmarks.test_reject_clamp_v18
+cargo fmt --check
+cargo test --locked --bin ivanka
+$VENV benchmarks/reference_isolation.py
+PYTHONPATH=.:benchmarks $VENV -m benchmarks.expanded.verify_reject_clamp_v18 \
+  --root $ROOT --v17-root /tmp/opencode/Pcy67QW-x0Ksvf-multiseed-rep-20261221
+
+# bundle digest
+cd $EVD && sha256sum -c SHA256SUMS

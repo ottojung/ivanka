@@ -50,7 +50,7 @@ class ReleaseCertificate(unittest.TestCase):
         cert = self.build()
         self.assertEqual(cert["schema"], rc.SCHEMA)
         self.assertIn("P3", cert["prerequisites"])
-        self.assertNotIn("Release", cert["prerequisites"])
+        self.assertNotIn("Beta Release", cert["prerequisites"])
         records = json.loads((self.root / "current.json").read_text())["records"]
         self.write(records + [{"kind": "fact", "name": rc.RELEASE_FACT, "verified": True,
                                "evidence": str(self.evidence)}])

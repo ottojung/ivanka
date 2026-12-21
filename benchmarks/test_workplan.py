@@ -186,7 +186,7 @@ class WorkPlan(unittest.TestCase):
         self.assertEqual(state["nodes"]["P5"]["ancestors"], ["PX"])
         self.assertTrue(state["nodes"]["P5"]["done"])
         self.assertFalse(state["nodes"]["P2"]["done"])
-        self.assertFalse(state["nodes"]["Release"]["done"])
+        self.assertFalse(state["nodes"]["Beta Release"]["done"])
         arms = good_arms(covered_alignment=900)
         del arms["iva"]["metrics"]["retired_instructions"]
         p = panel(physical=("p",), synthetic=("s",),
@@ -246,10 +246,33 @@ class WorkPlan(unittest.TestCase):
         before = GRAPH.query(Context(good_panel(), facts))
         self.assertIn("GeneralizationAudit", before["ready"])
         self.assertEqual(before["nodes"]["GeneralizationAudit"]["depends_on"], [])
-        self.assertNotIn("GeneralizationAudit", before["nodes"]["Release"]["ancestors"])
+        self.assertNotIn("GeneralizationAudit", before["nodes"]["Beta Release"]["ancestors"])
         after = GRAPH.query(Context(good_panel(), frozenset(FACTS)))
         self.assertIn("GeneralizationAudit", after["completed"])
         self.assertIn("GeneralizationAudit", GRAPH.query(Context(good_panel(), facts))["ready"])
+
+    def test_production_track_follows_beta_release_independently(self):
+        production = {"production_milestones_complete", "production_workplan_integrated",
+                      "production_release_verified"}
+        state = GRAPH.query(Context(good_panel(), frozenset(set(FACTS) - production)))
+        beta = state["nodes"]["Beta Release"]
+        self.assertTrue(beta["done"])
+        self.assertFalse(set(beta["ancestors"]) & {
+            "ProductionMilestones", "ProductionIntegration", "Production Release"})
+        self.assertIn("ProductionMilestones", state["ready"])
+        self.assertEqual(state["nodes"]["ProductionIntegration"]["blocked_by"],
+                         ["ProductionMilestones"])
+        self.assertEqual(state["nodes"]["Production Release"]["depends_on"],
+                         ["ProductionIntegration"])
+        self.assertIn("Production Release", state["blocked"])
+        self.assertNotIn("Release", state["nodes"])
+        integrated = GRAPH.query(Context(good_panel(), frozenset(
+            set(FACTS) - {"production_release_verified"})))
+        self.assertEqual(integrated["nodes"]["Production Release"]["ancestors"],
+                         ["ProductionIntegration", "ProductionMilestones"])
+        self.assertIn("Production Release", integrated["ready"])
+        done = GRAPH.query(Context(good_panel(), frozenset(FACTS)))
+        self.assertIn("Production Release", done["completed"])
 
     def test_dag_rejects_cycles_unknown_dependencies_and_duplicates(self):
         yes = lambda _: result(True)

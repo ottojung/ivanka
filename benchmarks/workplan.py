@@ -213,6 +213,9 @@ def PerformanceTag(context):
                                  identity=selected.get("identity"))
 
 
+BETA_RELEASE = "Beta Release"
+PRODUCTION_RELEASE = "Production Release"
+
 NODES = (
     Node("PX", Fact("px_and_remap_complete"),
          "Run ordinary PX and remap benchmarks until all expected arms have authenticated terminal evidence; preserve failures and publication."),
@@ -272,10 +275,19 @@ NODES = (
     Node("QMET!", AllOf(ExtraDiagnosticPanel, AlwaysWork),
          "Improve the objective only on identical comparator panels; preserve all attained current checks.",
          ("P4",), work_requires=("CandidateSelection",)),
-    Node("Release", Fact("current_full_certificate_verified"),
+    Node(BETA_RELEASE, Fact("current_full_certificate_verified"),
          "Verify full release certificate and deployment readiness.",
          ("P3", "P4", "P5", "EvidenceAdapter", "ReliabilityAudit"),
          work_requires=("CandidateSelection",)),
+    # Production track (Intent 027, founder decision 2026-12-21).
+    Node("ProductionMilestones", Fact("production_milestones_complete"),
+         "Work the production milestones of docs/intents/027-production-readiness.md in their recorded order."),
+    Node("ProductionIntegration", Fact("production_workplan_integrated"),
+         "Properly integrate the results of the production milestones into benchmarks/workplan.py, replacing Intent 027's fact placeholders with checks on the new evidence.",
+         ("ProductionMilestones",)),
+    Node(PRODUCTION_RELEASE, Fact("production_release_verified"),
+         "Ivanka replaces IVA in MiCall on real samples; checked as ProductionIntegration defines.",
+         ("ProductionIntegration",)),
 )
 
 
@@ -353,4 +365,6 @@ FACTS = (
     "synthetic_reliability_audited", "diagnostic_variants_validated",
     "current_full_certificate_verified", "tag_noise_calibrated",
     "current_generalization_audit_verified",
+    "production_milestones_complete", "production_workplan_integrated",
+    "production_release_verified",
 )

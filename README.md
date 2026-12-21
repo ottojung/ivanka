@@ -127,7 +127,8 @@ for the precise contracts and acceptance evidence.
 The Rust-only and default-invocation requirements remain binding alongside
 the current [qualification algebra](docs/qualifications.md). Historical
 IVA-only alignment floors and runtime gates are not current prerequisites.
-A full release requires the current work graph's Release node, not merely
+A beta release requires the current work graph's Beta Release node, and
+production its Production Release node, not merely
 a Rust-only implementation or a historical numerical pass.
 
 **Public Assembler Bench is also mandatory:** all assemblers must be tested

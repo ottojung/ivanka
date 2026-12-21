@@ -1,4 +1,9 @@
 mod gate;
+#[cfg(feature = "haplotype-cluster-experiment")]
+mod haplotype;
+mod near_copy;
+#[cfg(all(test, feature = "haplotype-cluster-experiment"))]
+mod tests;
 use super::{rc, K};
 
 /// Append read-backed phase alternates after ordinary contig selection.
@@ -36,23 +41,14 @@ pub(crate) fn append_late(
     }
 }
 
-/// Append independently supported novel paths after ordinary shaping, unless
-/// the selection already holds two distinct full-length haplotypes.
+/// Append independently supported novel paths after ordinary shaping.
 pub(super) fn append_novel(
     contigs: &mut Vec<(String, Vec<u8>)>,
     variants: Vec<Vec<u8>>,
     cap: usize,
 ) {
-    let complete = gate::two_haplotypes(contigs, &variants);
-    for seq in variants {
-        if contigs.len() >= cap {
-            break;
-        }
-        if complete && gate::near_copy(&seq, contigs) {
-            eprintln!("IVANKA_NOVEL_APPEND near_copy len={}", seq.len());
-            continue;
-        }
-        eprintln!("IVANKA_NOVEL_APPEND len={}", seq.len());
-        contigs.push((format!(">ivanka_novel len={}", seq.len()), seq));
-    }
+    #[cfg(feature = "haplotype-cluster-experiment")]
+    haplotype::append(contigs, variants, cap);
+    #[cfg(not(feature = "haplotype-cluster-experiment"))]
+    near_copy::append(contigs, variants, cap);
 }

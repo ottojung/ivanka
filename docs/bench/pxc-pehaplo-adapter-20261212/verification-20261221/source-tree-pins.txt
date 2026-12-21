@@ -1,0 +1,12 @@
+# Source tree identity vs the design table, 2026-12-21T06:04:45Z
+# method: git init; git remote add origin <repo>; git fetch --depth 1 --filter=blob:none origin <sha>; git rev-parse FETCH_HEAD^{tree}
+# (blobless fetch: no working tree or file contents downloaded)
+OK PEHaplo     eeb564329ed7f5b5b99d1b79a81d7962fc13eeca 753539336b05743e51a5a4bd718deb7988edb0b6
+OK karect      ba3ad54e5f8ccec5fa972333fcf441ac0c6c2be0 53e751ed1e19320f38a4b3d19da9af581ab77f2b
+OK sga         0944b3f163d127ffb6bbfc03bd284a47c6b90018 71128fc7b8c1cfdd00a32332d09bdef323d192b7
+OK genometools 5f13cb8c4220d2c8a23b26ff8fa21ac297532cdc ce85ee8f6c79179a2e28d5fbf8345e616f569a51
+OK bowtie2     0c6a1c75e047ad8bf70c178fa3cb1528fba6adc2 2403323340cd0a404ff13f4613a79c02a6382343
+OK samtools    7162950d0988480faeddeb49f03520737e13a9c4 ff0b8277cd4ed5d7d89396649a7a5ce3bfd003a9
+OK htslib      20b9f2a85371732a10f4ea285b9708ceb2dd41e2 84beff5dab34c4cd47c5954b336c475715631e24
+OK Apsp        388937567005903d0432027e85a26f1d566fd9c3 459ecd50f83a9918e14c510449fd6c2f53f643bf
+# 8/8 repository pins match the design table; networkx is a PyPI sdist (see networkx-1.11.sha256).

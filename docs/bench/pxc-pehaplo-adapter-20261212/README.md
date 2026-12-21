@@ -21,6 +21,18 @@ Both files are copied verbatim from the sealed packet
 `/workspace/LMtTZlRL7SHLrK2jxJniBq-saddle-pxc-20261211/artifact`, whose
 SHA256SUMS verifies in full.
 
+## Independent verification (2026-12-21)
+
+`VERIFICATION_20261221.md` re-verifies the packet: every repository pin and
+tree hash, the networkx sdist, the base-image digests and all 24 apt pins
+match; the adapter command contract matches the pinned source. It also
+records four corrections: zero contigs is not a success in this pipeline
+(sga refuses an empty `Contigs.fa`), the image needs `setuptools` and
+`decorator` for networkx, the optional `-correct yes` path also needs
+`numpy`/`scipy`, and `pygraphviz` is unnecessary. Raw evidence is in
+`verification-20261221/` with its own `SHA256SUMS`. The license decision is
+still open and the default remains keep-blocked.
+
 ## Blocking facts
 
 - Pinned PEHaplo `eeb56432` has no LICENSE/COPYING file; the only statement is

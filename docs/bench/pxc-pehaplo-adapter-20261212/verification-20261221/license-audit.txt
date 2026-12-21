@@ -1,0 +1,33 @@
+# License audit at the exact pins, 2026-12-21T06:03:40Z
+# PEHaplo: https://github.com/chjiao/PEHaplo eeb564329ed7f5b5b99d1b79a81d7962fc13eeca
+#          tree 753539336b05743e51a5a4bd718deb7988edb0b6
+# Apsp:    https://github.com/chjiao/Apsp 388937567005903d0432027e85a26f1d566fd9c3
+#          tree 459ecd50f83a9918e14c510449fd6c2f53f643bf
+
+## PEHaplo
+$ git ls-tree -r --name-only HEAD | grep -Ei "(^|/)(license|copying|notice)"
+(no output)
+$ git grep -niE "license|copyright" HEAD -- ":!processed_test_data" ":!raw_test_data"
+HEAD:pehaplo.py:7:__license__ = "GPL"
+# GitHub API /repos/chjiao/PEHaplo: license = null, default_branch = master
+# refs/heads/master == eeb56432 (live ls-remote): no newer upstream license exists
+
+## Apsp
+$ git ls-tree -r --name-only HEAD | grep -Ei "(^|/)(license|copying|notice)"
+(no output)
+$ git grep -n "GNU General Public License" HEAD
+HEAD:testutils.cpp:5:    it under the terms of the GNU General Public License as published by
+HEAD:testutils.cpp:12:    GNU General Public License for more details.
+HEAD:testutils.cpp:14:    You should have received a copy of the GNU General Public License
+HEAD:testutils.hpp:5:    it under the terms of the GNU General Public License as published by
+HEAD:testutils.hpp:12:    GNU General Public License for more details.
+HEAD:testutils.hpp:14:    You should have received a copy of the GNU General Public License
+$ git grep -n "Copyright" HEAD
+HEAD:testutils.cpp:2:    Copyright (C) 2008 Simon Gog 
+HEAD:testutils.hpp:2:    Copyright (C) 2008 Simon Gog 
+# GitHub API /repos/chjiao/Apsp: license = null, default_branch = master
+# refs/heads/master == 38893756 (live ls-remote): no newer upstream license exists
+
+# The main Apsp sources (Apsp.cpp, Ctree.cpp/.h, Tools.cpp/.h, converter_fasta_to_plain.cpp,
+# makefile) carry no license statement. testutils.cpp/.hpp (sdsl, Simon Gog) are
+# GPL-3.0-or-later and are linked into the Apsp binary (objects list in the makefile).

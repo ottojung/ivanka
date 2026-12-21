@@ -1,0 +1,66 @@
+{
+  "schema": "ivanka.px-b.tadpole-canary-admission-state.v1",
+  "at_utc": "2026-12-21T16:04:31Z",
+  "issue": "OHrwMcIaEYpYiKgEcvVZra-bases",
+  "front": "PX-B nonqualifying assembler-bench adapter",
+  "requested_tool": "tadpole",
+  "host": "marceline-dev",
+  "state": "not-admitted",
+  "nonqualifying": true,
+  "qualifying": false,
+  "grants_promotion": false,
+  "admission_authority": "parent V9roZ0y80gjXs7WrOCgNbH-moral (exclusive global worker)",
+  "canary_receipt_schema": "ivanka.px.canary-receipt.v1",
+  "live_observation": {
+    "root_stop": "absent",
+    "foreign_stop_sentinels_recent": [
+      "STOP.0d795e59bda85e5bf08bbf70",
+      "STOP.e7c0408d48882662ed1f88c6"
+    ],
+    "global_worker_lock_exclusive_probe": "20/20 busy",
+    "active_worker_leases": 3,
+    "running_px_containers": 3,
+    "px_supervisor": "running (armed, parallel)",
+    "pilot_registry_sha256": "b585f4487de4021157d3ac5482ae5ee22a29b26d5a533bf58e60eecad99ab3e4",
+    "budget_baseline_sha256": "e482773a20157b8585783bd6c3a9f3c5f351470805474d94c361454e47e28698"
+  },
+  "image_identities": {
+    "donor_image_id": "119081fe1f9fa184f194d39cc0290f79e49f28e5b9a3effd67ef32e2a31fd8fe",
+    "donor_manifest_sha256": "sha256:46f6c9283b6cca59423467a1837c7507f52b65c1b8122543c8f8c593230be0b8",
+    "final_image_id": "cf915c1eebfb76496efc9a3c97146500e9dbc155d95d90f2f8e6880dc11a587e",
+    "final_manifest_sha256": "sha256:347c11da52052ac405c8eb8c449861c78b7898fd86a95434fc0aca9e05f0074a",
+    "final_tag": "localhost/ivanka-exploratory-tadpole:3fd7f695c378"
+  },
+  "blockers": [
+    {
+      "id": "window-authority",
+      "detail": "no grant names a Tadpole canary window; the global worker is held by live P1/IDBA-UD arms and the armed PX supervisor, so no exclusive boundary exists",
+      "owner": "V9ro parent owner"
+    },
+    {
+      "id": "synthetic-case-contract",
+      "detail": "all 464 synthetic cases already have a Tadpole receipt on c736c0c3 (454 success, 10 failure); _untouched_case requires no receipt and no attempt record at all, so CanaryError: no untouched synthetic case for tadpole",
+      "owner": "V9ro parent owner; founder if the scientific contract changes"
+    },
+    {
+      "id": "lineage-canary-binding",
+      "detail": "frozen_tadpole_lineage.json records donor_image_id and final_image_sha256 only; px_canary.load_plan also requires attested_build.final_image_id and attested_build.final_image_tag",
+      "owner": "PX-B reviewed branch"
+    },
+    {
+      "id": "canary-plan",
+      "detail": "no frozen_tadpole_canary_plan.json exists",
+      "owner": "PX-B reviewed branch"
+    }
+  ],
+  "prior_window_grant": {
+    "window_id": "px-tadpole-rebuild-2cfb0336-20261221T1430Z",
+    "grant": "V9roZ0y80gjXs7WrOCgNbH-moral board [grant] 2026-12-21T14:34:49Z",
+    "canary": "explicitly excluded; a separate PX-B admission receipt is required"
+  },
+  "non_claims": [
+    "No canary, pilot, registry entry or benchmark arm was created or changed.",
+    "This record grants no admission and no promotion.",
+    "All PX arms remain nonqualifying."
+  ]
+}

@@ -36,8 +36,14 @@ pub(super) fn report(count: usize, chosen: usize, statistics: &super::scoring::S
 }
 
 /// Append read-supported novel paths within `cap`.
-pub(super) fn augment(entries: &mut Vec<Entry>, cap: usize, novel: Vec<Vec<u8>>) {
+pub(super) fn augment(
+    entries: &mut Vec<Entry>,
+    cap: usize,
+    novel: Vec<Vec<u8>>,
+    pair: Vec<Vec<u8>>,
+) {
     phase_variants::append_novel(entries, novel, cap);
+    phase_variants::append_pair(entries, pair, cap);
 }
 
 /// Final bounded output shaping: repeat-collapsed joins first, then the

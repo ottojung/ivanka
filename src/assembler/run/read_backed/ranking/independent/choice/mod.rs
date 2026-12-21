@@ -41,7 +41,7 @@ pub(super) fn additional(
     result
 }
 
-mod cover;
+pub(super) mod cover;
 pub(super) use cover::replace;
 mod novel;
 pub(crate) use novel::collect as collect_novel;

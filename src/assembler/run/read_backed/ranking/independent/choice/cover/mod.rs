@@ -2,50 +2,28 @@
 //! Select existing paths only; no new joins, bases, or inference of long-range
 //! phase. The pair counts are an evidence criterion, not a proof of abundance.
 use super::{Entry, Statistics, K};
+#[cfg(feature = "diverse-pair-augment-experiment")]
+mod augment;
+#[cfg(feature = "diverse-pair-augment-experiment")]
+mod augment_search;
+#[cfg(all(test, feature = "diverse-pair-augment-experiment"))]
+mod augment_tests;
 mod fit;
+mod replace;
 mod search;
+pub(in super::super) use replace::replace;
 
-pub(in super::super) fn replace(
-    output: &mut Vec<Entry>,
-    contigs: &[Vec<u8>],
-    stats: &Statistics,
-    eligible: &[bool],
-    primary: usize,
-    masks: &[u16],
+/// Add diverse pair witnesses; the default build leaves the selection as is.
+pub(in super::super) fn augment_pair(
+    o: &[Entry],
+    c: &[Vec<u8>],
+    e: &[bool],
+    m: &[u16],
+    p: usize,
+    x: &mut Vec<Vec<u8>>,
 ) {
-    // Only try this when the original conservative exclusive-primary check
-    // failed and at least three candidates survived read-breadth filtering.
-    if eligible.iter().filter(|&&e| e).count() < 3 {
-        return;
-    }
-    let length = |i: usize| {
-        if i == primary {
-            output[0].1.len()
-        } else {
-            contigs[i].len()
-        }
-    };
-    let lengths: Vec<_> = (0..contigs.len()).map(length).collect();
-    let qualified: Vec<_> = eligible
-        .iter()
-        .enumerate()
-        .map(|(i, &e)| {
-            e && lengths[i] >= 500 && stats.coverage[i] * 100 >= (contigs[i].len() - K + 1) * 95
-        })
-        .collect();
-    let Some((a, b)) = search::best(masks, &qualified, &lengths, primary) else {
-        return;
-    };
-    eprintln!("IVANKA_PAIR_COVER primary={primary} components={a},{b}");
-    let entry = |i: usize| {
-        if i == primary {
-            output[0].clone()
-        } else {
-            (
-                format!(">ivanka_{} len={}", i + 1, contigs[i].len()),
-                contigs[i].clone(),
-            )
-        }
-    };
-    *output = vec![entry(a), entry(b)];
+    #[cfg(feature = "diverse-pair-augment-experiment")]
+    augment::apply(o, c, e, m, p, x);
+    #[cfg(not(feature = "diverse-pair-augment-experiment"))]
+    let _ = (o, c, e, m, p, x);
 }

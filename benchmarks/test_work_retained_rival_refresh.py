@@ -589,6 +589,18 @@ class FactRecordRevalidation(unittest.TestCase):
                 revalidate_records({}, [a, b], aligner_sha="a"*64,
                                     aligner_version="test", existing_records=[a, b])
 
+    def test_omitted_existing_fact_record_is_refused(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            fact = self._fact(root)
+            with self.assertRaisesRegex(ValueError, "missing fact record"):
+                revalidate_records({}, [], aligner_sha="a"*64,
+                                    aligner_version="test", existing_records=[fact])
+            other = self._fact(root, "diagnostic_variants_validated")
+            with self.assertRaisesRegex(ValueError, "missing fact record: authenticated_adapter_ready"):
+                revalidate_records({}, [dict(other)], aligner_sha="a"*64,
+                                    aligner_version="test", existing_records=[fact, other])
+
     def test_unrelated_record_still_needs_reconciliation(self):
         with self.assertRaisesRegex(ValueError, "separate reconciliation"):
             revalidate_records({}, [{"kind": "note", "name": "other"}],

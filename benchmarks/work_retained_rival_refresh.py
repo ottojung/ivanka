@@ -449,6 +449,8 @@ def revalidate_fact_records(records, existing_records):
         require(Path(evidence).is_file(), "fact evidence missing")
         require(record == existing.get(name), "changed fact record")
         facts[name] = record
+    missing = sorted(set(existing) - set(facts))
+    require(not missing, "missing fact record: " + ", ".join(missing))
     evidences = [record["evidence"] for record in facts.values()]
     require(len(evidences) == len(set(evidences)), "non-unique fact evidence")
     return len(facts)

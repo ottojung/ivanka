@@ -70,6 +70,21 @@ class ClosedFailureTests(unittest.TestCase):
             gc.closed_failure(self.folder,self.store,apply=True)
         self.assertTrue(self.native.exists())
 
+    def test_scratch_symlink_is_unlinked_without_following_its_target(self):
+        outside = self.root/"outside-evidence"
+        outside.write_text("shared evidence")
+        link = self.scratch/"assembly_abcd"/"latest"
+        link.symlink_to(outside)
+        expected = (self.native/"graph").stat().st_blocks*512
+        with patch("benchmarks.migrate_scratch_archives._active_fds", return_value=None):
+            plan = gc.closed_failure(self.folder,self.store,apply=False)
+            self.assertEqual((plan["planned_files"],plan["planned_bytes"]),
+                             (1,expected))
+            result = gc.closed_failure(self.folder,self.store,apply=True)
+        self.assertEqual(result["status"],"cleaned")
+        self.assertFalse(self.scratch.exists())
+        self.assertEqual(outside.read_text(),"shared evidence")
+
     def test_success_output_not_deleted(self):
         final=self.root/"outputs/skesa-PX-R001/conseq.csv"
         final.parent.mkdir()

@@ -35,6 +35,12 @@ still open and the default remains keep-blocked. The applied design
 corrections and the exact image/canary/admission blockers are recorded in
 `DESIGN_CORRECTIONS_20261221.md`.
 
+`ADAPTER_PATCH_20261221.md` preserves the corrected adapter patch in
+`diffs/pehaplo-adapter-corrected.diff` with its exact hash and an independent
+re-validation against frozen MiCall `8458f9e5` (the patch applies cleanly and
+12 adapter tests pass). It is not an approved design: it also touches shared
+MiCall files, which still needs Intent 016 review before any real branch.
+
 `NATIVE_CONTRACT_AND_LICENSE_EVIDENCE_20261221.md` adds a runtime test of the
 output contract and new third-party license metadata. The core can emit an
 empty `Contigs.fa` legitimately, but the pinned whole pipeline cannot exit 0

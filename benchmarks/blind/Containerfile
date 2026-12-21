@@ -15,8 +15,11 @@ FROM ${BASE}
 COPY --from=ivanka-builder /src/target/release/ivanka /usr/local/bin/ivanka
 COPY benchmarks/blind/patch_micall_dispatch.py /tmp/patch_micall_dispatch.py
 RUN python /tmp/patch_micall_dispatch.py && rm /tmp/patch_micall_dispatch.py
-COPY benchmarks/blind/run.py benchmarks/reference_panel.py benchmarks/project_references.py \
-     benchmarks/compressed_tables.py /opt/ivanka-blind/
+# Scorer only: runs after both MiCall arms; never reaches the assembler.
+COPY benchmarks/blind/run.py /opt/ivanka-blind/
+COPY benchmarks/reference_panel.py /opt/ivanka-blind/
+COPY benchmarks/project_references.py /opt/ivanka-blind/
+COPY benchmarks/compressed_tables.py /opt/ivanka-blind/
 ENTRYPOINT ["python3", "/opt/ivanka-blind/run.py"]
 CMD ["/input", "/output"]
 LABEL org.opencontainers.image.description="Ivanka blind benchmark: frozen MiCall with IVA and with Ivanka; writes metrics only"

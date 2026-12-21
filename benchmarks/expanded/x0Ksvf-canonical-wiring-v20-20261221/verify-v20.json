@@ -1,0 +1,46 @@
+{
+  "conditions": {
+    "B-fresh-burden-acceptable": true,
+    "D-new-diagnostics-preserved": true,
+    "H0-46-acceptable": true,
+    "S-fresh-safety": true
+  },
+  "decision_agrees": true,
+  "fresh_extra_seed_count": 0,
+  "fresh_mean_delta": 0.0,
+  "means": {
+    "clamp": 0.9934632628781106,
+    "off": 0.9968319795110201,
+    "on64": 0.9136369444178416,
+    "retain2": 0.9934632628781106
+  },
+  "new_diagnostic_T": {
+    "clamp": {
+      "25125": 0.9962659475158179,
+      "25139": 0.9837305699481865,
+      "25145": 0.9910649350649351
+    },
+    "retain2": {
+      "25125": 0.9962659475158179,
+      "25139": 0.9837305699481865,
+      "25145": 0.9910649350649351
+    }
+  },
+  "problems": [],
+  "problems_count": 0,
+  "schema": "ivanka.canonical-wiring-v20.verify.v1",
+  "sealed_T": {
+    "clamp": {
+      "25112": 0.9964583333333333,
+      "25131": 0.6791160908807967,
+      "25146": 0.867854183927092
+    },
+    "retain2": {
+      "25112": 0.9964583333333333,
+      "25131": 0.9818445896877269,
+      "25146": 0.867854183927092
+    }
+  },
+  "summary_decision": "H0-CONFIRMED-46",
+  "verdict": "H0-CONFIRMED-46"
+}

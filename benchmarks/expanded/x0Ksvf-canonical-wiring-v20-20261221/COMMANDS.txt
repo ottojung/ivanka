@@ -1,0 +1,57 @@
+# v20 commands (recorded, not exhaustive of shell plumbing)
+#
+# Environment note: the venv created at ../venv was removed by the host
+# between launches (the v19 agent's venv was removed the same way). The
+# identical pinned dependency set (biopython 1.88, numpy 2.5.4, scipy 1.18.1)
+# was installed to /home/lubko/.local/agent-v20-packages and passed via
+# PYTHONPATH. No arm was rerun: all 56 records were digest-verified and
+# skipped on relaunch.
+
+hostname
+git fetch origin
+git clone https://github.com/ottojung/ivanka.git ivanka
+git fetch origin work/x0Ksvf-assigned-repair-v19-20261221
+git checkout -b work/x0Ksvf-canonical-wiring-v20-20261221 09573ef45f81a43d415f822c40cfd1c47154429f
+
+# predeclaration (committed and pushed BEFORE any v20 case or arm)
+sha256sum benchmarks/expanded/PREDECLARATION-canonical-wiring-v20-20261221.md
+git commit -S -m "Predeclare canonical-wiring v20"
+git push origin HEAD:refs/heads/work/x0Ksvf-canonical-wiring-v20-20261221
+antonina board comment --id x0KsvfS2hPqfj2ZTQlaQW7-cunning --author agent-DvxkOUgvHig1MDwRsun7v8-shoes --body "<predeclaration summary>"
+
+# sealed context verified read-only before the predeclaration
+cd /tmp/opencode/ZeDoX-x0Ksvf-pcr-jackpot-20261221/evidence && sha256sum -c SHA256SUMS
+cd /tmp/opencode/6Mdm95-x0Ksvf-reject-clamp-v18-20261221/evidence/out && sha256sum -c SEAL.sha256
+
+# binaries (sealed v19 builds, digest-verified)
+cp /tmp/opencode/ZeDoX-x0Ksvf-pcr-jackpot-20261221/evidence/bin/ivanka-{off,on64,clamp,retain2} evidence/bin/
+sha256sum evidence/bin/ivanka-*
+
+# focused tests
+env PYTHONPATH=benchmarks python3 -m unittest benchmarks.expanded.test_canonical_wiring_v20
+cargo fmt --all -- --check
+
+# experiment (identical command relaunched after any host kill; completed records skipped)
+env PYTHONPATH=benchmarks LD_LIBRARY_PATH=/usr/lib/x86_64-linux-gnu \
+  ../venv/bin/python -m benchmarks.expanded.canonical_wiring_v20 \
+  --data-root ../data --out ../evidence/out \
+  --v18-evidence /tmp/opencode/6Mdm95-x0Ksvf-reject-clamp-v18-20261221/evidence \
+  --v19-evidence /tmp/opencode/ZeDoX-x0Ksvf-pcr-jackpot-20261221/evidence \
+  --off-bin ../evidence/bin/ivanka-off --on64-bin ../evidence/bin/ivanka-on64 \
+  --clamp-bin ../evidence/bin/ivanka-clamp --retain2-bin ../evidence/bin/ivanka-retain2
+
+# independent verification (does not import the runner)
+env PYTHONPATH=benchmarks LD_LIBRARY_PATH=/usr/lib/x86_64-linux-gnu \
+  ../venv/bin/python -m benchmarks.expanded.verify_canonical_wiring_v20 \
+  --data-root ../data --out ../evidence/out \
+  --v18-evidence /tmp/opencode/6Mdm95-x0Ksvf-reject-clamp-v18-20261221/evidence \
+  --v19-evidence /tmp/opencode/ZeDoX-x0Ksvf-pcr-jackpot-20261221/evidence \
+  --bin-dir ../evidence/bin --report ../evidence/verify-v20.json
+
+# project validation
+cargo test --locked --bin ivanka
+env PYTHONPATH=benchmarks python3 benchmarks/reference_isolation.py
+
+# seal
+cd evidence && find . -type f ! -name SHA256SUMS -print0 | sort -z | xargs -0 sha256sum > SHA256SUMS
+sha256sum -c SHA256SUMS

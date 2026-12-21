@@ -150,7 +150,58 @@ This is the exact test, fixed before running it on the held-out cases.
   metric decision by the founder. GO selects the qualifying arm(s) for
   mechanism extraction in a follow-up, still without a qualification claim.
 
-## P1 operator grant request (not consumed, not needed for the test above)
+## Held-out confirmation results (run after commit `859e2d83`)
+
+The exact predeclared rule was executed on the untouched cases.
+
+- 76 of 77 arms measured (`equal_strains-s008` IVA has no final MAX row).
+- `M` spans **0.4554-0.9210**, median 0.7541. `R` is **1 for every measured
+  arm**; no arm produced a second substantive region.
+- Literal GO hits by `M >= 0.90`: `equal_strains-s003` Ivanka **0.9210** and
+  `equal_strains-s010` Ivanka **0.9186**. Both have `R = 1`.
+- Controls: all 14 control arms are valid at `M = 0.9265`, `R = 1`
+  (clonal-s000 and discordant_pairs-s000 x 7 assemblers).
+- Literal decision under the predeclared rule: **GO**.
+
+## Mechanism extraction for the GO arms (post-GO, exploratory)
+
+The two GO arms do not achieve region diversification. Their single MAX row
+is a tandem concatenation of the two haplotypes:
+
+- s003 Ivanka MAX row 18555 nt: truth_0 over sequence 0-9415, truth_1 over
+  sequence 9661-18555.
+- s010 Ivanka MAX row 18503 nt: truth_1 over sequence 0-9337, truth_0 over
+  sequence 9596-18501.
+- Half-versus-half self alignment scores 5963/9277 and 6044/9251, so each row
+  is roughly two genome copies back to back.
+
+This tandem artifact is what lifts `M` above 0.90. It is a directly
+contradicted recombinant, not a phased haplotype pair, and Intent 004 forbids
+treating it as a known haplotype. It is not a mechanism to promote into
+Ivanka, even though the local-alignment metric rewards it.
+
+## Revised conclusion
+
+- Region diversification is **NO-GO**: `R = 1` in all 90 measured held-out
+  and control arms (76 + 14), and the exploratory arms showed the same
+  single-substantive-region pattern.
+- The covered per-truth floor is reachable only through a tandem-concat
+  artifact of the frozen stitcher. No legitimate Rust-only Ivanka mechanism is
+  admissible on the covered equal-strain axis.
+- The localization stands: Ivanka already emits both full-length haplotypes
+  (raw 0.995+); the covered discrepancy is created at the MiCall
+  consensus/stitch stage by the one-consensus-per-seed-group representation.
+  The founder's move to raw exclusive alignment for multi-truth P1 is
+  consistent with this finding.
+- Do not open a source lane for the covered metric. The grant request above
+  remains recorded only if the founder wants the preserved-population finding
+  re-confirmed at an exact current tip; it is not needed to establish the
+  mechanism conclusion.
+
+Reproduction: `analysis/covered_axis.py` (held-out JSON
+`analysis/covered_heldout_11.json`, controls `analysis/covered_controls.json`)
+in the owner work directory. No assembler, MiCall or benchmark arm was run.
+
 
 The predeclared test uses preserved evidence and needs no grant. A separate
 covered confirmation at the current tip would need one. Exact request if a

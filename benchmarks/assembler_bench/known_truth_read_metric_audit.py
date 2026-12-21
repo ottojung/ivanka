@@ -3,6 +3,9 @@
 This audit is intentionally limited to canonical synthetic cases having
 one scoring truth (>=15% nominal abundance). It never substitutes a
 final-consensus result for the raw-multitruth P1 score or evaluates a gate.
+Component panels for the remaining continuity lengths and
+paired-consistency classes are additive: the representative panels keep
+their exact membership and numbers.
 """
 import argparse
 import json
@@ -29,9 +32,22 @@ V3_SUPPORT = ("junction_supported_fraction",)
 # under a distinct panel key instead of overwriting the version 2 panel.
 V3_PAIRED_SUPPORT = ("v3_joint_placement_fraction",)
 V3_PAIRED_VALUE = "joint_placement_fraction"
-FAMILIES = ((kmer, SUPPORT[:2]), (continuity, (SUPPORT[2], *V3_SUPPORT)),
-            (paired, (SUPPORT[3],)))
-HIGHER = ("alignment", *SUPPORT, *V3_SUPPORT, *V3_PAIRED_SUPPORT)
+# Remaining component values of the continuity and paired-consistency
+# families. They are audited in their own panels and common panels so the
+# existing representative panels keep their exact membership and numbers.
+CONTINUITY_SUPPORT = ("nonredundant_supported_nt", "longest_supported_segment_nt",
+                      "read_word_covered_fraction")
+PAIRED_SUPPORT = ("unique_placement_fraction", "ambiguous_placement_fraction",
+                  "mate_concordant_fraction")
+FAMILIES = ((kmer, SUPPORT[:2]),
+            (continuity, (SUPPORT[2], *V3_SUPPORT, *CONTINUITY_SUPPORT)),
+            (paired, (SUPPORT[3], *PAIRED_SUPPORT)))
+# Every audited support key except the explicitly lower-is-better ambiguity
+# fraction. Direction is declared, never inferred from the name.
+LOWER = ("ambiguous_placement_fraction",)
+ALL_SUPPORT = (*SUPPORT, *V3_SUPPORT, *V3_PAIRED_SUPPORT,
+               *CONTINUITY_SUPPORT, *PAIRED_SUPPORT)
+HIGHER = ("alignment", *(key for key in ALL_SUPPORT if key not in LOWER))
 
 
 def truth_name(row):
@@ -167,13 +183,16 @@ def summarize(report):
             "stages": {s: {
                 "aligned_source_bound_arms": sum(map(len, cases.values())),
                 "individual_panels": {k: summarize_panel(cases, (k,))
-                                      for k in (*LIKELIHOOD, *SUPPORT,
-                                                *V3_SUPPORT, *V3_PAIRED_SUPPORT)},
+                                      for k in (*LIKELIHOOD, *ALL_SUPPORT)},
                 "common_likelihood_panel": summarize_panel(cases, LIKELIHOOD),
                 "common_support_panel": summarize_panel(cases, SUPPORT),
                 "common_v3_support_panel": summarize_panel(cases, V3_SUPPORT),
                 "common_v3_paired_support_panel": summarize_panel(
                     cases, V3_PAIRED_SUPPORT),
+                "common_continuity_support_panel": summarize_panel(
+                    cases, CONTINUITY_SUPPORT),
+                "common_paired_support_panel": summarize_panel(
+                    cases, PAIRED_SUPPORT),
                 "common_all_panel": summarize_panel(cases, (*LIKELIHOOD, *SUPPORT))}
                 for s, cases in data.items()}}
 

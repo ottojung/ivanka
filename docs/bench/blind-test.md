@@ -138,7 +138,7 @@ What the sandbox host needs:
    (`perf_event_open` on every CPU, as on marceline-dev).
 2. A checkout of this repository at the candidate's commit with the
    benchmark Python environment, and no network for the containers.
-3. Time and scratch space for eight MiCall runs per sample.
+3. Time and scratch space for seven MiCall runs per sample (six rivals and the candidate).
 
 Still to be built here: a hidden-sample mode of the open campaign runner
 (the runner now accepts only the pinned open cohorts), and an exporter that

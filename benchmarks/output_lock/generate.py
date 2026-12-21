@@ -14,6 +14,8 @@ from concurrent.futures import ProcessPoolExecutor
 from pathlib import Path
 
 from benchmarks.expanded.synthetic import ACTIVE_FAMILIES, generate_case
+from benchmarks.realistic import cohort as realistic_cohort
+from benchmarks.realistic.generate import generate as realistic_case
 
 SEEDS = (0, 1)
 PAIRS = (250, 500, 1000, 2000, 4000)
@@ -48,6 +50,21 @@ def _one(spec, out):
     return target.name
 
 
+# Realistic cohort cases up to 300-fold (Intent 027, milestone 3): 2x251 and
+# 2x301 reads with indels, contamination and within-patient diversity. The
+# deeper 1000x and 3000x cases are left out to keep the CI job short.
+REALISTIC_MAX_DEPTH = 300
+
+
+def _realistic(spec, out):
+    scratch = Path(tempfile.mkdtemp(dir=out))
+    case = realistic_case(scratch, spec)
+    target = out / f"realistic-{spec.name()}"
+    shutil.move(str(case / "reads"), str(target))
+    shutil.rmtree(scratch)
+    return target.name
+
+
 def generate(out, jobs=None):
     """Write every case under OUT; return `input<TAB>case<TAB>file<TAB>sha256` lines."""
     out = Path(out)
@@ -55,6 +72,8 @@ def generate(out, jobs=None):
     specs = [(f, s, p) for f in ACTIVE_FAMILIES for s in SEEDS for p in PAIRS] + list(EXTRA)
     with ProcessPoolExecutor(jobs or os.cpu_count() or 1) as pool:
         names = list(pool.map(_one, specs, [out] * len(specs)))
+        real = [x for x in realistic_cohort.specs() if x.depth <= REALISTIC_MAX_DEPTH]
+        names += list(pool.map(_realistic, real, [out] * len(real)))
     lines = []
     for case in sorted(names):
         for path in sorted((out / case).iterdir()):

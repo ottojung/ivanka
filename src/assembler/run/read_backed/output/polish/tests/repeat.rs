@@ -15,7 +15,7 @@ fn polished(repeat: usize) -> (Vec<u8>, Vec<u8>) {
 
 #[test]
 fn polish_does_not_carry_an_end_around_a_terminal_repeat() {
-    for repeat in [35, 45, 120] {
+    for repeat in [35, 45, 120, 300, 634, 700] {
         let (genome, out) = polished(repeat);
         assert!(
             out.len() <= genome.len(),

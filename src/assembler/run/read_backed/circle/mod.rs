@@ -23,6 +23,11 @@ use super::{encode, rc, Entry, Reads, K};
 pub(super) use terminal::recover_entries;
 const MAX_OVERLAP: usize = 512;
 const MIN_OVERLAP: usize = 256;
+/// Repair may open a terminal repeat longer than the rotation window: a
+/// proviral HIV LTR is about 634 bp, and a repeat longer than every read and
+/// fragment leaves no read-supported junction to place. The seam check and the
+/// unchanged length guard below still bound when this path runs.
+const MAX_REPAIR_OVERLAP: usize = 1024;
 
 /// The contig closes on a duplicated terminal overlap, so it may be rotated.
 pub(super) fn cyclic(sequence: &[u8]) -> bool {
@@ -37,7 +42,7 @@ pub(super) fn repair(sequence: &[u8], depth: &[u32], reads: &Reads) -> Option<(V
     {
         return None;
     }
-    let overlap = overlap::length(sequence, MIN_OVERLAP, MAX_OVERLAP)?;
+    let overlap = overlap::length(sequence, MIN_OVERLAP, MAX_REPAIR_OVERLAP)?;
     let core = &sequence[..sequence.len() - overlap];
     if !seam::supported(core, |word| support::present(word, reads)) {
         return None;

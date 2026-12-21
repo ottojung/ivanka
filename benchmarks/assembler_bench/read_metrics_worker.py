@@ -21,6 +21,12 @@ from .read_metrics_cache import Cache, jobs_from_site, require
 STATE = None
 
 
+def unavailable_reason(exc):
+    """Bounded stable reason: the class plus the first message line."""
+    message = str(exc).splitlines()[0] if str(exc) else ""
+    return type(exc).__name__ + (":" + message[:120] if message else "")
+
+
 def source_paths(archive,alias):
     if alias in archive.real_aliases:
         case=archive.real_aliases[alias]
@@ -133,23 +139,87 @@ def process_group(group):
                 try:
                     measure([j])
                 except (ValueError,OSError,KeyError,TypeError,RuntimeError) as exc:
-                    result.append((j["token"],"unavailable",type(exc).__name__))
+                    result.append((j["token"],"unavailable",unavailable_reason(exc)))
         for j in jobs:
-            if cache.get(kind,j["token"]) is not None:
+            # A readable proof is not progress while the job still needs
+            # measurement (an archive remap whose uncovered stage is
+            # unavailable keeps its retry): reporting it verified would
+            # clear the backoff and retry immediately forever.
+            if not cache.needs_measurement(j) and cache.get(kind,j["token"]) is not None:
                 result.append((j["token"],"verified",None))
     return result
 
 
-def grouped(cache,attempted):
+def apply_results(schedule,group,records,cache,now):
+    """Update the schedule from one group's records without losing a token.
+
+    A measurement can succeed without completing the job (an unchanged
+    partial proof), in which case it reports nothing. That is not progress:
+    keep backing off instead of retrying immediately forever.
+    """
+    reported=set()
+    for token,status,reason in records:
+        reported.add(token)
+        if status=="unavailable":
+            schedule.failed(token,reason or "unknown",now)
+        else:
+            schedule.verified(token)
+    for j in group:
+        if j["token"] not in reported and cache.needs_measurement(j):
+            schedule.failed(j["token"],"no_progress",now)
+
+
+def grouped(cache,schedule,now):
     groups=defaultdict(list)
     for j in cache.jobs():
-        if j["token"] not in attempted and cache.needs_measurement(j):
+        if cache.needs_measurement(j) and schedule.due(j["token"],now):
             groups[(j["cohort"],j["alias"])].append(j)
     return list(groups.values())
 
 
 QUEUE_POLL_SECONDS = 10
 RETRY_SECONDS = 300
+MAX_RETRY_SECONDS = 3600
+
+
+class RetrySchedule:
+    """Exponential backoff that never forgets an unavailable arm.
+
+    A consecutive failure doubles the delay from RETRY_SECONDS up to
+    MAX_RETRY_SECONDS. The last reason is kept so the queue summary can
+    report why work is still pending. Nothing is dropped: a later terminal
+    seal, sibling proof or queue revision still gets another attempt.
+    """
+    def __init__(self,base=RETRY_SECONDS,cap=MAX_RETRY_SECONDS):
+        self.base=base
+        self.cap=cap
+        self.failures={}
+        self.next_retry={}
+        self.reasons={}
+    def due(self,name,now):
+        return self.next_retry.get(name,0)<=now
+    def failed(self,name,reason,now):
+        count=self.failures.get(name,0)+1
+        self.failures[name]=count
+        self.next_retry[name]=now+min(self.base*2**min(count-1,16),self.cap)
+        self.reasons[name]=reason
+    def verified(self,name):
+        self.failures.pop(name,None)
+        self.next_retry.pop(name,None)
+        self.reasons.pop(name,None)
+    def reset(self):
+        self.failures.clear()
+        self.next_retry.clear()
+        self.reasons.clear()
+    def summary(self,pending,now):
+        unavailable=[name for name in pending if name in self.reasons]
+        reasons=defaultdict(int)
+        for name in unavailable:
+            reasons[self.reasons[name]]+=1
+        waits=[max(0,int(self.next_retry[name]-now)) for name in unavailable]
+        return {"unavailable":len(unavailable),
+                "unavailable_reasons":dict(sorted(reasons.items())),
+                "next_retry_seconds":min(waits) if waits else 0}
 
 
 def wait_for_queue(cache,revision,retry_at,stopping=lambda:False):
@@ -161,12 +231,15 @@ def wait_for_queue(cache,revision,retry_at,stopping=lambda:False):
         time.sleep(min(QUEUE_POLL_SECONDS,remaining))
 
 
-def queue_progress(cache,jobs):
+def queue_progress(cache,jobs,schedule=None,now=None):
     states=sorted((job["token"],cache.needs_measurement(job)) for job in jobs)
     pending=sum(needed for _,needed in states)
     identity=hashlib.sha256(json.dumps(states,separators=(",",":")).encode()).hexdigest()
-    return dict(queued=len(jobs),pending_compute=pending,
-                cached_awaiting_publication=len(jobs)-pending,queue_state_sha256=identity)
+    progress=dict(queued=len(jobs),pending_compute=pending,
+                  cached_awaiting_publication=len(jobs)-pending,queue_state_sha256=identity)
+    if schedule is not None and now is not None:
+        progress.update(schedule.summary([name for name,needed in states if needed],now))
+    return progress
 
 
 def run(options,cache_root,px_root,sibling_path,sibling_pin,workers,*,once=False,limit=None,
@@ -177,24 +250,31 @@ def run(options,cache_root,px_root,sibling_path,sibling_pin,workers,*,once=False
     for p in (*options.values(),px_root):
         if isinstance(p,Path) and p.is_dir():
             require(not cache.root.is_relative_to(p.resolve()),"cache must be outside source roots")
-    attempted=set()
-    retry_at=time.monotonic()+RETRY_SECONDS
+    schedule=RetrySchedule()
+    revision=cache.queue_revision()
     completed=0
     with ProcessPoolExecutor(max_workers=workers,initializer=initialize,
             initargs=(options,cache.root,px_root,sibling_path,sibling_pin,versions_dir)) as pool:
         while not stopping():
-            if time.monotonic()>=retry_at:
-                attempted.clear()
-                retry_at=time.monotonic()+RETRY_SECONDS
-            revision=cache.queue_revision()
-            groups=grouped(cache,attempted)
+            now=time.monotonic()
+            current=cache.queue_revision()
+            if current!=revision:
+                # A replaced queue is the durable notification of new work.
+                revision=current
+                schedule.reset()
+            groups=grouped(cache,schedule,now)
             if not groups:
-                print("READ_METRICS_QUEUE_IDLE",len(attempted),flush=True)
+                pending=[j["token"] for j in cache.jobs() if cache.needs_measurement(j)]
+                print("READ_METRICS_QUEUE_IDLE",
+                      sum(1 for name in pending if name in schedule.reasons),flush=True)
                 print("READ_METRICS_QUEUE_PROGRESS",
-                      json.dumps(queue_progress(cache,cache.jobs()),sort_keys=True),flush=True)
+                      json.dumps(queue_progress(cache,cache.jobs(),schedule,now),
+                                 sort_keys=True),flush=True)
                 if once:
                     return
-                wait_for_queue(cache,revision,retry_at,stopping)
+                retry_at=min((schedule.next_retry[name] for name in pending
+                              if name in schedule.next_retry),default=now+RETRY_SECONDS)
+                wait_for_queue(cache,revision,max(retry_at,now+1),stopping)
                 continue
             if stopping():
                 break
@@ -205,10 +285,10 @@ def run(options,cache_root,px_root,sibling_path,sibling_pin,workers,*,once=False
                     return
             futures={pool.submit(process_group,g):g for g in batch}
             for future in as_completed(futures):
-                group=futures[future]
-                for token,status,reason in future.result():
+                records=future.result()
+                for token,status,reason in records:
                     print("READ_METRICS",token,status,reason or "",flush=True)
-                attempted.update(j["token"] for j in group)
+                apply_results(schedule,futures[future],records,cache,time.monotonic())
                 completed+=1
 
 

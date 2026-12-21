@@ -774,7 +774,12 @@ def carried_section(previous, name):
         carried["progress_gaps"] = [row for row in gaps
                                     if isinstance(row, dict)
                                     and type(row.get("seconds")) is int]
-    carried["unavailable"] = True
+    if type(carried.get("unavailable")) is int:
+        # The metrics section counts backing-off jobs under this name; keep
+        # the count and mark the carry separately instead of overwriting it.
+        carried["carried"] = True
+    else:
+        carried["unavailable"] = True
     return carried
 
 
@@ -884,11 +889,33 @@ def collect(index, publisher, worker, previous, now, *, boundary_root=None, boun
             if not isinstance(digest, str) or not re.fullmatch(r"[0-9a-f]{64}", digest):
                 raise ValueError("invalid queue state digest")
             names += ("queue_state_sha256",)
+        retry = {}
+        if "unavailable" in counts:
+            value = counts["unavailable"]
+            if type(value) is not int or value < 0:
+                raise ValueError("invalid unavailable count")
+            retry["unavailable"] = value
+        if "unavailable_reasons" in counts:
+            reasons = counts["unavailable_reasons"]
+            if (not isinstance(reasons, dict)
+                    or any(not isinstance(name, str) or type(count) is not int
+                           or count < 1 for name, count in reasons.items())):
+                raise ValueError("invalid unavailable reasons")
+            retry["unavailable_reasons"] = dict(sorted(reasons.items()))
+        if ("unavailable" in retry and "unavailable_reasons" in retry
+                and sum(retry["unavailable_reasons"].values()) != retry["unavailable"]):
+            raise ValueError("inconsistent unavailable backlog")
+        if "next_retry_seconds" in counts:
+            value = counts["next_retry_seconds"]
+            if type(value) is not int or value < 0:
+                raise ValueError("invalid next retry")
+            retry["next_retry_seconds"] = value
         prior = prior_section(previous, "metrics")
         key = tuple(counts[name] for name in names)
         unchanged = all(prior.get(name) == value for name, value in zip(names, key))
         observations["metrics"] = {
             **{name: counts[name] for name in names},
+            **retry,
             "last_change_epoch": prior_epoch(prior, now) if unchanged else now,
         }
     except (OSError, ValueError, TypeError) as exc:

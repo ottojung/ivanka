@@ -350,6 +350,51 @@ class ObserverTests(unittest.TestCase):
             self.assertEqual(drained["errors"], [])
             self.assertFalse(drained["backlog_attention_needed"])
 
+    def test_metric_retry_backlog_is_reported_and_fail_visible(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            index, publisher, worker = (root / name for name in ("index", "pub", "worker"))
+            index.write_text('{"entries": {}}')
+            publisher.write_text("VERIFIED_BENCHMARK_DATA_BRANCH " + "a" * 40
+                                 + "\nNEUTRAL_DATA_BRANCH_VERIFIED 2026-12-04T00:00:00Z\n")
+            prefix = ('READ_METRICS_QUEUE_PROGRESS {"queued": 3, "pending_compute": 3, '
+                      '"cached_awaiting_publication": 0, ')
+            worker.write_text(prefix + '"unavailable": 3, "unavailable_reasons": '
+                              '{"ValueError:unsealed": 2, "OSError:gone": 1}, '
+                              '"next_retry_seconds": 240}\n')
+            result = observer.collect(index, publisher, worker, {}, 0)
+            self.assertEqual(result["errors"], [])
+            self.assertEqual(result["metrics"]["unavailable"], 3)
+            self.assertEqual(result["metrics"]["unavailable_reasons"],
+                             {"OSError:gone": 1, "ValueError:unsealed": 2})
+            self.assertEqual(result["metrics"]["next_retry_seconds"], 240)
+            for broken in ('"unavailable": true', '"unavailable": -1',
+                           '"unavailable_reasons": {"x": true}',
+                           '"unavailable_reasons": []',
+                           '"unavailable": 2, "unavailable_reasons": {"x": 1}',
+                           '"next_retry_seconds": "240"'):
+                worker.write_text(prefix + broken + "}\n")
+                bad = observer.collect(index, publisher, worker, {}, 0)
+                self.assertIn("worker_log: ValueError", bad["errors"])
+                self.assertTrue(bad["backlog_attention_needed"])
+
+    def test_carried_metrics_keeps_the_retry_count(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            index, publisher, worker = (root / name for name in ("index", "pub", "worker"))
+            index.write_text('{"entries": {}}')
+            publisher.write_text("VERIFIED_BENCHMARK_DATA_BRANCH " + "a" * 40
+                                 + "\nNEUTRAL_DATA_BRANCH_VERIFIED 2026-12-04T00:00:00Z\n")
+            worker.write_text("READ_METRICS_QUEUE_PROGRESS {not json}\n")
+            prior = {"metrics": {"last_change_epoch": 5, "unavailable": 2,
+                                 "unavailable_reasons": {"ValueError:x": 2}}}
+            result = observer.collect(index, publisher, worker, prior, 10)
+            self.assertEqual(result["metrics"]["unavailable"], 2)
+            self.assertEqual(result["metrics"]["unavailable_reasons"],
+                             {"ValueError:x": 2})
+            self.assertTrue(result["metrics"]["carried"])
+            self.assertIn("worker_log: JSONDecodeError", result["errors"])
+
     def test_metric_coverage_tracks_completed_publication(self):
         def report(measured):
             return "READ_METRICS_PUBLICATION_PROGRESS " + json.dumps({

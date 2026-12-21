@@ -22,6 +22,7 @@ LINEAGE = ROOT / "benchmarks/exploratory_builds/frozen_tadpole_lineage.json"
 ATTESTATION = ROOT / "benchmarks/assembler_bench/px_frozen_ten_attestation.json"
 DONOR_ATTESTATION = DONOR / "donor-attestation.json"
 JRE_IDENTITY = DONOR / "pilot-jre-identity.json"
+REBUILD_REQUEST = DONOR / "oci-rebuild-admission-request.json"
 
 
 class TadpoleDonorPreflightTest(unittest.TestCase):
@@ -151,3 +152,53 @@ class TadpoleDonorPreflightTest(unittest.TestCase):
             "BBTOOLS_CLASS_MANIFEST_SHA256": manifest,
         }
         self.assert_all_checks_pass(verify.check_archive(archive, args))
+
+
+class TadpoleRebuildRequestTest(unittest.TestCase):
+    """The post-loss request keeps the lost donor out of current build inputs."""
+
+    def setUp(self):
+        scratch = tempfile.TemporaryDirectory(prefix="tadpole-rebuild-test-")
+        self.addCleanup(scratch.cleanup)
+        self.tmp_path = Path(scratch.name)
+        self.request = json.loads(REBUILD_REQUEST.read_text())
+
+    def failed(self, request):
+        packet = self.tmp_path / "request.json"
+        packet.write_text(json.dumps(request))
+        return [check["check"] for check in
+                verify.check_rebuild_request(packet, ROOT) if not check["ok"]]
+
+    def test_committed_rebuild_request_passes(self):
+        self.assertEqual(self.failed(self.request), [])
+
+    def test_lost_donor_as_final_build_input_is_refused(self):
+        template = self.request["final_rebuild"]["command_template"]
+        index = next(index for index, token in enumerate(template)
+                     if "{DONOR_IMAGE_ID}" in token)
+        template[index] = template[index].replace("{DONOR_IMAGE_ID}",
+                                                  verify.LOST_DONOR_ID)
+        self.assertTrue(any("lost identity confined" in name
+                            for name in self.failed(self.request)))
+
+    def test_stale_tree_digest_is_refused(self):
+        files = self.request["current_tree_inputs"]["files"]
+        relative = sorted(files)[0]
+        files[relative] = "0" * 64
+        self.assertIn(f"tree digest {relative}", self.failed(self.request))
+
+    def test_grant_claim_is_refused(self):
+        self.request["grants_promotion"] = True
+        self.assertIn("request grants nothing", self.failed(self.request))
+
+    def test_registry_migration_grant_is_refused(self):
+        self.request["registry_migration"]["status"] = "granted"
+        self.assertIn("registry migration is not granted",
+                      self.failed(self.request))
+
+    def test_native_contract_claim_without_a_test_is_refused(self):
+        names = self.request["canary_gate"]["native_contract"][
+            "native_contract_test_names"]
+        names["zero_contigs"] = "test_that_does_not_exist"
+        self.assertIn("native contract test zero_contigs",
+                      self.failed(self.request))

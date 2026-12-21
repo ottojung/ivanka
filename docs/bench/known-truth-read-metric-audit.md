@@ -12,9 +12,10 @@ The final alignment value must match the corresponding signed per-truth
 recovery fraction. Missing alignment, recovery or source-bound evidence
 stays missing. The original pair-sample binding is checked before each
 pairwise ordering. Likelihood is lower-is-better; molecule k-mer recall
-and precision, assembly supported fraction, joint placement fraction and
-the version 3 junction supported fraction are higher-is-better
-diagnostics, not a composite or a qualification gate.
+and precision, assembly supported fraction, joint placement fraction, the
+version 3 junction supported fraction and the version 3 paired joint
+placement fraction are higher-is-better diagnostics, not a composite or a
+qualification gate.
 
 Run from the repository root:
 
@@ -67,6 +68,34 @@ alignment-best, but only 3 have every such arm alignment-best.
 This is a descriptive readback on one scoring truth with nonrandom
 missingness, not evidence that the junction metric predicts benchmark
 success.
+
+### Version 3 paired joint-placement panel
+
+The version 3 paired-consistency proof is retained in its own evidence
+slot (`paired_consistency_v3_evidence`), separate from the version 2
+support proof. Its `joint_placement_fraction` is read only from that
+slot and audited under the panel key `v3_joint_placement_fraction`, so the
+version 2 joint-placement panel keeps its exact membership and numbers.
+The value is the fraction of distinct sampled read pairs with at least one
+joint placement of both mates on the assembly, in [0, 1], higher is
+better. The denominator is every distinct pair in the common original
+paired-read sample for that assembly and stage, not reads selected by the
+assembler; pairs with no placement, one mate only, an incompatible insert
+or an impossible orientation stay in the denominator, and an ambiguous
+pair with several placements counts once as placed. A pair with ambiguous
+bases is in the denominator but never counts as placed. A version 3 proof
+with no-read status has null values, so the arm is missing, never a
+measured zero; the same holds when the proof or the key is absent, as it
+is for every retained version 2 proof. No minimum read support is
+introduced. Read-level metric semantics stay covered by the paired
+evaluator's own tests and are not re-tested here.
+
+On signed snapshot 752953f (2026-12-21 UTC), every pre-existing panel is
+byte-identical to the audit without this panel. The new panel has no
+complete arm in either stage because the snapshot retains no version 3
+paired-consistency proof (all retained paired proofs are version 2); that
+is missing evidence, not a zero. Multiplicity and missingness follow the
+same rules as the other panels.
 
 ### Case-balanced ordering and selection regret
 

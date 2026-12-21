@@ -24,9 +24,14 @@ SUPPORT = ("molecule_kmer_recall", "molecule_kmer_precision",
 # Additive version 3 support keys, audited in their own panels so every
 # version 2 panel keeps its exact existing membership and numbers.
 V3_SUPPORT = ("junction_supported_fraction",)
+# The version 3 paired proof is a different evidence slot, and its
+# joint-placement key would collide with the version 2 panel name. Audit it
+# under a distinct panel key instead of overwriting the version 2 panel.
+V3_PAIRED_SUPPORT = ("v3_joint_placement_fraction",)
+V3_PAIRED_VALUE = "joint_placement_fraction"
 FAMILIES = ((kmer, SUPPORT[:2]), (continuity, (SUPPORT[2], *V3_SUPPORT)),
             (paired, (SUPPORT[3],)))
-HIGHER = ("alignment", *SUPPORT, *V3_SUPPORT)
+HIGHER = ("alignment", *SUPPORT, *V3_SUPPORT, *V3_PAIRED_SUPPORT)
 
 
 def truth_name(row):
@@ -91,6 +96,11 @@ def stages(report):
                                 value = proof["values"].get(key)
                                 if lc.number(value):
                                     a[key] = value
+                    proof = row.get(paired.V3_KEY, {}).get(tool, {}).get(stage)
+                    if proof is not None:
+                        value = proof["values"].get(V3_PAIRED_VALUE)
+                        if lc.number(value):
+                            a[V3_PAIRED_SUPPORT[0]] = value
                     arms[tool] = a
                 if arms:
                     result[stage][alias] = arms
@@ -158,10 +168,12 @@ def summarize(report):
                 "aligned_source_bound_arms": sum(map(len, cases.values())),
                 "individual_panels": {k: summarize_panel(cases, (k,))
                                       for k in (*LIKELIHOOD, *SUPPORT,
-                                                *V3_SUPPORT)},
+                                                *V3_SUPPORT, *V3_PAIRED_SUPPORT)},
                 "common_likelihood_panel": summarize_panel(cases, LIKELIHOOD),
                 "common_support_panel": summarize_panel(cases, SUPPORT),
                 "common_v3_support_panel": summarize_panel(cases, V3_SUPPORT),
+                "common_v3_paired_support_panel": summarize_panel(
+                    cases, V3_PAIRED_SUPPORT),
                 "common_all_panel": summarize_panel(cases, (*LIKELIHOOD, *SUPPORT))}
                 for s, cases in data.items()}}
 

@@ -47,15 +47,15 @@ image is currently present. Do not read its IDs as present.
   `final_image_sha256` as null, so the loss contradicts no lineage field: the
   historical donor was never a lineage identity.
 - The measured pilot and its retained receipt are unchanged and remain the
-  only Tadpole execution evidence.
+  only Tadpole benchmark execution evidence.
 
 ## No exact restore
 
 The donor config embeds its creation timestamp
-(`2026-12-13T21:54:05.888759742Z`) and the layers embed build-time mtimes and
-the then-current Debian package state, so rebuilding the recipe cannot
-reproduce the recorded image ID. There is no external copy of the image on
-this host. A rebuild is a new identity to attest, not a restoration.
+(`2026-12-13T21:54:05.888759742Z`), and its JRE came from the frozen parent's
+Debian sources, so rebuilding the recipe cannot reproduce the recorded image
+ID. There is no external copy of the image on this host. A rebuild is a new
+identity to attest, not a restoration.
 
 ## Window work
 

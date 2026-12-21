@@ -96,5 +96,12 @@ Three nodes follow from this intent:
   `production_release_verified` holds when Ivanka replaces IVA in MiCall on
   real samples. The integration work defines how that is checked.
 
+Blind scoring rule (founder decision, 2026-12-21 21:47 UTC): "for the
+hidden inputs, the requirements should be the same as with open inputs."
+Each hidden sample is scored as a physical sample under the open
+benchmark's qualification catalogue and Intent 025 procedure, against the
+same six rivals; checks that need known truth do not apply.
+[docs/bench/blind-test.md](../bench/blind-test.md) holds the locked rule.
+
 This intent defines no threshold or acceptance number beyond the founder's
 words above.

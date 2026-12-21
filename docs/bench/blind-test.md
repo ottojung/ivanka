@@ -63,8 +63,8 @@ alignment checks use), `consensus_count` and `aligned_consensus_length`.
 No sequence, file name, folder name, reference name or log text is ever
 written: the runner rejects any value that is not a number, a SHA-256 digest
 or one of the fixed status words, and deletes each MiCall work folder after
-scoring it. Retired-instruction counts are not reported, because a sandbox
-cannot be assumed to expose hardware performance counters.
+scoring it. This first version reports neither retired instructions nor the
+other rivals; the locked scoring rule below needs both.
 
 ## Dry run
 
@@ -77,8 +77,39 @@ For open synthetic cohorts only, `run.py --keep-consensus` also writes each
 arm's final consensus table to `/output/consensus/`, so the cases can be
 scored against their truth. It is never used on blind samples.
 
-## Before the first run
+## Scoring rule (locked)
 
-The scoring rule is locked before the first blind run (Intent 027) and is
-the founder's decision. The founder also sets up the sandbox and the secret
-samples.
+Founder decision, 2026-12-21 21:47 UTC: "for the hidden inputs, the
+requirements should be the same as with open inputs." So every hidden
+sample is scored as one more physical sample of the open benchmark, with
+the same qualification catalogue ([qualifications.md](../qualifications.md))
+and the same attempt, rerun and counting procedure (Intent 025):
+
+- QA+ on physical samples: weighted dominance of covered final MiCall
+  alignment over each rival, with the open benchmark's W(S) and M(S).
+- QR0 and QR+: peak RAM per share of best output.
+- QT0 and QT+: retired instructions per share of best output.
+- QMET+: the six weighted diagnostics (exact read coverage, likelihood,
+  continuity, k-mer recall, soft clips, and maybe-normalized alignment,
+  which is 0 on every physical row).
+- Each share and diagnostic is computed exactly as for an open physical
+  sample (covered alignment over max(100, best), best NLL / NLL, unclipped
+  share).
+
+The rivals are the open benchmark's six: IVA, MEGAHIT, SPAdes, Haploflow,
+Velvet and ABySS, each with its open-benchmark settings and limits. The
+checks that need a known truth (QA0, synthetic hybrid alignment and the
+synthetic share) have no hidden counterpart, because the hidden FASTQs are
+real samples. Hidden and open samples are not pooled: the blind test passes
+when every check above passes on the hidden samples alone.
+
+What this needs, still to be built or provided:
+
+1. The image runs all seven assemblers inside frozen MiCall, not only IVA
+   and Ivanka, and computes every metric above inside the sandbox, so only
+   numbers leave it.
+2. The sandbox lets the container read hardware performance counters
+   (`perf_event_open`), because QT0 and QT+ count retired instructions.
+3. Enough time and scratch space for seven pipeline runs per sample.
+
+The founder sets up the sandbox and the secret samples.

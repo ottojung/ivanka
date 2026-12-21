@@ -5,7 +5,7 @@ edition = "2021"
 license = "AGPL-3.0-only"
 
 [features]
-default = ["independent-fusion-split", "novel-path-append-experiment", "terminal-polish-experiment"]
+default = ["independent-fusion-split", "novel-path-append-experiment", "tandem-homolog-split-experiment", "terminal-polish-experiment"]
 rescue-pair-replacement = []
 u-shadow-experiment = []
 guard-u-experiment = []

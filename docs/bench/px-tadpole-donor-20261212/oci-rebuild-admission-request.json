@@ -5,7 +5,7 @@
  "front": "PX-B nonqualifying assembler-bench adapter",
  "requested_tool": "tadpole",
  "kind": "exclusive-window-rebuild-request",
- "state": "request-only; no admission, no grant, nothing executed",
+ "state": "consumed 2026-12-21T15:02Z by window px-tadpole-rebuild-2cfb0336-20261221T1430Z; the pre-build fields below are preserved as granted and the outcome is recorded after registry_migration",
  "admission_authority": "parent V9roZ0y80gjXs7WrOCgNbH-moral (exclusive global worker)",
  "owner_agent": "agent-QKROolLMuHWxFYMZMr6vnv-disposed",
  "host": "marceline-dev",
@@ -61,12 +61,12 @@
   "frozen_seven_manifest_sha256": "9db6e1b569b17aed8b7e96abea495b09374e609478834371e2943b16df36884f"
  },
  "current_tree_inputs": {
-  "ivanka_commit": "acebc2fe1fee8c984c2e371b21459af3c3b4977a",
+  "ivanka_commit": "d8057010dfeb0bf9466ba261adb5c900db3d9452",
   "files": {
    "benchmarks/exploratory_builds/build_plans.json": "ffa4d5752803a041947893dfae2b6e7a7e85736ecb6a148705aefd9276704a4c",
    "benchmarks/assembler_bench/exploratory_candidates.json": "9af4b9da3c24408a4cc0dca9c74d788dbbac822fcef75509da44e4f9377535b6",
    "benchmarks/exploratory_builds/recipe_audit.json": "d291083ac59c094394c075e2dad9ba399c09cb7fdb1cfcbf113809cdc64516d4",
-   "benchmarks/exploratory_builds/frozen_tadpole_lineage.json": "2798506308f6439c3ba505c0cc9d3aa56e605d5937b43187745e74bfb244fc3e",
+   "benchmarks/exploratory_builds/frozen_tadpole_lineage.json": "6614be19e2c586e06ed205d95ee3216afcc4ecb93efb3343021baba1808c9716",
    "docs/bench/px-tadpole-donor-20261212/Containerfile.donor-bbtools": "c984485252ce271b616ef6352f3cb8d5e4836cc78a304c3ac43f4009e932cebe",
    "docs/bench/px-tadpole-donor-20261212/donor-attestation.json": "d55d74b9204acacde6f3df7d864c3e9d9e0503185dd360a82a64bf234684f0dd",
    "docs/bench/px-tadpole-donor-20261212/pilot-jre-identity.json": "dcd44941578c2c97190763f338af64e86c690a8d2b354f90aa2263a44c01f00c",
@@ -241,6 +241,22 @@
   "blocker": "savage-denovo PX-R040 missing attempt-001 retry history blocks registry migration for every tool (V9ro handoff 2026-12-21T11:25Z); an owner policy decision is required",
   "not_part_of_this_request": true
  },
+ "outcome": {
+  "state": "executed",
+  "at_utc": "2026-12-21T15:05:00Z",
+  "window_id": "px-tadpole-rebuild-2cfb0336-20261221T1430Z",
+  "grant": "V9roZ0y80gjXs7WrOCgNbH-moral board [grant] 2026-12-21T14:34:49Z",
+  "attestation": "docs/bench/px-tadpole-donor-20261212/donor-rebuild-attestation-20261221.json",
+  "attestation_sha256": "358b068cda52d2162cc8068a531b94802f41a7bb70df263ad281d3fdfc57e5db",
+  "donor_image_id": "119081fe1f9fa184f194d39cc0290f79e49f28e5b9a3effd67ef32e2a31fd8fe",
+  "donor_manifest_digest": "sha256:46f6c9283b6cca59423467a1837c7507f52b65c1b8122543c8f8c593230be0b8",
+  "final_image_id": "cf915c1eebfb76496efc9a3c97146500e9dbc155d95d90f2f8e6880dc11a587e",
+  "final_image_sha256": "347c11da52052ac405c8eb8c449861c78b7898fd86a95434fc0aca9e05f0074a",
+  "final_tag": "localhost/ivanka-exploratory-tadpole:3fd7f695c378",
+  "canary": "not run: the canary gate stays plan-only until a separate PX-B admission receipt",
+  "registry_migration": "not done: separate parent-owned step",
+  "qualifying": false
+ },
  "preconditions": [
   "parent global admission receipt recorded for this issue/tool/request (arm-free window)",
   "genuine arm-free boundary; supervisor stopped or dispatched under an armed watchdog",
@@ -252,7 +268,7 @@
   "the build runs against the source registry row status source-pinned (build-mode registry authority)",
   "podman build --pull=never exits 0 and the new image is inspected; real I/O errors abort (Intent 018: no space gate)"
  ],
- "not_attempted": [
+ "not_attempted_at_request_time": [
   "OCI build",
   "container run",
   "canary execution",

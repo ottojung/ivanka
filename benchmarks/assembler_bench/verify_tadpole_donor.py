@@ -245,10 +245,28 @@ def check_rebuild_request(packet: Path, repo_root: Path) -> list[dict]:
 
     _check(checks, "final target tag", request["final_rebuild"]["target_tag"],
            row["image_tag"])
-    _check(checks, "lineage donor identity is unset",
-           lineage.get("donor_image_id"), None)
-    _check(checks, "lineage final identity is unset",
-           lineage.get("final_image_sha256"), None)
+    outcome = request.get("outcome")
+    if outcome is None:
+        _check(checks, "lineage donor identity is unset",
+               lineage.get("donor_image_id"), None)
+        _check(checks, "lineage final identity is unset",
+               lineage.get("final_image_sha256"), None)
+    else:
+        # The window executed: the lineage now carries the attested identities,
+        # and the outcome record must agree with both the lineage and its own
+        # attestation file.
+        _check(checks, "outcome is nonqualifying",
+               outcome.get("qualifying"), False)
+        _check(checks, "lineage donor identity is attested",
+               lineage.get("donor_image_id"), outcome.get("donor_image_id"))
+        _check(checks, "lineage final identity is attested",
+               lineage.get("final_image_sha256"), outcome.get("final_image_sha256"))
+        _check(checks, "outcome donor is not the lost donor",
+               outcome.get("donor_image_id") in LOST_DONOR_IDENTITIES, False)
+        attestation = repo_root / str(outcome.get("attestation"))
+        _check(checks, "outcome attestation digest",
+               sha256_file(attestation) if attestation.is_file() else None,
+               outcome.get("attestation_sha256"))
     for field in request["final_rebuild"]["attest_after_build"]:
         _check(checks, f"attested lineage field exists: {field}",
                field in lineage, True)

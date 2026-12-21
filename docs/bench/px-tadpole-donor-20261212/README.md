@@ -15,7 +15,13 @@ distribution was smoke-tested on 2026-12-14 (one 585 bp contig,
 records the verified identity and the smoke. The full donor identity, the
 exact rendered final-image argv and the gated canary plan are in
 [`oci-admission-request.json`](oci-admission-request.json); that packet is a
-request for the parent-owned exclusive window, not an admission.
+request for the parent-owned exclusive window, not an admission. **It is
+historical (2026-12-14) and must not be executed**: its render command names
+the donor identity that was lost on 2026-12-21. The current post-loss request
+is [`oci-rebuild-admission-request.json`](oci-rebuild-admission-request.json),
+which rebuilds the donor as a new identity first and keeps every current build
+input free of the lost identity. Check it offline with
+`verify_tadpole_donor --rebuild-request`.
 
 ## Verified source identity
 

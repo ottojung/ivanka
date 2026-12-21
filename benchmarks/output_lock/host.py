@@ -17,6 +17,7 @@ import os
 import subprocess
 import sys
 import tempfile
+import time
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
@@ -48,8 +49,18 @@ def synthetic_cases(cohort):
             for c in sorted(cases, key=lambda c: c["id"])]
 
 
-def run_case(binary, scratch, case, timeout):
+def wait_for(paths, patience):
+    """A disk cleaner may move inputs away and back; wait up to PATIENCE seconds."""
+    deadline = time.monotonic() + patience
+    while not all(Path(p).is_file() for p in paths):
+        if time.monotonic() > deadline:
+            raise SystemExit(f"inputs missing for {patience} s: {', '.join(map(str, paths))}")
+        time.sleep(30)
+
+
+def run_case(binary, scratch, case, timeout, patience=0):
     name, r1, r2, s1, s2 = case
+    wait_for((r1, r2), patience)
     if (sha256(r1), sha256(r2)) != (s1, s2):
         raise SystemExit(f"{name}: input digest differs from its cohort record")
     output = Path(scratch) / f"{name}.fasta"
@@ -82,6 +93,8 @@ def main(argv=None):
     parser.add_argument("--synthetic-cohort", required=True)
     parser.add_argument("--jobs", type=int, default=min(8, os.cpu_count() or 1))
     parser.add_argument("--timeout", type=int, default=3600)
+    parser.add_argument("--patience", type=int, default=0,
+                        help="seconds to wait for an input that a disk cleaner moved away")
     parser.add_argument("--scratch", help="parent folder for the temporary outputs "
                         "(on a host with a disk cleaner, a folder registered with it)")
     parser.add_argument("--update", action="store_true",
@@ -91,7 +104,7 @@ def main(argv=None):
     binary = str(Path(args.binary).resolve())
     with tempfile.TemporaryDirectory(prefix="ivanka-host-lock-", dir=args.scratch) as scratch:
         with ThreadPoolExecutor(args.jobs) as pool:
-            actual = list(pool.map(lambda c: run_case(binary, scratch, c, args.timeout), cases))
+            actual = list(pool.map(lambda c: run_case(binary, scratch, c, args.timeout, args.patience), cases))
     if args.update:
         MANIFEST.write_text(HEADER + "".join(line + "\n" for line in actual))
         print(f"wrote {len(actual)} locked runs to {MANIFEST}")

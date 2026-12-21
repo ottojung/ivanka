@@ -103,13 +103,45 @@ synthetic share) have no hidden counterpart, because the hidden FASTQs are
 real samples. Hidden and open samples are not pooled: the blind test passes
 when every check above passes on the hidden samples alone.
 
-What this needs, still to be built or provided:
+### How a hidden run works
 
-1. The image runs all seven assemblers inside frozen MiCall, not only IVA
-   and Ivanka, and computes every metric above inside the sandbox, so only
-   numbers leave it.
-2. The sandbox lets the container read hardware performance counters
-   (`perf_event_open`), because QT0 and QT+ count retired instructions.
-3. Enough time and scratch space for seven pipeline runs per sample.
+Founder decision, 2026-12-21 22:21 UTC: "so of course the rivals will run
+on hidden inputs, too. but i don't see why wouldn't we just use exactly the
+same podman images as for the open inputs." So the hidden run uses the open
+benchmark's own images and runner, not a merged image:
+
+- The seven frozen MiCall images of `benchmarks/assembler_bench/frozen_contract.py`
+  (IVA, ABySS, Haploflow, MEGAHIT, SPAdes, Velvet and the frozen Ivanka
+  image), plus the candidate's own Ivanka image, a COPY-only overlay on the
+  frozen Ivanka image exactly as in an open campaign.
+- Each sample runs once per arm through `benchmarks/expanded/p1_bounded_pilot_runner.py`,
+  the open campaign runner: the same `micall analyze sample ... --denovo
+  --all_projects` command, no network, 2 CPUs, a 4 GB memory limit and the
+  same timeout; peak RAM from the same container-tree sampler; retired
+  instructions from the same host-side cgroup counters
+  (`benchmarks/kernel_accounting`), so the counters are read outside the
+  container.
+- Scoring, W(S), the six diagnostics and the qualification catalogue run on
+  the sandbox host with the open benchmark's own code; only the panel of
+  numbers (one row per hidden sample, one record per arm) and the
+  qualification verdicts leave the sandbox.
+
+One difference from the open physical rows: their rival rows are the
+November 17 frozen checkpoints, which have no instruction counts, so QT0 and
+QT+ compare no open physical row today. Hidden rival rows are measured fresh
+and do have counts, so on hidden samples QT0 and QT+ do compare them.
+
+What the sandbox host needs:
+
+1. Podman with the eight images loaded, cgroup v2 delegated to the
+   benchmark user, and hardware performance counters readable
+   (`perf_event_open` on every CPU, as on marceline-dev).
+2. A checkout of this repository at the candidate's commit with the
+   benchmark Python environment, and no network for the containers.
+3. Time and scratch space for eight MiCall runs per sample.
+
+Still to be built here: a hidden-sample mode of the open campaign runner
+(the runner now accepts only the pinned open cohorts), and an exporter that
+builds the panel from the run folders and writes only numbers.
 
 The founder sets up the sandbox and the secret samples.

@@ -7,6 +7,7 @@ pub(super) struct Walk {
     pub(super) fork: Option<Fork>,
     pub(super) late_forks: Vec<Fork>,
     pub(super) support: usize,
+    pub(super) placed: HashSet<u32>,
 }
 
 pub(super) enum Step {
@@ -24,8 +25,10 @@ pub(super) fn grow(
     min_cov: usize,
     min_ratio: usize,
     blocked: Option<HashSet<u32>>,
+    opposite: Option<&HashSet<u32>>,
 ) -> Walk {
     let mut round = Round::new(blocked);
+    round.exclude_mates(opposite);
     for _ in 0..600 {
         match round.step(&mut seq, reads, min_cov, min_ratio) {
             Step::Continue => {}
@@ -36,6 +39,7 @@ pub(super) fn grow(
                     fork: None,
                     late_forks: Vec::new(),
                     support: 0,
+                    placed: HashSet::new(),
                 }
             }
         }
@@ -45,5 +49,6 @@ pub(super) fn grow(
         fork: round.forked.first,
         late_forks: round.forked.late,
         support: round.supporting.len(),
+        placed: round.supporting,
     }
 }

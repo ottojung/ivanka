@@ -1,3 +1,4 @@
+use super::branch::Fork;
 use super::path::{grow, Walk};
 use super::Reads;
 
@@ -6,19 +7,6 @@ pub(crate) struct Extension {
     pub(crate) support: usize,
     pub(crate) alternate: Option<(Vec<u8>, usize)>,
     pub(crate) late_alternates: Vec<(Vec<u8>, usize)>,
-}
-
-/// Grow a contig from the same paired reads until coverage, length, or
-/// cycle constraints stop it. Supporting-read IDs are deduplicated across
-/// extension rounds; they are not evidence of independent molecules.
-pub(crate) fn extend(
-    seq: Vec<u8>,
-    reads: &Reads,
-    min_cov: usize,
-    min_ratio: usize,
-) -> (Vec<u8>, usize) {
-    let done = extend_forked(seq, reads, min_cov, min_ratio);
-    (done.seq, done.support)
 }
 
 /// Also grow one phase-preserving alternative. The branch inherits the reads
@@ -35,14 +23,25 @@ pub(crate) fn extend_forked(
         fork,
         late_forks,
         support,
-    } = grow(seq, reads, min_cov, min_ratio, None);
+        placed,
+    } = grow(seq, reads, min_cov, min_ratio, None, None);
+    let branch = |f: Fork| {
+        grow(
+            f.seq,
+            reads,
+            min_cov,
+            min_ratio,
+            Some(f.blocked),
+            Some(&placed),
+        )
+    };
     let alternate = fork.map(|f| {
-        let alt: Walk = grow(f.seq, reads, min_cov, min_ratio, Some(f.blocked));
+        let alt = branch(f);
         (alt.seq, alt.support)
     });
     let mut late_alternates = Vec::new();
     for f in late_forks {
-        let alt: Walk = grow(f.seq, reads, min_cov, min_ratio, Some(f.blocked));
+        let alt = branch(f);
         eprintln!("IVANKA_LATE_ALTERNATE len={}", alt.seq.len());
         late_alternates.push((alt.seq, alt.support));
     }

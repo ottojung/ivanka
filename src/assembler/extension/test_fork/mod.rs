@@ -1,5 +1,9 @@
-use super::extend_forked;
 use super::test_fork_library::mixed_reads;
+pub(super) use super::{extend_forked, rc, Reads};
+mod fragments;
+mod mate;
+mod mixture;
+mod switches;
 
 fn haplotypes(len: usize, sites: &[usize]) -> (Vec<u8>, Vec<u8>) {
     let mut x = 0x2545F4914F6CDD1D_u64;

@@ -5,7 +5,7 @@ edition = "2021"
 license = "AGPL-3.0-only"
 
 [features]
-default = ["independent-fusion-split", "novel-path-append-experiment", "terminal-polish-experiment"]
+default = ["independent-fusion-split", "mate-phase-extension", "novel-path-append-experiment", "terminal-polish-experiment"]
 rescue-pair-replacement = []
 u-shadow-experiment = []
 guard-u-experiment = []
@@ -20,6 +20,7 @@ tandem-homolog-split-experiment = []
 residual-approx-explained = []
 reopened-rotation-experiment = []
 novel-path-append-experiment = []
+mate-phase-extension = []
 
 [dependencies]
 flate2 = "1.1"

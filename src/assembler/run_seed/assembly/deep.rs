@@ -1,5 +1,5 @@
 use super::keep::represented;
-use super::{decode, extend, HashSet, Reads};
+use super::{decode, extend_forked, HashSet, Reads};
 
 /// Independently examine the highest-depth seeds within the rescue budget.
 /// Repeated seed identities are skipped; contigs are not consumed or merged.
@@ -27,7 +27,8 @@ pub(super) fn assemble_deep(
         if represented(contigs, seed) {
             continue;
         }
-        let (seq, support) = extend(decode(seed), &reads, 4, 1);
+        let done = extend_forked(decode(seed), &reads, 4, 1);
+        let (seq, support) = (done.seq, done.support);
         if seq.is_empty() {
             continue;
         }

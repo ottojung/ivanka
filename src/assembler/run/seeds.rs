@@ -1,4 +1,4 @@
-use super::{extend, fasta_seeds, Reads, K};
+use super::{extend_forked, fasta_seeds, Reads, K};
 use std::error::Error;
 
 // Caller-supplied seeds must be derived independently from these sample
@@ -24,7 +24,8 @@ pub(super) fn attach(
             .take(seed_quota)
         {
             let supplied_len = seed.len();
-            let (extended, support) = extend(seed, &reads, 6, 2);
+            let done = extend_forked(seed, &reads, 6, 2);
+            let (extended, support) = (done.seq, done.support);
             if extended.len() >= supplied_len
                 && !contigs
                     .iter()

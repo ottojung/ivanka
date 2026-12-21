@@ -16,4 +16,4 @@ mod test_fork;
 #[cfg(test)]
 mod test_fork_library;
 mod update;
-pub(super) use grow::{extend, extend_forked};
+pub(super) use grow::extend_forked;

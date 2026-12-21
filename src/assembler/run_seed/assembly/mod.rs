@@ -1,4 +1,4 @@
-use super::{decode, extend, extend_forked, rolling_canonical_kmers, HashSet, Reads};
+use super::{decode, extend_forked, rolling_canonical_kmers, HashSet, Reads};
 mod deep;
 mod experiment_budget;
 mod keep;

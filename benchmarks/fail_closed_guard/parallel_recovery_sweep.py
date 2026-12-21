@@ -26,11 +26,18 @@ def never_bound(root, ident):
     ever carried a CID. A spawn-permit claim whose permit was issued but whose
     spawn never produced a CID (for example ENOSPC inside the spawn call) is
     refused by both recovery paths; it is offered to the unbound retirement,
-    which repeats its own full absence proof before closing or archiving."""
+    which repeats its own full absence proof before closing or archiving.
+
+    The launcher journals its lifecycle under the same lease identity in
+    ``lease_id`` rather than ``lease`` (spawn authorization, bind failure,
+    startup abort). A CID recorded there still names a container, so both
+    spellings are read before a claim is offered to unbound retirement."""
     try:
-        mine = [e for e in lease.events(root) if e.get("lease") == str(ident)]
+        events = lease.events(root)
     except (GuardExceeded, OSError, ValueError):
         return False
+    mine = [e for e in events
+            if str(ident) in (e.get("lease"), e.get("lease_id"))]
     return bool(mine) and all(e.get("cid") is None for e in mine)
 
 
@@ -84,8 +91,10 @@ def sweep(root, *, graphroot, storage_sha, limit=16,
                          "archive": archive.name})
             continue
         except (GuardExceeded, OSError, ValueError, KeyError, TypeError) as exc:
-            if (getattr(exc, "reason", None) != "parallel_recovery_unbound_cid"
-                    and not never_bound(root, row["lease_id"])):
+            # A CID anywhere in this lease's history means a container may
+            # exist; only exact-CID recovery may touch that, never unbound
+            # retirement, whatever reason the recovery reported.
+            if not never_bound(root, row["lease_id"]):
                 rows.append({"state": "refused", "claim": path.name,
                              "reason": getattr(exc, "reason", type(exc).__name__)})
                 continue

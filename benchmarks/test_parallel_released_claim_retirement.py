@@ -436,6 +436,86 @@ class ReleasedClaimRetirementTests(unittest.TestCase):
         self.assertEqual(rows[0]["state"], "retired", rows)
         self.assertFalse(self.claim.exists())
 
+    def test_sweep_refuses_retirement_when_startup_abort_recorded_a_cid(self):
+        """A CID in any event of the lease is a bound container, not unbound.
+
+        The launcher journals lifecycle events under ``lease_id`` rather than
+        ``lease``. Two real leases in the shared journal carry their only CID
+        in a startup_abort event, so reading only ``lease``-keyed events would
+        archive their claim as never-bound while the recorded container could
+        still exist.
+        """
+        lease.append(self.root, {"schema": lease.SCHEMA,
+                                 "event": "startup_abort", "lease_id": LEASE,
+                                 "owner": LEASE, "cid": "c"*64,
+                                 "teardown_result": "unproven"})
+        retire = Mock()
+        rows = sweep.sweep(
+            self.root, graphroot=GRAPHROOT,
+            storage_sha=recovery.digest(self.conf),
+            snapshot=lambda: self.table,
+            recover=Mock(side_effect=GuardExceeded("parallel_recovery_unbound_cid")),
+            retire=retire)
+        retire.assert_not_called()
+        self.assertEqual(rows[0]["state"], "refused", rows)
+        self.assertTrue(self.claim.exists())
+
+    def test_sweep_retires_live_startup_abort_shape_preserving_foreign_state(self):
+        """The observed dead never-bound lease, end to end through the sweep.
+
+        Same shape as the live PX claim: an active CID-null acquisition, spawn
+        authorization, a failed bind and a startup abort under ``lease_id``, a
+        stale heartbeat, the arm's own STOP, plus foreign state that must not
+        be touched (a dot-named remap STOP for the same owner and another
+        lease's still-present cidfile).
+        """
+        token = "fbd5e0db6d557443c94023c9"
+        ident = "p1-agent-live-shape-" + token
+        owner = dict(pid=121, fingerprint=[220, 320], cmdline_sha="e"*64)
+        claim = self.make_claim(ident, owner)
+        own = self.root/("STOP."+token)
+        own.write_text(ident+"\n")
+        foreign_stop = self.root/".remap-pilot.STOP"
+        foreign_stop.write_text(ident+"\n")
+        other = "idba-ud-1796595043641028446"
+        foreign_cidfile = self.root/("pilot-"+other+".cid")
+        lease.acquire(self.root, other, "pilot", cidfile=foreign_cidfile)
+        foreign_cidfile.write_text("f"*64)
+        for event in ({"event": "parallel_spawn_authorized"},
+                      {"event": "bind_unavailable"},
+                      {"event": "startup_abort", "detail": "binding_unavailable",
+                       "late_cid": "absent", "late_cid_after_reap": "absent",
+                       "launcher_alive": False,
+                       "lease_state": "active_unreleased",
+                       "reason": "binding_unavailable"}):
+            lease.append(self.root, {"schema": lease.SCHEMA, "lease_id": ident,
+                                     "owner": ident, "cid": None, **event})
+        real = retirement.retire_unbound
+
+        def injected(root, **kw):
+            kw.update(namespace=lambda env, graphroot: graphroot,
+                      list_containers=lambda env: [],
+                      references=lambda needles: [],
+                      probe=lambda pid: pid not in self.table)
+            return real(root, **kw)
+
+        rows = sweep.sweep(
+            self.root, graphroot=GRAPHROOT,
+            storage_sha=recovery.digest(self.conf),
+            snapshot=lambda: self.table,
+            recover=Mock(side_effect=GuardExceeded(
+                "parallel_spawn_authority_unavailable")),
+            retire=injected)
+        self.assertEqual(rows[0]["state"], "retired", rows)
+        self.assertFalse(claim.exists())
+        self.assertFalse(own.exists())
+        self.assertEqual(foreign_stop.read_text(), ident+"\n")
+        self.assertEqual(foreign_cidfile.read_text(), "f"*64)
+        closed = lease.latest(lease.events(self.root))[ident]
+        self.assertEqual((closed["state"], closed["reason"], closed["cid"]),
+                         ("reconciled", retirement.DEAD_REASON, None))
+        self.assertEqual(len(closed["proof"]["startup_aborts"]), 1)
+
     def test_sweep_does_not_offer_bound_claim_to_retirement(self):
         lease.bind_cid(self.root, LEASE, "d"*64, pid=102, fingerprint=[201, 301])
         retire = Mock()

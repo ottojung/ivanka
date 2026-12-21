@@ -15,6 +15,15 @@ marker stays in place as the retained tombstone the reservation contract
 requires. The archive records that a historical spawn is not provable from
 the journal and that only the operator accepted that residual risk.
 
+A controller may refresh its CID-null heartbeat after the permit is
+published and then die before binding a CID. The permit then names an older
+heartbeat than the one on disk. Only with the explicit
+``accept_refreshed_heartbeat`` option does this transaction accept that one
+difference, and only for a CID-null heartbeat of the same controller written
+at or after the recorded spawn authorization. Every other permit binding and
+every absence proof still has to hold, and the proof and archive record the
+refresh and the permit's heartbeat digest.
+
 A completed close is recognized on retry, so an interrupted apply can finish
 from its durable archive instead of leaving a closed lease with a live claim.
 No container is created, signalled or removed. No readiness is granted here;
@@ -43,15 +52,30 @@ PROOF_METHOD = "operator_authorized_pre_spawn_absence"
 ARCHIVE = Path("state") / "parallel-operator-retirement"
 
 
-def proof_record(claim_sha, authorization):
+def proof_record(claim_sha, authorization, refreshed_heartbeat=False):
     """The exact deterministic proof shared by the journal and the archive."""
-    return {"method": PROOF_METHOD, "claim_sha256": claim_sha,
-            "authorization": authorization,
-            "controller_absent": True, "cidfile_absent": True,
-            "container_inventory": [], "process_references": [],
-            "spawn_authority_published": True,
-            "historical_spawn_not_provable": True,
-            "kernel_enforcement": False}
+    proof = {"method": PROOF_METHOD, "claim_sha256": claim_sha,
+             "authorization": authorization,
+             "controller_absent": True, "cidfile_absent": True,
+             "container_inventory": [], "process_references": [],
+             "spawn_authority_published": True,
+             "historical_spawn_not_provable": True,
+             "kernel_enforcement": False}
+    if refreshed_heartbeat:
+        proof["heartbeat_refreshed_after_permit"] = True
+    return proof
+
+
+def _authorized_at(history, published):
+    """The time of the one journal record that published this permit."""
+    rows = [e for e in history if e.get("event") == "parallel_spawn_authorized"]
+    require(len(rows) == 1
+            and rows[0].get("permit_sha256")
+            == hashlib.sha256(resource_pool.canonical(published)).hexdigest()
+            and type(rows[0].get("at_utc")) in (float, int)
+            and math.isfinite(rows[0]["at_utc"]),
+            "operator_retirement_authority_history_differs")
+    return rows[0]["at_utc"]
 
 
 def _read_stop(path, owner):
@@ -95,7 +119,8 @@ def retire_authorized(root, *, ident, claim_sha, storage_sha, graphroot,
                       authorization, env=None, snapshot=proc.snapshot,
                       probe=pid_absent, namespace=store.verify_namespace,
                       list_containers=inventory, references=process_references,
-                      capability=None, apply=True, wall=time.time):
+                      capability=None, apply=True, wall=time.time,
+                      accept_refreshed_heartbeat=False):
     """Archive one exact claim under an explicit, recorded operator authority.
 
     Every identity is re-proven twice before any rename. A live controller, a
@@ -112,7 +137,9 @@ def retire_authorized(root, *, ident, claim_sha, storage_sha, graphroot,
     require(isinstance(authorization, str) and authorization.strip()
             and len(authorization) <= 4096,
             "operator_retirement_authorization_required")
-    proof = proof_record(claim_sha, authorization)
+    require(type(accept_refreshed_heartbeat) is bool,
+            "operator_retirement_invalid_config")
+    proof = proof_record(claim_sha, authorization, accept_refreshed_heartbeat)
     conf = root / "storage.conf"
     require(digest(conf) == storage_sha, "operator_retirement_storage_drift")
     pinned = store.pin_env({k: v for k, v in (env if env is not None else os.environ).items()
@@ -257,10 +284,21 @@ def retire_authorized(root, *, ident, claim_sha, storage_sha, graphroot,
                     and published.get("lease_owner") == row["lease_owner"]
                     and published.get("token") == row["token"]
                     and published.get("controller") == owner
-                    and published.get("heartbeat_sha256") == beat_sha
                     and published.get("initial_lease_sha256")
                     == hashlib.sha256(resource_pool.canonical(active)).hexdigest(),
                     "operator_retirement_permit_binding_differs")
+            permit_beat = published.get("heartbeat_sha256")
+            if accept_refreshed_heartbeat:
+                # The one tolerated difference: the same controller wrote a
+                # newer CID-null heartbeat after the permit was published.
+                # Identity and cid were checked above; the age bound holds.
+                require(isinstance(permit_beat, str) and SHA.fullmatch(permit_beat)
+                        and permit_beat != beat_sha
+                        and observed_at >= _authorized_at(history, published),
+                        "operator_retirement_heartbeat_not_refreshed")
+            else:
+                require(permit_beat == beat_sha,
+                        "operator_retirement_permit_binding_differs")
             reservations = parallel_p1_reservation.observe(
                 root, row, active, require_stop=True)
             require(list_containers(pinned) == [],
@@ -300,6 +338,8 @@ def retire_authorized(root, *, ident, claim_sha, storage_sha, graphroot,
                     "storage_sha256": storage_sha, "graphroot": str(graphroot),
                     "proof": proof,
                     "residual_risk": "historical_spawn_not_provable_from_journal"}
+                if accept_refreshed_heartbeat:
+                    record["permit_heartbeat_sha256"] = permit_beat
                 if not apply:
                     return dict(record, applied=False)
                 base.mkdir(mode=0o700, exist_ok=True)
@@ -339,11 +379,15 @@ def main():
                         help="exact board/operator authorization record")
     parser.add_argument("--apply", action="store_true",
                         help="archive after every proof; default is inspect only")
+    parser.add_argument("--accept-refreshed-heartbeat", action="store_true",
+                        help="accept a CID-null heartbeat the same controller "
+                             "refreshed after the permit; recorded in the proof")
     args = parser.parse_args()
     result = retire_authorized(
         args.root, ident=args.lease, claim_sha=args.claim_sha256,
         storage_sha=args.storage_sha256, graphroot=args.graphroot,
-        authorization=args.authorization, apply=args.apply)
+        authorization=args.authorization, apply=args.apply,
+        accept_refreshed_heartbeat=args.accept_refreshed_heartbeat)
     if args.apply:
         print("OPERATOR_AUTHORIZED_CLAIM_RETIRED", result, flush=True)
     else:

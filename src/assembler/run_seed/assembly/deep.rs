@@ -1,3 +1,4 @@
+use super::keep::represented;
 use super::{decode, extend, HashSet, Reads};
 
 /// Independently examine the highest-depth seeds within the rescue budget.
@@ -20,6 +21,10 @@ pub(super) fn assemble_deep(
     for (seed, count) in deep.into_iter().take(rescue_limit) {
         // Re-running deterministic extension on an identical anchor adds no contig.
         if attempted_seeds.contains(&seed) {
+            continue;
+        }
+        // An anchor inside an accepted contig re-walks represented sequence.
+        if represented(contigs, seed) {
             continue;
         }
         let (seq, support) = extend(decode(seed), &reads, 4, 1);

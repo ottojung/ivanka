@@ -49,6 +49,8 @@ TADPOLE_DONOR_ATTESTATION = (_REPO / "docs" / "bench"
                              / "donor-attestation.json")
 UNICYCLER_CANARY_PLAN = (_REPO / "benchmarks" / "exploratory_builds"
                         / "frozen_unicycler_canary_plan.json")
+TADPOLE_CANARY_PLAN = (_REPO / "benchmarks" / "exploratory_builds"
+                       / "frozen_tadpole_canary_plan.json")
 UNICYCLER_CANARY_ADMISSION_REQUEST = (
     _REPO / "docs" / "bench" / "px-unicycler-canary-20261214"
     / "oci-canary-admission-request.json")
@@ -711,6 +713,42 @@ class TestFrozenBuildLineages(unittest.TestCase):
         # Identifying the candidate image is not admission or measurement.
         self.assertFalse(canary["pilot_registry_names_this_image"])
         self.assertFalse(canary["qualifying"])
+
+    def test_tadpole_canary_plan_binds_the_attested_image(self):
+        # The granted window rebuilt the Tadpole images as new identities. The
+        # plan-only canary packet records exactly which image an admitted run
+        # would bind, so a stale tag or the measured pilot image cannot be
+        # substituted silently. It is not admission and selects no case yet.
+        canary = json.loads(TADPOLE_CANARY_PLAN.read_text())
+        lineage = json.loads(plan.FROZEN_LINEAGE["tadpole"].read_text())
+        attested = lineage["attested_build"]
+        self.assertEqual(canary["lineage_commit"], lineage["adapter_commit"])
+        self.assertEqual(canary["lineage_identity_fields"],
+                         ["tool_script_sha256"])
+        self.assertEqual(canary["image_tag"], attested["final_image_tag"])
+        self.assertEqual(canary["final_image_sha256"],
+                         lineage["final_image_sha256"])
+        self.assertEqual(canary["final_image_id"],
+                         attested["final_image_id"])
+        self.assertEqual(canary["donor_image_id"],
+                         lineage["donor_image_id"])
+        self.assertEqual(canary["donor_image_sha256"],
+                         attested["donor_image_sha256"])
+        self.assertEqual(canary["tool_script_sha256"],
+                         lineage["tool_script_sha256"])
+        # The packet is for the rebuilt image, never the measured pilot.
+        self.assertNotEqual(canary["final_image_sha256"],
+                            lineage["existing_image_evidence"]["image_sha256"])
+        self.assertNotEqual(canary["final_image_id"],
+                            lineage["existing_image_evidence"]["image_sha256"])
+        # Founder Intent 018: the canary is not an available-space gate.
+        self.assertEqual(canary["reserve_bytes"], 0)
+        self.assertNotIn("min_workspace_free_bytes", canary)
+        self.assertFalse(canary["pilot_registry_names_this_image"])
+        self.assertFalse(canary["qualifying"])
+        self.assertTrue(canary["hidden_evidence_free"])
+        self.assertEqual(canary["canaries"],
+                         {"physical": 1, "synthetic": 1})
 
     def test_unicycler_canary_admission_request_binds_the_attested_image(self):
         # The canary request is plan-only. Bind its image identities and exact

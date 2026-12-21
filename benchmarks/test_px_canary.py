@@ -14,6 +14,10 @@ from assembler_bench import px_canary
 _REPO = Path(__file__).resolve().parent.parent
 CANARY = _REPO / "benchmarks/exploratory_builds/frozen_unicycler_canary_plan.json"
 LINEAGE = _REPO / "benchmarks/exploratory_builds/frozen_unicycler_lineage.json"
+TADPOLE_CANARY = (_REPO / "benchmarks/exploratory_builds"
+                  / "frozen_tadpole_canary_plan.json")
+TADPOLE_LINEAGE = (_REPO / "benchmarks/exploratory_builds"
+                   / "frozen_tadpole_lineage.json")
 
 
 class FakeCase:
@@ -66,6 +70,32 @@ class TestCanaryPlan(unittest.TestCase):
             handle.flush()
             with self.assertRaises(px_canary.CanaryError):
                 px_canary.load_plan(CANARY, lineage_path=handle.name)
+
+    def test_tadpole_plan_binds_the_rebuilt_lineage(self):
+        # The frozen Tadpole packet is plan-only, but every identity an admitted
+        # run would use must already bind to the lineage the window attested.
+        plan = px_canary.load_plan(TADPOLE_CANARY,
+                                   lineage_path=TADPOLE_LINEAGE)
+        self.assertEqual(px_canary.tool_name(plan), "tadpole")
+        lineage = json.loads(TADPOLE_LINEAGE.read_text())
+        attested = lineage["attested_build"]
+        self.assertEqual(plan["final_image_id"], attested["final_image_id"])
+        self.assertEqual(plan["image_tag"], attested["final_image_tag"])
+        self.assertEqual(plan["donor_image_sha256"],
+                         attested["donor_image_sha256"])
+        self.assertEqual(plan["tool_script_sha256"],
+                         lineage["tool_script_sha256"])
+
+    def test_tadpole_lineage_drift_is_rejected(self):
+        lineage = json.loads(TADPOLE_LINEAGE.read_text())
+        lineage["attested_build"]["final_image_tag"] = \
+            "localhost/ivanka-exploratory-tadpole:stale"
+        with tempfile.NamedTemporaryFile("w", suffix=".json") as handle:
+            json.dump(lineage, handle)
+            handle.flush()
+            with self.assertRaisesRegex(px_canary.CanaryError,
+                                        "image tag drifted"):
+                px_canary.load_plan(TADPOLE_CANARY, lineage_path=handle.name)
 
     def _tool_packet(self):
         """A second tool's packet: identities named by the plan, no donor."""
@@ -356,6 +386,24 @@ class TestCanaryPlan(unittest.TestCase):
         self.assertEqual(
             px_canary._untouched_case([first, second], root,
                                       "unicycler").alias, "PX-H002")
+
+    def test_untouched_case_fails_closed_when_every_case_is_measured(self):
+        # A fully measured tool has no unspent synthetic case (the current
+        # Tadpole admission blocker). The contract must refuse rather than
+        # reuse a measured receipt or a retry history for a canary.
+        root = Path(self.tmp.name) / "measured-pool"
+        (root / "receipts" / "attempts").mkdir(parents=True)
+        case = FakeCase("PX-H001", "synthetic", self.tmp.name)
+        receipt = root / "receipts" / "unicycler-synthetic-PX-H001.json"
+        attempt = (root / "receipts" / "attempts"
+                   / "unicycler-synthetic-PX-H001.attempt-001.json")
+        for record in (receipt, attempt):
+            with self.subTest(record=record.name):
+                record.write_text("{}")
+                with self.assertRaisesRegex(px_canary.CanaryError,
+                                            "no untouched synthetic case"):
+                    px_canary._untouched_case([case], root, "unicycler")
+                record.unlink()
 
     def test_render_is_the_guarded_foreground_command(self):
         argv = px_canary.render(self.plan, self.cases["physical"],

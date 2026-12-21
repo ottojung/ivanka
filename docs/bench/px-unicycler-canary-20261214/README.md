@@ -1,11 +1,16 @@
 # Unicycler canary admission request
 
-Status: **the adapter image is attested; the two canaries have not run.**
-The Unicycler adapter image `865b3924…` / `sha256:1259ca8e…` was built on
-2026-12-13 from the upstream-SPAdes donor `12ae8f12…` / `sha256:871c90d2…`
-and is recorded in `frozen_unicycler_lineage.json`. The canary plan in
-`frozen_unicycler_canary_plan.json` binds that identity, but the image is not
-named by the private pilot registry, so no pilot can be admitted for it.
+Status: **the adapter image is attested, but it is no longer present; the
+two canaries have not run.** The Unicycler adapter image `865b3924…` /
+`sha256:1259ca8e…` was built on 2026-12-13 from the upstream-SPAdes donor
+`12ae8f12…` / `sha256:871c90d2…` and is recorded in
+`frozen_unicycler_lineage.json`. The configured store no longer holds either
+image (verified 2026-12-21, see the
+[image loss note](../px-unicycler-image-loss-20261220.md)), so `px_canary
+check` fails closed and a window must rebuild a new attested identity. The
+canary plan in `frozen_unicycler_canary_plan.json` binds the historical
+identity, but the image is not named by the private pilot registry, so no
+pilot can be admitted for it.
 
 `oci-canary-admission-request.json` records:
 
@@ -32,7 +37,10 @@ named by the private pilot registry, so no pilot can be admitted for it.
 That action is parent-owned: V9roZ0y80gjXs7WrOCgNbH-moral must provide one
 bounded arm-free exclusive worker window (a canonical STOP drain plus a named
 PX-B window grant), or dispatch these exact canaries through the armed PX
-supervisor. The request is not an admission and grants no promotion.
+supervisor. Because the attested images are lost, the window must first
+rebuild the donor and adapter as a new identity and revise this lineage and
+canary plan; exact restoration needs an external store backup. The request is
+not an admission and grants no promotion.
 
 ## Final-image native smoke (2026-12-14)
 

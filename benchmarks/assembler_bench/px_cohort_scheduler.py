@@ -20,6 +20,7 @@ from pathlib import Path
 from benchmarks.milestone198 import MANIFEST_SHA256 as PHYSICAL_MANIFEST_SHA256
 
 from . import exploratory_policy, exploratory_space
+from . import px_missing_history
 from . import px_timing_semantics as timing
 from .px_ram_semantics import (METHOD_KEY, SCOPE_KEY, VERSION_KEY, attested,
                                observed_mib)
@@ -577,6 +578,11 @@ def _verify_retry_history(root, arm, data):
     for prior_attempt in range(1, attempt):
         preserved = attempt_path(root, arm, prior_attempt)
         if not preserved.is_file():
+            # A controlled retirement of unscored intermediate tables may
+            # stand in for one absent prior attempt only while its immutable
+            # record still pins the preserved next attempt's exact bytes.
+            if px_missing_history.proof(root, arm, prior_attempt) is not None:
+                continue
             raise MissingRetryHistory(arm, prior_attempt)
         prior = _verify_receipt_data(json.loads(preserved.read_bytes()), arm)
         # A few preserved original failures predate the explicit attempt

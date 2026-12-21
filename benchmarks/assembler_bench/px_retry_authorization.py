@@ -21,6 +21,7 @@ from pathlib import Path
 
 from . import px_cohort_scheduler as sched
 from . import px_guard_source as guard_source
+from . import px_missing_history
 
 SCHEMA = "ivanka.px.retry.authorization.v1"
 DISPATCH_SCHEMA = "ivanka.px.retry.dispatch.v1"
@@ -127,6 +128,11 @@ def _preserved_attempts(root, arm, through=sched.MAX_INFRA_ATTEMPTS):
     for attempt in range(1, through + 1):
         path = sched.attempt_path(root, arm, attempt)
         if not path.is_file():
+            # One authenticated retirement of unscored intermediate tables
+            # contributes no digest, but only while its record still pins the
+            # preserved next attempt's exact bytes. Anything else refuses.
+            if px_missing_history.proof(root, arm, attempt) is not None:
+                continue
             raise ValueError("preserved attempt receipt is missing")
         blob = path.read_bytes()
         data = json.loads(blob)

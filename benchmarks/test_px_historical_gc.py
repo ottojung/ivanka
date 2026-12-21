@@ -72,8 +72,12 @@ class HistoricalCleanupTests(unittest.TestCase):
             (scratch/"conseq.csv").unlink()
             self.assertEqual(clean_run.clean_one(folder,self.store,True)["status"],"cleaned")
         self.assertFalse(scratch.exists())
-        with self.assertRaises(sched.MissingRetryHistory):
-            sched.verify_receipt(self.root,self.arm)
+        # The retirement is bounded evidence for one absent unscored attempt:
+        # the retry chain validates again, but the missing receipt is never
+        # recreated and no measurement is adopted from the record.
+        self.assertEqual(sched.verify_receipt(self.root,self.arm)["attempt"],2)
+        record=self.root/"state/missing-history-retirements/skesa-PX-R001.attempt-001.json"
+        self.assertTrue(record.is_file())
         self.assertFalse(prior.exists())
 
     def test_quarantine_manifest_and_idle_ownership_required(self):

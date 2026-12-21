@@ -1,9 +1,14 @@
 """Retire only known intermediates of an unbound earlier failed attempt.
 
-This is not receipt recovery: the missing history remains missing and the
-canonical arm remains ineligible for publication. No final or proof is
-adopted or invented. A fresh absence proof and immutable retirement ledger
-are required before deletion.
+This is not receipt recovery: the missing history remains missing and no
+final or proof is adopted or invented. A fresh absence proof and immutable
+retirement ledger are required before deletion.
+
+The ledger is later readable by ``px_missing_history`` as one bounded piece
+of retry-chain evidence: a preserved next attempt that still hashes to the
+recorded canonical digest proves the absent attempt had no counted outcome.
+It never becomes a measurement, and a record that disagrees with live bytes
+leaves the ordinary missing-history refusal in place.
 """
 import hashlib
 import json

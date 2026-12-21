@@ -1,24 +1,19 @@
-"""Write the output-lock corpus and print the SHA-256 of every input file.
-
-Usage: generate.py REPOSITORY_ROOT OUTPUT_DIRECTORY
+"""Write the output-lock corpus and return the SHA-256 of every input file.
 
 The cases come from the synthetic benchmark generator
 (benchmarks/expanded/synthetic.py), so they are deterministic and need no
-stored FASTQ. The test compares the printed input digests with the manifest
-before it compares any assembler output.
+stored FASTQ. The lock compares these input digests with the manifest before
+it compares any assembler output.
 """
 import gzip
 import hashlib
 import os
 import shutil
-import sys
 import tempfile
 from concurrent.futures import ProcessPoolExecutor
 from pathlib import Path
 
-ROOT = Path(sys.argv[1]).resolve()
-sys.path.insert(0, str(ROOT))
-from benchmarks.expanded.synthetic import ACTIVE_FAMILIES, generate_case  # noqa: E402
+from benchmarks.expanded.synthetic import ACTIVE_FAMILIES, generate_case
 
 SEEDS = (0, 1)
 PAIRS = (250, 500, 1000, 2000, 4000)
@@ -32,7 +27,7 @@ def name(family, seed, pairs):
     return f"{family}-s{seed:03d}-p{pairs:05d}"
 
 
-def one(spec, out):
+def _one(spec, out):
     family, seed, pairs = spec
     target = out / name(family, seed, pairs)
     scratch = Path(tempfile.mkdtemp(dir=out))
@@ -53,17 +48,16 @@ def one(spec, out):
     return target.name
 
 
-def main():
-    out = Path(sys.argv[2])
+def generate(out, jobs=None):
+    """Write every case under OUT; return `input<TAB>case<TAB>file<TAB>sha256` lines."""
+    out = Path(out)
     out.mkdir(parents=True)
     specs = [(f, s, p) for f in ACTIVE_FAMILIES for s in SEEDS for p in PAIRS] + list(EXTRA)
-    with ProcessPoolExecutor(os.cpu_count() or 1) as pool:
-        names = list(pool.map(one, specs, [out] * len(specs)))
+    with ProcessPoolExecutor(jobs or os.cpu_count() or 1) as pool:
+        names = list(pool.map(_one, specs, [out] * len(specs)))
+    lines = []
     for case in sorted(names):
         for path in sorted((out / case).iterdir()):
             digest = hashlib.sha256(path.read_bytes()).hexdigest()
-            print(f"input\t{case}\t{path.name}\t{digest}")
-
-
-if __name__ == "__main__":
-    main()
+            lines.append(f"input\t{case}\t{path.name}\t{digest}")
+    return lines

@@ -23,10 +23,23 @@ jobs:
         run: cargo fmt --all -- --check
       - name: Unit tests
         run: cargo test --locked --all-targets
-      - name: Output lock (release build, Intent 027 milestone 1)
-        run: cargo test --locked --release --test output_lock
       - name: Clippy (deny correctness, suspicious, perf and complexity)
         run: cargo clippy --locked --all-targets -- -D clippy::correctness -D clippy::suspicious -D clippy::perf -D clippy::complexity
+
+  output-lock:
+    name: Output lock
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.13'
+      - name: Release build
+        run: cargo build --locked --release
+      - name: Output lock (Intent 027 milestone 1)
+        run: python -m benchmarks.output_lock.lock --binary target/release/ivanka
 
   python:
     name: Python tests and lint

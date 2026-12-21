@@ -152,7 +152,12 @@ def closed_failure(folder, store, *, apply=False):
             for name in dirs + names:
                 p = Path(base)/name
                 if p.is_symlink():
-                    raise ValueError("symlink in scratch")
+                    # The removal below is rmtree, which unlinks a symlink
+                    # without following it. A scratch-local link is therefore
+                    # not evidence and its target is never read, counted or
+                    # removed; matching the reviewed unowned path avoids
+                    # falling back to a more aggressive cleanup.
+                    continue
                 if name in ("terminal_evidence.json", "receipt.json",
                             "scratch-archive-attestation.json") or retained.ATTEMPT_SEAL.fullmatch(name):
                     raise ValueError("nested evidence in scratch")

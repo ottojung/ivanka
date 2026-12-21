@@ -24,8 +24,8 @@ measurement and grants no authority to promote an image.
 
 ## Why an admission packet is needed
 
-Ray is the last PX-A tool without an OCI-build admission packet. It already
-has a live nonqualifying pilot, but that pilot image was not built from the
+This packet supplies Ray's OCI-build admission request. Ray already has a
+live nonqualifying pilot, but that pilot image was not built from the
 committed hash-guarded recipe. The image receipt
 `image-ray-frozen-8458f9e5-9e02a920.json` (sha256 `a4c139b5…`) and the
 recorded build log `run-ray-1795546123734249374.log` (sha256
@@ -54,7 +54,7 @@ copies the current MiCall source and re-syncs the environment with `uv`.
 | `test_benchmark_assembler.py` | `100dc6c737cc89d846a1c822d05c14b2b6b4e45e496ec61be134779d08628ae7` |
 | `Containerfile.assembler-bench` | `0b659e0d725dbd022cdfc49539d2a0a4355c9aec9db2eaa34d7be4c9e76a0934` |
 | Native `Ray` ELF | `3e93abc529fc9120cfbf97459049b8d0ac6794bc60918862cf61a85d1b5fbd86` |
-| Preserved ELF path | `/workspace/ivanka-exploratory-ten-20261121/native/ray-image/Ray` |
+| Preserved ELF path | `/workspace/ivanka-exploratory-ten-20261121/native/ray-image/Ray` (retired by storage GC); surviving copy `/workspace/.janise-bin/8eba2c56e58eafb7/item/ray-image/Ray`, same sha256 |
 | Donor image (existing frozen image) | `ef26acf7212682124adde73329a4395aedf7e7a4d4a06e94a48307a59a353aad` |
 | Donor image manifest digest | `sha256:369ff76387362a18c85f26a07b31723f583efd7a9997fba877b7054670824823` |
 | Donor image receipt | `a4c139b5d462edd822e0346104b5cc53e6453882d41b819371f9514a19213574` |
@@ -141,8 +141,15 @@ the 2026-12-11/12 board handoffs record 1-rank native==donor
 byte-identical `39b9dcba…` (4120 contigs) but 2-rank donor contig counts
 4122/4123 and 4123/4115 across repeats. The canary therefore asserts rc 0
 and a non-empty FASTA, not a byte hash. The preserved donor ELF needs
-`libmpi_cxx.so.40` from the donor's OpenMPI 4.1.4 layer; the host Guix
-OpenMPI is 5.0.10 and lacks the compatible C++ binding runtime, so a
+`libmpi_cxx.so.40` and `libmpi.so.40` (plus `libstdc++.so.6`, `libm.so.6`,
+`libgcc_s.so.1`, `libc.so.6`) and declares no `RPATH`/`RUNPATH`. The donor
+layer supplies Debian `libopenmpi3`/`openmpi-bin` `4.1.4-3+b1`
+(`libmpi_cxx.so.40.30.1` sha256 `222f8da9...`). The host Guix OpenMPI is
+`5.0.10`: it has `libmpi.so.40` but no `libmpi_cxx` (the C++ bindings were
+removed in OpenMPI 5), so the donor ELF cannot load on the bare host. The
+exact fix is to run Ray under the donor layer's OpenMPI 4 runtime (`mpiexec`
+plus its `LD_LIBRARY_PATH`), as the canary plan does inside the built image;
+a host-native comparison requires the fresh OpenMPI-5 build instead. A
 bare-host byte check is not claimed.
 
 Resource policy: 2,400 s wall / 4,000,000,000 B sampled RSS. This is not a

@@ -82,9 +82,20 @@ when both reach the path. Fixing that would require a separate upstream guard;
 it is deliberately not bundled because it would change the native binary hash
 and break donor attribution.
 
-The frozen image receipt records `source_patch_sha256 = f501a433...`, which
-is **not reproducible** from preserved material; the reproducible patch is
-`09f27a8e...`. No claim is made otherwise.
+The patch has three recorded identities, and they are not interchangeable.
+The committed git-format patch is `09f27a8e...`: applying it at the pin and
+running `git diff` reproduces it byte-for-byte. The later overlay receipt
+`image-idba-ud-overlay-25787095fa9584f6.json` records
+`patches.kmax512 = 52673198...`, which is exactly the same one-line change
+serialized as a plain labelled `diff -u` (`--label
+a/src/sequence/short_sequence.h --label b/src/sequence/short_sequence.h`).
+The frozen kMax512 receipt records `source_patch_sha256 = f501a433...`, which
+is **not reproducible** from the pin: no tested serialization reproduces it
+(`git diff`, `git diff --no-prefix`, `git diff -U0` through `-U10`, plain
+`diff -u`, labelled `diff -u` with `-U0` through `-U10`, CRLF, or no trailing
+newline).
+That receipt value is therefore historical provenance only. No claim is made
+otherwise.
 
 ## Admission request
 

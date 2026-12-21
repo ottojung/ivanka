@@ -505,6 +505,24 @@ class TestFrozenBuildLineages(unittest.TestCase):
         self.assertIsNone(plan.FORBIDDEN.search(
             IDBA_ADMISSION_REQUEST.read_text()))
 
+    def test_idba_kmax_patch_serializations_are_reconciled(self):
+        # Three hashes name the same one-line change in different records:
+        # this packet's git-format patch, the overlay receipt's kmax512 entry
+        # and the frozen kMax512 receipt's source_patch_sha256. The first two
+        # are reproducible; the receipt value is historical provenance only.
+        patch = (IDBA_ADMISSION_REQUEST.parent
+                 / "idba-kmax512.patch").read_text()
+        hunk = patch[patch.index("@@"):]
+        # git diff appends the enclosing function name to the hunk header;
+        # GNU diff -u, which produced the overlay serialization, does not.
+        hunk = re.sub(r"^(@@ -\d+,\d+ \+\d+,\d+ @@).*$", r"\1", hunk,
+                      count=1, flags=re.MULTILINE)
+        labelled = ("--- a/src/sequence/short_sequence.h\n"
+                    "+++ b/src/sequence/short_sequence.h\n" + hunk)
+        self.assertEqual(
+            hashlib.sha256(labelled.encode()).hexdigest(),
+            "52673198e44b75bbe3c201d119b64ea9e8669f66e5410ae63d122c56f8afabd1")
+
     def test_ray_admission_request_binds_the_plan_and_donor(self):
         # The request is plan-only, but its exact argv and donor identity must
         # not drift from the committed plan.

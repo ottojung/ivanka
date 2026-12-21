@@ -1,6 +1,9 @@
 # OUJ phase-split + MAS composition ported onto maxloop/next
 
-Date: 2026-12-21. Base: `origin/maxloop/next` `257fc7085fc7`.
+Date: 2026-12-21. Base: `origin/maxloop/next` `9180a0ef223f`. The port
+commit `28d76e0d` was prepared on `257fc7085fc7`; this head merges the
+current integration head `9180a0ef` (default-off near-copy experiment) so
+it can land non-force. No path of the port overlaps that merge.
 
 ## Why this is a port
 
@@ -40,7 +43,7 @@ and the resolutions above).
   (exit 0, no denied lint; host-only `LD_LIBRARY_PATH` loader workaround,
   no source change).
 - `benchmarks/reference_isolation.py` PASS.
-- Native comparison: release binaries of `257fc70` (base) and this commit
+- Native comparison: release binaries of `9180a0ef` (base) and this commit
   (port), ordinary invocation, `benchmarks/known_truth_eval.py` only after
   assembly. 464 synthetic cases: 442 byte-identical, 22 changed, all exit
   0. Summed best truth alignment 2,769,183.00 -> 2,766,379.00 (-2,804.00);

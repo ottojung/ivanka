@@ -1,6 +1,6 @@
 use super::{collect, near_copy};
 
-fn sequence(length: usize, seed: u64) -> Vec<u8> {
+pub(super) fn sequence(length: usize, seed: u64) -> Vec<u8> {
     let mut state = seed;
     (0..length)
         .map(|_| {
@@ -34,23 +34,12 @@ fn unrelated_sequence_is_novel() {
 }
 
 #[test]
-fn collects_only_novel_supported_paths() {
-    let primary = sequence(600, 19);
-    let near = primary.clone();
-    let novel = sequence(600, 23);
-    let contigs = vec![primary.clone(), near, novel.clone()];
-    let mut masks = vec![1u16];
-    masks.extend(std::iter::repeat_n(0b11, 50));
-    masks.extend(std::iter::repeat_n(0b10, 120));
-    masks.extend(std::iter::repeat_n(0b100, 120));
-    let emitted = vec![(">primary".to_string(), primary)];
-    let kept = collect(&emitted, &contigs, &[true, true, true], 0, &masks);
-    assert_eq!(kept, vec![novel]);
-}
-
-#[test]
 fn sparse_pair_placement_collects_nothing() {
     let contigs = vec![sequence(600, 29), sequence(600, 31)];
     let masks: Vec<u16> = [vec![0b10; 120], vec![0; 481]].concat();
     assert!(collect(&[], &contigs, &[true, true], 0, &masks).is_empty());
 }
+
+#[cfg(feature = "component-near-copy-experiment")]
+mod attest;
+mod paths;

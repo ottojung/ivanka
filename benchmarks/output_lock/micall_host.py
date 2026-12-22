@@ -15,7 +15,9 @@ only, never reads or sequences.
         --physical-spec PHYSICAL_SPEC.json --synthetic-cohort COHORT_DIR [--update]
 """
 import argparse
+import json
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -89,10 +91,18 @@ def run_case(args, stand_in, scratch, case):
             command += [opt, str(inputs / LOCAL[opt])]
         output = work / "contigs.fasta"
         try:
-            code = subprocess.run(command + ["--output", str(output)], env={}, cwd=work,
-                                  capture_output=True, timeout=args.timeout).returncode
+            done = subprocess.run(command + ["--output", str(output)], env={}, cwd=work,
+                                  capture_output=True, timeout=args.timeout)
+            code = done.returncode
         except subprocess.TimeoutExpired:
-            code = "timeout"
+            code, done = "timeout", None
+        if args.markers and done is not None:
+            counts = {}
+            for marker in re.findall(rb"^(IVANKA_[A-Z_]+)", done.stderr, re.M):
+                counts[marker.decode()] = counts.get(marker.decode(), 0) + 1
+            with open(args.markers, "a") as handle:
+                handle.write(json.dumps({"case": name, "options": options,
+                                         "markers": counts}) + "\n")
         digests = [sha256(inputs / "reads1"), sha256(inputs / "reads2"),
                    sha256(inputs / "seeds.fasta") if "--seeds" in options else "-"]
         out = sha256(output) if output.exists() else sha256(os.devnull)
@@ -114,6 +124,8 @@ def main(argv=None):
     parser.add_argument("--patience", type=int, default=0,
                         help="seconds to wait for an input that a disk cleaner moved away")
     parser.add_argument("--scratch", help="parent folder for the captured inputs")
+    parser.add_argument("--markers", help="append each run's stage-marker counts (no "
+                        "sequences) to this JSON-lines file")
     parser.add_argument("--only", help="comma-separated case names, for a partial check")
     parser.add_argument("--update", action="store_true",
                         help="rewrite the manifest instead of comparing")

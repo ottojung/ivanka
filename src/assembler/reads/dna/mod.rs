@@ -10,8 +10,10 @@ mod strand;
 #[cfg(test)]
 mod tests;
 mod unique;
+mod windows;
 pub(crate) use canonical::rolling_canonical_kmers;
 pub(crate) use encoding::{decode, encode};
 pub(crate) use hash::FastMap;
 pub(crate) use strand::rc;
 pub(crate) use unique::KmerCounts;
+pub(crate) use windows::rolling_codes;

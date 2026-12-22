@@ -5,26 +5,36 @@ pub(super) fn change_point(seq: &[u8], read: &[u8], off: usize) -> Option<usize>
     if n < 40 {
         return None;
     }
-    let mut pref = vec![0u32; n + 1];
-    for (i, base) in read.iter().enumerate() {
-        pref[i + 1] = pref[i] + u32::from(*base != seq[off + i]);
-    }
-    let total = pref[n] as i64;
-    let mut best: Option<(i64, i64, usize)> = None;
+    let target = &seq[off..off + n];
+    let mismatched = |a: &u8, b: &u8| i64::from(a != b);
+    let total = read
+        .iter()
+        .zip(target)
+        .map(|(a, b)| mismatched(a, b))
+        .sum::<i64>();
+    // The left mismatch count is carried forward instead of storing a prefix
+    // vector; the score numerator is |c*total - n*left|, exactly the
+    // |right*c - left*(n-c)| it replaces.
+    let mut left = read[..20]
+        .iter()
+        .zip(&target[..20])
+        .map(|(a, b)| mismatched(a, b))
+        .sum::<i64>();
+    let mut best: Option<(i64, i64, usize, i64)> = None;
     for c in 20..=(n - 20) {
-        let (lm, rm) = (i64::from(pref[c]), total - i64::from(pref[c]));
-        let (num, den) = (
-            (rm * c as i64 - lm * (n - c) as i64).abs(),
-            (c * (n - c)) as i64,
-        );
-        let better =
-            best.is_none_or(|(bn, bd, _)| (num as i128 * bd as i128) > (bn as i128 * den as i128));
+        if c > 20 {
+            left += mismatched(&read[c - 1], &target[c - 1]);
+        }
+        let num = (c as i64 * total - n as i64 * left).abs();
+        let den = (c * (n - c)) as i64;
+        let better = best
+            .is_none_or(|(bn, bd, _, _)| (num as i128 * bd as i128) > (bn as i128 * den as i128));
         if better {
-            best = Some((num, den, c));
+            best = Some((num, den, c, left));
         }
     }
-    let (num, den, c) = best?;
-    let (lm, rm) = (pref[c], pref[n] - pref[c]);
-    (num * 20 >= den && (u64::from(lm) * 25 >= c as u64 || u64::from(rm) * 25 >= (n - c) as u64))
+    let (num, den, c, left) = best?;
+    let right = total - left;
+    (num * 20 >= den && (left as u64 * 25 >= c as u64 || right as u64 * 25 >= (n - c) as u64))
         .then_some(off + c)
 }

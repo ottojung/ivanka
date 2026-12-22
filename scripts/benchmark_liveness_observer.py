@@ -800,24 +800,30 @@ def collect(index, publisher, worker, previous, now, *, boundary_root=None, boun
         digest = hashlib.sha256(raw).hexdigest()
         prior = prior_section(previous, "px")
         prior_entries = prior.get("observed_index_entries")
+        prior_high = prior.get("index_high_water")
+        if type(prior_high) is not int:
+            prior_high = prior_entries if type(prior_entries) is int else None
         # The PX receipt index only grows by design (one entry per terminal
         # arm). A removal is a failure, not progress: it must not close a
-        # stall gap or refresh the progress clock. Keep the prior clock and
-        # expose the regression so a shrunken index is never mistaken for a
-        # resumed publication.
-        regressed = type(prior_entries) is int and len(entries) < prior_entries
-        changed = prior.get("index_sha256") != digest and not regressed
+        # stall gap or refresh the progress clock. Compare against the durable
+        # high-water so a partially restored index stays visibly regressed
+        # until it is fully restored, not just until the next successful read.
+        regressed_from = (prior_high if prior_high is not None
+                          and len(entries) < prior_high else None)
+        changed = prior.get("index_sha256") != digest and regressed_from is None
         gaps = progress_gaps(prior, now, changed, PX_STALE, "entries_before",
                              prior_entries, "entries_after", len(entries))
         cohorts = px_cohort_progress(document, prior_mapping(prior.get("cohorts")), now)
         observations["px"] = {
             "observed_index_entries": len(entries), "index_sha256": digest,
+            "index_high_water": (max(len(entries), prior_high)
+                                 if prior_high is not None else len(entries)),
             "last_change_epoch": now if changed else prior_epoch(prior, now),
             "progress_gaps": gaps,
             "last_gap_seconds": gaps[-1]["seconds"] if gaps else 0,
         }
-        if regressed:
-            observations["px"]["receipt_index_regressed_from"] = prior_entries
+        if regressed_from is not None:
+            observations["px"]["receipt_index_regressed_from"] = regressed_from
         if cohorts is not None:
             observations["px"]["cohorts"] = cohorts
     except (OSError, ValueError, KeyError) as exc:

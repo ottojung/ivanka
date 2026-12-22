@@ -33,7 +33,7 @@ from functools import partial
 from pathlib import Path
 
 from benchmarks.assembler_bench.frozen_contract import IMAGES
-from benchmarks.blind import hidden_run, launcher
+from benchmarks.blind import launcher
 
 REPO = Path(__file__).resolve().parents[2]
 SHEBANG = b"#!/usr/bin/env python3\n"
@@ -52,6 +52,9 @@ MINIMAP2 = {
     "binary_sha256": "56e910107685c2448c5b673e094098bfdf70472bfa46f0b38c617edb8438e0dd",
     "version": "2.28-r1209",
 }
+# hidden_run.ARMS, kept here so the builder runs without the benchmark
+# requirements (hidden_run imports Biopython); a test keeps them equal.
+ARMS = ("ivanka", "iva", "abyss", "haploflow", "megahit", "spades", "velvet")
 REQUIREMENTS = ("benchmarks/requirements.txt", "benchmarks/requirements-acceleration.txt")
 BLOCK = 1 << 20
 
@@ -61,7 +64,11 @@ def git(*args):
 
 
 def sha256_file(path):
-    return hidden_run.sha256(path)
+    digest = hashlib.sha256()
+    with open(path, "rb") as handle:
+        for block in iter(partial(handle.read, BLOCK), b""):
+            digest.update(block)
+    return digest.hexdigest()
 
 
 def fetch(pin, cache):
@@ -246,6 +253,8 @@ def main():
     parser.add_argument("out", type=Path, help="the bundle file to write, e.g. ivanka-blind.pyz")
     parser.add_argument("--candidate", help="the candidate's Ivanka image ID (default: the last measured build)")
     parser.add_argument("--storage-conf", type=Path, help="podman storage.conf holding the seven images")
+    parser.add_argument("--without-images", action="store_true",
+                        help="leave the images out (a test bundle for a host whose store has them)")
     parser.add_argument("--cache", type=Path, default=Path.home() / ".cache" / "ivanka-blind",
                         help="where the pinned downloads are kept")
     args = parser.parse_args()
@@ -253,7 +262,7 @@ def main():
         raise SystemExit("the source tree has uncommitted changes; the bundle must name one commit")
     commit = git("rev-parse", "HEAD")
     candidate = args.candidate or last_measured_build()
-    arms = {"ivanka": candidate, **{arm: IMAGES[arm] for arm in hidden_run.ARMS if arm != "ivanka"}}
+    arms = {"ivanka": candidate, **{arm: IMAGES[arm] for arm in ARMS if arm != "ivanka"}}
     env = {k: v for k, v in os.environ.items() if not k.startswith("CONTAINERS_")}
     if args.storage_conf is not None:
         env["CONTAINERS_STORAGE_CONF"] = str(args.storage_conf.resolve())
@@ -268,17 +277,18 @@ def main():
         print("saving the seven images (shared layers once) ...", flush=True)
         save = ["podman", "save", "--multi-image-archive", "--format", "docker-archive",
                 *arms.values()]
-        manifest = write_bundle(out, files, (save, env), {
+        manifest = write_bundle(out, files, None if args.without_images else (save, env), {
             "schema": launcher.SCHEMA, "commit": commit, "arms": arms,
             "aligner": {"sha256": MINIMAP2["binary_sha256"], "version": MINIMAP2["version"],
                         "source": MINIMAP2["url"]},
             "python": {"version": PYTHON["version"], "source": PYTHON["url"], "sha256": PYTHON["sha256"]},
             "created": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")})
-    print("checking the image archive in the bundle ...", flush=True)
-    entry = launcher.member(manifest, "images.tar.gz")
-    with open(out, "rb") as handle:
-        handle.seek(entry["offset"])
-        verify_image_archive(_Window(handle, entry["size"]), arms.values())
+    if not args.without_images:
+        print("checking the image archive in the bundle ...", flush=True)
+        entry = launcher.member(manifest, "images.tar.gz")
+        with open(out, "rb") as handle:
+            handle.seek(entry["offset"])
+            verify_image_archive(_Window(handle, entry["size"]), arms.values())
     size = out.stat().st_size
     print(json.dumps({"bundle": str(out), "bytes": size, "sha256": sha256_file(out), "commit": commit,
                       "candidate": candidate, "members": [m["name"] for m in manifest["members"]]}))

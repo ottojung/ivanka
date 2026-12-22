@@ -208,6 +208,10 @@ class ChecksTest(unittest.TestCase):
         self.assertEqual(doc["source_commit"], "a" * 40)
         json.dumps(doc)
 
+    def test_the_builder_names_the_hidden_runs_arms(self):
+        from benchmarks.blind import hidden_run
+        self.assertEqual(bundle.ARMS, hidden_run.ARMS)
+
     def test_the_launcher_uses_only_the_standard_library(self):
         import ast
         tree = ast.parse(Path(launcher.__file__).read_text())

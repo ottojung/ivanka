@@ -448,27 +448,56 @@ def _public_metrics(ds):
     return metrics
 
 
-def ram_repeat_spans(version):
-    """Observed same-image/input replicate ranges, not assumed noise."""
+REPEAT_AXES = ("ram", "instructions")
+
+
+def repeat_measurements(version):
+    """Distinct successful same-image/input receipts and their measured costs.
+
+    A repeat group is one canonical sample alias and input SHA-256 with at
+    least two distinct successful terminal receipts. Values come only from
+    published diagnostics: peak RAM in exact bytes and the retired-instruction
+    counter. No assembler is rerun and no missing value is imputed.
+    """
     groups = {}
     for case in version.get("cases", []) + version.get("other_attempts", []):
         if case.get("outcome") != "success" or case.get("input_variant"):
             continue
-        peak = _public_metrics(case.get("diagnostics", {})).get("peak_ram")
-        if peak is None:
+        diagnostics = case.get("diagnostics", {}) or {}
+        values = {"ram": _public_metrics(diagnostics).get("peak_ram"),
+                  "instructions": diagnostics.get("kernel_instructions_user")}
+        if all(value is None for value in values.values()):
             continue
         key = (case["canonical_alias"], case["input_sha256"])
         measurements = groups.setdefault(key, {})
         pin = case["evidence_sha256"]
-        require(pin not in measurements or measurements[pin] == peak,
-                "same repeat receipt changed its RAM measurement")
-        measurements[pin] = peak
+        record = measurements.setdefault(pin, dict.fromkeys(REPEAT_AXES))
+        for axis, value in values.items():
+            if value is None:
+                continue
+            require(record[axis] is None or record[axis] == value,
+                    "same repeat receipt changed its measurement")
+            record[axis] = value
+    return groups
+
+
+def repeat_spans(version):
+    """Observed same-image/input replicate ranges, per resource axis."""
     spans = {}
-    for (sample, _), measurements in groups.items():
-        if len(measurements) >= 2:
-            span = max(measurements.values()) - min(measurements.values())
-            spans[sample] = max(span, spans.get(sample, 0))
+    for (sample, _), measurements in repeat_measurements(version).items():
+        for axis in REPEAT_AXES:
+            values = [record[axis] for record in measurements.values()
+                      if record[axis] is not None]
+            if len(values) >= 2:
+                span = max(values) - min(values)
+                spans.setdefault(axis, {})[sample] = max(
+                    span, spans.get(axis, {}).get(sample, 0))
     return spans
+
+
+def ram_repeat_spans(version):
+    """Observed same-image/input RAM replicate ranges, not assumed noise."""
+    return repeat_spans(version).get("ram", {})
 
 
 def _raw_base(row, tool, registry):

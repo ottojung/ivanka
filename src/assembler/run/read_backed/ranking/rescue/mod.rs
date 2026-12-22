@@ -4,6 +4,8 @@ use super::{
     index, rc, rolling_canonical_kmers, scoring, Entry, Reads, K,
 };
 mod collinear;
+#[cfg(feature = "haplotype-owner-exchange")]
+mod owner;
 mod pair;
 mod residual_graph;
 mod search;

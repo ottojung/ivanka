@@ -1,4 +1,5 @@
 use super::support;
+use std::cmp::Reverse;
 use std::collections::BTreeMap;
 
 pub(super) fn choose(seqs: &[Vec<u8>], eligible: &[bool], masks: &[u16]) -> Option<(usize, usize)> {
@@ -13,6 +14,8 @@ pub(super) fn choose(seqs: &[Vec<u8>], eligible: &[bool], masks: &[u16]) -> Opti
         *hist.entry(m).or_insert(0usize) += 1;
     }
     let hist: Vec<_> = hist.into_iter().collect();
+    #[cfg(feature = "haplotype-owner-exchange")]
+    let owners = super::owner::Owners::new(seqs);
     let mut best = None;
     for a in 0..seqs.len() {
         for b in a + 1..seqs.len() {
@@ -27,24 +30,19 @@ pub(super) fn choose(seqs: &[Vec<u8>], eligible: &[bool], masks: &[u16]) -> Opti
             let novel = support::novel(&fit, total, baseline, a == 0);
             let split =
                 fit.lost * 100 <= baseline * 5 && support::split(&seqs[0], &seqs[a], &seqs[b]);
+            #[cfg(feature = "haplotype-owner-exchange")]
+            let lost_replacement = a != 0 && !split && !owners.exchange(a, b);
+            #[cfg(not(feature = "haplotype-owner-exchange"))]
             let lost_replacement =
                 cfg!(feature = "haplotype-owner-loss-free") && a != 0 && fit.lost > 0;
             if (!novel && !split) || lost_replacement {
                 continue;
             }
-            let key = (
-                fit.union,
-                fit.smaller,
-                std::cmp::Reverse(x + y),
-                std::cmp::Reverse(a),
-                std::cmp::Reverse(b),
-            );
-            if best.is_none_or(|old| key > old) {
-                best = Some(key);
-            }
+            let key = (fit.union, fit.smaller, Reverse((x + y, a, b)));
+            best = best.max(Some(key));
         }
     }
-    best.map(|(_, _, _, std::cmp::Reverse(a), std::cmp::Reverse(b))| (a, b))
+    best.map(|(_, _, Reverse((_, a, b)))| (a, b))
 }
 
 #[cfg(test)]

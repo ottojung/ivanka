@@ -96,7 +96,9 @@ def run_case(args, stand_in, scratch, case):
         digests = [sha256(inputs / "reads1"), sha256(inputs / "reads2"),
                    sha256(inputs / "seeds.fasta") if "--seeds" in options else "-"]
         out = sha256(output) if output.exists() else sha256(os.devnull)
-        return "\t".join([name, s1, s2, *digests, str(code), out])
+        line = "\t".join([name, s1, s2, *digests, str(code), out])
+        print(line, file=sys.stderr, flush=True)
+        return line
     finally:
         shutil.rmtree(work, ignore_errors=True)
 

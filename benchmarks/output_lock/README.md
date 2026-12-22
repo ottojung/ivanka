@@ -92,6 +92,30 @@ each mixture family. Most uncaught changes still change no output on any
 generated input: the decision they touch does not reach the output on these
 inputs, which marks that code for the simpler core of milestone 4.
 
+## When milestone 1 is done
+
+Intent 027 asks for tests that break on any semantic change to the
+assembler's output. The lock meets that in two parts.
+
+1. **Every benchmark input is locked.** The CI lock holds the whole
+   464-case synthetic cohort, the realistic cases up to 300-fold and the
+   generated corpus; the host lock holds the 198 physical samples and the
+   cohort again. So any change to the output on any input the benchmark
+   scores fails a check, with no sampling involved.
+2. **Changes beyond the benchmark are audited.** A mutation audit of at
+   least 400 sampled single-token changes runs against both locks. Every
+   change that no locked run catches is retested on a seeded set of at
+   least 1,000 more generated cases. A change that some new case catches
+   adds that case's family and size to the corpus, and the audit is rerun.
+   A change that still changes no output anywhere touches a decision that
+   does not reach the output on any input known to the project. It is
+   recorded below as unobservable code, which the simpler core of
+   milestone 4 removes or replaces: code whose effect no known input can
+   show cannot be tuned or justified by the benchmark.
+
+The milestone is done when both parts hold on main's build and the
+retest has found no new catching case.
+
 ## Intended changes
 
 When a change to the output is intended, rerun either check with `--update`

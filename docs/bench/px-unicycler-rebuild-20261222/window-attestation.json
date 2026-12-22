@@ -1,0 +1,48 @@
+{
+ "at_utc": "2026-12-22T17:10:46Z",
+ "decision": "PX-B-SYNTHETIC-CANARY-20261222",
+ "donor": {
+  "image_id": "4e919a9073f06476045c800a978b3dfcdceeab34ed9d0001b4a19f4d7b2e35ec",
+  "manifest_digest": "sha256:7ec66971d71fedd923a6a9563aefaa8f92e08e4fcf7bbf6f6df4724cb85e374c",
+  "receipt_sha256": "f589fbb77762620c367d643ef007fbdcff45a5278cac57f256aa7a7f5b310c6a",
+  "tag": "localhost/ivanka-exploratory-unicycler-donor:rebuild-20261222-896694ce"
+ },
+ "final_adapter_image": {
+  "argv_sha256": "63e4c4ab51336d591d8d1e54295c6f82ff22b2fbf283638b922fd1b49997d2f3",
+  "build_launcher": "assembler_bench.exploratory_runtime.cli --mode build",
+  "created_utc": "2026-12-22 17:09:31.129403274 +0000 UTC",
+  "image_id": "27f4b951d862304352f1ac786b8f40b5ad8e077228ad98d7bdc98a076510eacb",
+  "in_image": {
+   "cpp_functions": "293f840641afaf17ef8b73858ecc7418553c453958bfece305f658223f2dc668",
+   "cpp_path": "/usr/local/lib/python3.11/dist-packages/unicycler/cpp_functions.so",
+   "spades_core": "c3cb44dbff142b52ea96ed8e476a66bdae2b7dbffd3bd312a49efc03d3d26e45",
+   "spades_py": "6662687222f6d9a345a167fb4107a10e60ca4b06f28cbc93d2362dcc676acbfa"
+  },
+  "manifest_digest": "sha256:0b7319edc1f1439b21c6cd9cd72b72954bdbf0009852a7bada26e30998c74c36",
+  "receipt": "raw/image-unicycler-final-27f4b951d862.receipt.json",
+  "receipt_sha256": "a30e950c263fe02d9aa82e57fdc649ac55891a637fccba258d59a55dfeda0067",
+  "tag": "localhost/ivanka-exploratory-unicycler:5ad7874fe193-spades896694ce"
+ },
+ "grant": "PX-B-ADMIT-20261222-01",
+ "host": "marceline-dev",
+ "issue": "OHrwMcIaEYpYiKgEcvVZra-bases",
+ "not_done": {
+  "benchmark": "not run: not in this grant",
+  "canary": "not run: revised Tadpole plan not independently reviewed/merged",
+  "pilot": "not run: not in this grant",
+  "registry_migration": "not done: parent-owned separate step"
+ },
+ "parent_issue": "V9roZ0y80gjXs7WrOCgNbH-moral",
+ "qualifying": false,
+ "schema": "ivanka.pxb.maintenance-window-attestation.v1",
+ "window": {
+  "boundary_record": "/workspace/ivanka-exploratory-ten-20261121/state/boundary-evidence-px-b-maintenance-20261222T1530Z.json",
+  "boundary_record_sha256": "46514cf4cef15af8084c9bc95636b20b7e904964d8a05ac9b19057c06122f6c6",
+  "epoch_id": "pxb-maintenance-20261222T1530Z",
+  "lock_probe": "exclusive",
+  "owner": "pxb-maintenance",
+  "packet_sha256": "0c66b800b8abf6ae78dc7f535bffe44ddec8d1454285faba913d48ea63d581f4",
+  "stop_sha256": "640e00840287f0233e884da54eaf87840bb25f109f8db34acb644e876184a4e0",
+  "window_id": "px-b-maintenance-20261222T1530Z"
+ }
+}

@@ -1,0 +1,389 @@
+{
+  "pcr_jackpot-clonal-m520-s26019": {
+    "family": "pcr_jackpot",
+    "pairs": 40000,
+    "seed": 26019,
+    "sha256": {
+      "hidden-truth/haplotypes.fasta": "3c16de0e2a034bedfb89a8cf38028085a7f659a3a5c335b9f12b7a26a8c5c1ad",
+      "hidden-truth/molecule-labels.json": "56ea6f1de924aeeecfcd352c39859e3c30703de335ff1fcfc0628ece4daa4334",
+      "reads/R1.fastq.gz": "2c1045ae8f37623d9b0a3869fb8714fac257dc8da572c3e2604d614bd8ef4e99",
+      "reads/R2.fastq.gz": "c556d02861cba9cc3dad246994879843dc93b59ab2a99555b2bfdd08f5974d37"
+    },
+    "synthetic_mode": "pcr_jackpot_umi_v1",
+    "umi_collisions": 0,
+    "umi_independent_molecules": null,
+    "umi_ladder_region": null,
+    "umi_mixture_ladder": null,
+    "umi_mixture_stratum_molecules": null,
+    "umi_molecule_count": 1,
+    "umi_pool": "clonal"
+  },
+  "pcr_jackpot-independent-m520-s26020": {
+    "family": "pcr_jackpot",
+    "pairs": 520,
+    "seed": 26020,
+    "sha256": {
+      "hidden-truth/haplotypes.fasta": "b53a03fcaa6b3e24a800071cdebfea7778f9955a3a9699e0d73eb95179659ba4",
+      "hidden-truth/molecule-labels.json": "821c7555ead01ab51148fa8b22a95914800fcc603c0b05311787fd810d1cf198",
+      "reads/R1.fastq.gz": "c2885b4fc5399ccc8bd6c8efe8d08436afd348442a4af4a6cb20158a178a0a86",
+      "reads/R2.fastq.gz": "2345c6ca93dd3283f7d3fe834320de4d3a4e8e06377280c3ad9934b34f2037ad"
+    },
+    "synthetic_mode": "pcr_jackpot_umi_v1",
+    "umi_collisions": 0,
+    "umi_independent_molecules": null,
+    "umi_ladder_region": null,
+    "umi_mixture_ladder": null,
+    "umi_mixture_stratum_molecules": null,
+    "umi_molecule_count": 520,
+    "umi_pool": "independent"
+  },
+  "pcr_jackpot-mixture-m520-s26007": {
+    "family": "pcr_jackpot",
+    "pairs": 12441,
+    "seed": 26007,
+    "sha256": {
+      "hidden-truth/haplotypes.fasta": "1f7f4c0d6d6a701e1af858dca032b084f3db1cc0bdfcbc5bf9d39b2ba2164833",
+      "hidden-truth/molecule-labels.json": "7c7b3a835764f5a8561da2255b36d4e25550480fae739c5a55b0b3735bdad172",
+      "reads/R1.fastq.gz": "2f96e90c58f5d7f096c25ab0c0b9d343b37dd4ceb678c0c66bcf70d7c5b0c8b6",
+      "reads/R2.fastq.gz": "cb9e5781a1149ef408fee6362cd674f7d33dcefdcae46b5495e9b0fc3dba238c"
+    },
+    "synthetic_mode": "pcr_jackpot_umi_v1",
+    "umi_collisions": 0,
+    "umi_independent_molecules": 481,
+    "umi_ladder_region": [
+      0,
+      1500
+    ],
+    "umi_mixture_ladder": [
+      800,
+      80,
+      40
+    ],
+    "umi_mixture_stratum_molecules": 13,
+    "umi_molecule_count": 520,
+    "umi_pool": "mixture"
+  },
+  "pcr_jackpot-mixture-m520-s26008": {
+    "family": "pcr_jackpot",
+    "pairs": 12441,
+    "seed": 26008,
+    "sha256": {
+      "hidden-truth/haplotypes.fasta": "089955145ed635eadde0dad34dabf01583c16ad024f522ecf23966c254b07260",
+      "hidden-truth/molecule-labels.json": "f5f17e535cc1bd344f58f1f2c48260696c6dc229532ac0de2ef4ecb790091134",
+      "reads/R1.fastq.gz": "6fb44aa0a82ad36bef14ed9c0a80d8193f7b99e0a1c6d2a3f6846e62fb4f7a6c",
+      "reads/R2.fastq.gz": "e211c458e3b208f9ebfe48423f809691e10af5c7447ce403b0d9d8370c36726e"
+    },
+    "synthetic_mode": "pcr_jackpot_umi_v1",
+    "umi_collisions": 0,
+    "umi_independent_molecules": 481,
+    "umi_ladder_region": [
+      0,
+      1500
+    ],
+    "umi_mixture_ladder": [
+      800,
+      80,
+      40
+    ],
+    "umi_mixture_stratum_molecules": 13,
+    "umi_molecule_count": 520,
+    "umi_pool": "mixture"
+  },
+  "pcr_jackpot-mixture-m520-s26009": {
+    "family": "pcr_jackpot",
+    "pairs": 12441,
+    "seed": 26009,
+    "sha256": {
+      "hidden-truth/haplotypes.fasta": "f5fa5ab88014085ab1d22fdcbdfdd48fa2e689c47c60756058722316ab4e6ed3",
+      "hidden-truth/molecule-labels.json": "50579e4b7b3634b97026b9c7a1bcda617281d7a7b55a77da80cbeba276e25dac",
+      "reads/R1.fastq.gz": "e9f9b57d1f6438d736c28c434235555cb5dbf00c6f0bdcf0fff7a274cfb9be23",
+      "reads/R2.fastq.gz": "f548d321a052e7d07e84ab818f9bcb5f4d8aa8bdfdb358c21db23ac30df786a1"
+    },
+    "synthetic_mode": "pcr_jackpot_umi_v1",
+    "umi_collisions": 0,
+    "umi_independent_molecules": 481,
+    "umi_ladder_region": [
+      0,
+      1500
+    ],
+    "umi_mixture_ladder": [
+      800,
+      80,
+      40
+    ],
+    "umi_mixture_stratum_molecules": 13,
+    "umi_molecule_count": 520,
+    "umi_pool": "mixture"
+  },
+  "pcr_jackpot-mixture-m520-s26010": {
+    "family": "pcr_jackpot",
+    "pairs": 12441,
+    "seed": 26010,
+    "sha256": {
+      "hidden-truth/haplotypes.fasta": "60f6e8c01361055312777ac153604718be32147c9dde09da6fde610c2f12a1bf",
+      "hidden-truth/molecule-labels.json": "0cdb6cb3c5587b24da736214f0825a87f7a91ff88df19f43f01da1188cea2bf5",
+      "reads/R1.fastq.gz": "05ad5d3ba7d4320738570900972cfdf3cc9ace668fde6271c7ed412a969d2d46",
+      "reads/R2.fastq.gz": "ea40d7309f21861ce9770347a5c278f6ec272c72028cf3c0ca930e884a7da102"
+    },
+    "synthetic_mode": "pcr_jackpot_umi_v1",
+    "umi_collisions": 0,
+    "umi_independent_molecules": 481,
+    "umi_ladder_region": [
+      0,
+      1500
+    ],
+    "umi_mixture_ladder": [
+      800,
+      80,
+      40
+    ],
+    "umi_mixture_stratum_molecules": 13,
+    "umi_molecule_count": 520,
+    "umi_pool": "mixture"
+  },
+  "pcr_jackpot-mixture-m520-s26011": {
+    "family": "pcr_jackpot",
+    "pairs": 12441,
+    "seed": 26011,
+    "sha256": {
+      "hidden-truth/haplotypes.fasta": "b61bb91e5eb522b02abe3c0859e7c87256e1554b11b64bfcf6470bb7e0539322",
+      "hidden-truth/molecule-labels.json": "7a379862b2c5de681401b585b470ff57d9a710eef0222ff8d6f44b30f1190cc1",
+      "reads/R1.fastq.gz": "64d9d54f9aa5c6dc8725512ebbe174f01a85cbc8573f5a7fae09875698ba8e2b",
+      "reads/R2.fastq.gz": "9cb12220474ac621300e754fb7d779d02d059e6dd53fbf588eea25186cdf9dc6"
+    },
+    "synthetic_mode": "pcr_jackpot_umi_v1",
+    "umi_collisions": 0,
+    "umi_independent_molecules": 481,
+    "umi_ladder_region": [
+      0,
+      1500
+    ],
+    "umi_mixture_ladder": [
+      800,
+      80,
+      40
+    ],
+    "umi_mixture_stratum_molecules": 13,
+    "umi_molecule_count": 520,
+    "umi_pool": "mixture"
+  },
+  "pcr_jackpot-mixture-m520-s26012": {
+    "family": "pcr_jackpot",
+    "pairs": 12441,
+    "seed": 26012,
+    "sha256": {
+      "hidden-truth/haplotypes.fasta": "62a7a77aeddb1e7cf14c65ee89f4fc0fe541b08eba0b0362c5b43ee478921d7a",
+      "hidden-truth/molecule-labels.json": "1e1b48e1946809933aee3258d4461606355e78b3e933817df6f3a6b341638a77",
+      "reads/R1.fastq.gz": "8b19b4ee94d1c03beda8f8a6640f02d9d24a602997fd228ff54c06dc9af24352",
+      "reads/R2.fastq.gz": "1059ef243e634ce2da54d1f044ee479bcdd81f2030db5a3d112d2bbac9327189"
+    },
+    "synthetic_mode": "pcr_jackpot_umi_v1",
+    "umi_collisions": 0,
+    "umi_independent_molecules": 481,
+    "umi_ladder_region": [
+      0,
+      1500
+    ],
+    "umi_mixture_ladder": [
+      800,
+      80,
+      40
+    ],
+    "umi_mixture_stratum_molecules": 13,
+    "umi_molecule_count": 520,
+    "umi_pool": "mixture"
+  },
+  "pcr_jackpot-mixture-m520-s26013": {
+    "family": "pcr_jackpot",
+    "pairs": 12441,
+    "seed": 26013,
+    "sha256": {
+      "hidden-truth/haplotypes.fasta": "d2e80acdd5edce94d6a9873e46b64d71e20fe5d43e91fb8cbfa5e7390e571f53",
+      "hidden-truth/molecule-labels.json": "592914c2695943d2b518340d2837b257acaf69baf7567b80332d3d1a1239f241",
+      "reads/R1.fastq.gz": "b447641582daa445f4165f929f9e746f76c4d01d4c2c61353b016389e566cc24",
+      "reads/R2.fastq.gz": "908d92e53fa29e7892c32bf6d0876375905a604d435908d76194caaf054f8aef"
+    },
+    "synthetic_mode": "pcr_jackpot_umi_v1",
+    "umi_collisions": 0,
+    "umi_independent_molecules": 481,
+    "umi_ladder_region": [
+      4000,
+      5500
+    ],
+    "umi_mixture_ladder": [
+      800,
+      80,
+      40
+    ],
+    "umi_mixture_stratum_molecules": 13,
+    "umi_molecule_count": 520,
+    "umi_pool": "mixture"
+  },
+  "pcr_jackpot-mixture-m520-s26014": {
+    "family": "pcr_jackpot",
+    "pairs": 12441,
+    "seed": 26014,
+    "sha256": {
+      "hidden-truth/haplotypes.fasta": "e102463230182839b78af91bbd2d70dd23fd1c56d979b2c97ba75df5b0f3267f",
+      "hidden-truth/molecule-labels.json": "d5a27784bc9e62c662140397735526044f9ac42adabea96e6c4fb819618906a3",
+      "reads/R1.fastq.gz": "bf3b3746b53fec768768f181b4465012f33ed7249d956dca057e40d3bd3825df",
+      "reads/R2.fastq.gz": "2ff27062a47d420a7a2353765b45f17c60c8de4310ea8b8b1be47be1fe60b769"
+    },
+    "synthetic_mode": "pcr_jackpot_umi_v1",
+    "umi_collisions": 0,
+    "umi_independent_molecules": 481,
+    "umi_ladder_region": [
+      4000,
+      5500
+    ],
+    "umi_mixture_ladder": [
+      800,
+      80,
+      40
+    ],
+    "umi_mixture_stratum_molecules": 13,
+    "umi_molecule_count": 520,
+    "umi_pool": "mixture"
+  },
+  "pcr_jackpot-mixture-m520-s26015": {
+    "family": "pcr_jackpot",
+    "pairs": 12441,
+    "seed": 26015,
+    "sha256": {
+      "hidden-truth/haplotypes.fasta": "a6bb4ad5d109a6da8238c9fa3ba08972c7b4db2f9d8f2830765380cabfae9178",
+      "hidden-truth/molecule-labels.json": "4f7dae5004e13c033682ba1b359b80680c7495d1c15e0b3dcccfe414db6cb631",
+      "reads/R1.fastq.gz": "13cf6a6c957e1a73be05a838103c629adb5d64b66ac058e937cb4668d191047f",
+      "reads/R2.fastq.gz": "8b0fa705d8a362ad028403410ef3a9abd7f723a59fcf394ba73f1521768c2e59"
+    },
+    "synthetic_mode": "pcr_jackpot_umi_v1",
+    "umi_collisions": 0,
+    "umi_independent_molecules": 481,
+    "umi_ladder_region": [
+      4000,
+      5500
+    ],
+    "umi_mixture_ladder": [
+      800,
+      80,
+      40
+    ],
+    "umi_mixture_stratum_molecules": 13,
+    "umi_molecule_count": 520,
+    "umi_pool": "mixture"
+  },
+  "pcr_jackpot-mixture-m520-s26016": {
+    "family": "pcr_jackpot",
+    "pairs": 12441,
+    "seed": 26016,
+    "sha256": {
+      "hidden-truth/haplotypes.fasta": "fbaf7fd875017c57f139547d47b70cad09afe516f4fa838aaefb0baa80d488e3",
+      "hidden-truth/molecule-labels.json": "5da762c86e8eb2c1786e010e75cdfade3285a61e7d44d1615bfafb0f17f0bb23",
+      "reads/R1.fastq.gz": "4b84581226a88e53ccabb8b3d6d292abdc09da24db9aa122ecc1742ebdc9c2e4",
+      "reads/R2.fastq.gz": "9927f38a905d518d31a8792f7a38a1a0af0cdbb32927cb43d052d5d0264dd83c"
+    },
+    "synthetic_mode": "pcr_jackpot_umi_v1",
+    "umi_collisions": 0,
+    "umi_independent_molecules": 481,
+    "umi_ladder_region": [
+      4000,
+      5500
+    ],
+    "umi_mixture_ladder": [
+      800,
+      80,
+      40
+    ],
+    "umi_mixture_stratum_molecules": 13,
+    "umi_molecule_count": 520,
+    "umi_pool": "mixture"
+  },
+  "pcr_jackpot-mixture-m520-s26017": {
+    "family": "pcr_jackpot",
+    "pairs": 12441,
+    "seed": 26017,
+    "sha256": {
+      "hidden-truth/haplotypes.fasta": "3c00f2b908dfdeb9ee6b5468f06c57bedb3aa671a7446d0c29f2d80a46564d91",
+      "hidden-truth/molecule-labels.json": "70d050637ddb90b5aa6bc971932a0744102b7ebb23d03b806b0f03e36f316969",
+      "reads/R1.fastq.gz": "483e74943c0e8caa8ace4a97f5b6099a03a3d58e226b11d470079b6391d8fa6f",
+      "reads/R2.fastq.gz": "242f0c205c38e3bd6dad3ea772b250e714140e6c9eb6beb5f0253f0d733ba0f2"
+    },
+    "synthetic_mode": "pcr_jackpot_umi_v1",
+    "umi_collisions": 0,
+    "umi_independent_molecules": 481,
+    "umi_ladder_region": [
+      4000,
+      5500
+    ],
+    "umi_mixture_ladder": [
+      800,
+      80,
+      40
+    ],
+    "umi_mixture_stratum_molecules": 13,
+    "umi_molecule_count": 520,
+    "umi_pool": "mixture"
+  },
+  "pcr_jackpot-mixture-m520-s26018": {
+    "family": "pcr_jackpot",
+    "pairs": 12441,
+    "seed": 26018,
+    "sha256": {
+      "hidden-truth/haplotypes.fasta": "bb88e199836034b59a6ada911da51a3e821598b942ec4228c2714d3ca4ef03f6",
+      "hidden-truth/molecule-labels.json": "24cea6175f99f7b3b3c4d1ab40f3ab8d5f048cf288b16315a0ececc163e220bc",
+      "reads/R1.fastq.gz": "9d66df04308b58c23351f742ad19aeae419f2460f48614dc13b2a2b6f1872698",
+      "reads/R2.fastq.gz": "e363474c452e43922e9f427b2a2f5d1faad5654e09f669a5346092a20fbcf751"
+    },
+    "synthetic_mode": "pcr_jackpot_umi_v1",
+    "umi_collisions": 0,
+    "umi_independent_molecules": 481,
+    "umi_ladder_region": [
+      4000,
+      5500
+    ],
+    "umi_mixture_ladder": [
+      800,
+      80,
+      40
+    ],
+    "umi_mixture_stratum_molecules": 13,
+    "umi_molecule_count": 520,
+    "umi_pool": "mixture"
+  },
+  "pcr_jackpot-s26021": {
+    "family": "pcr_jackpot",
+    "pairs": 2000,
+    "seed": 26021,
+    "sha256": {
+      "hidden-truth/haplotypes.fasta": "c14cd6022540414ba348b602666d0770e44829a9b40a535e2b77b76bcd58219a",
+      "reads/R1.fastq.gz": "9a7e8b26b5d8d0ebcaceac7b29b95d78f56de35eff930bcf1705c28883d34b99",
+      "reads/R2.fastq.gz": "502a6ee8a4944c3eef28c62756e57179627816638358ef96adca9c04846a1e9e"
+    },
+    "synthetic_mode": null,
+    "umi_collisions": null,
+    "umi_independent_molecules": null,
+    "umi_ladder_region": null,
+    "umi_mixture_ladder": null,
+    "umi_mixture_stratum_molecules": null,
+    "umi_molecule_count": null,
+    "umi_pool": null
+  },
+  "recovery-pcr_jackpot-jackpot-m520-s25146": {
+    "family": "pcr_jackpot",
+    "pairs": 40000,
+    "seed": 25146,
+    "sha256": {
+      "hidden-truth/haplotypes.fasta": "ccb0524c9b019bf23264121b4ad47003c28ed12a34f6eca383c0564160473679",
+      "hidden-truth/molecule-labels.json": "4520e842da9c5be277e68457683a98e3fb540d32eb3d99a00ef4d48538df82ad",
+      "reads/R1.fastq.gz": "b7b7717041ad464205fff153fb14b9edebbe7c89277abdef94b46181d45a2250",
+      "reads/R2.fastq.gz": "2d950c5413f9e5b4622d8a86ad046e0ff86fe4273185414261dcbc59c162222d"
+    },
+    "synthetic_mode": "pcr_jackpot_umi_v1",
+    "umi_collisions": 0,
+    "umi_independent_molecules": null,
+    "umi_ladder_region": null,
+    "umi_mixture_ladder": null,
+    "umi_mixture_stratum_molecules": null,
+    "umi_molecule_count": 520,
+    "umi_pool": "jackpot"
+  }
+}

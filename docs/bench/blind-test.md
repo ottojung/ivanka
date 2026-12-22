@@ -141,8 +141,13 @@ What the sandbox host needs:
 3. Time and scratch space for seven MiCall runs per sample (six rivals and the candidate).
 
 Running it. `benchmarks/blind/hidden_run.py` runs each hidden sample once
-per arm with the open runner's exact command, peak-RAM sampler and
-instruction counters, one arm at a time:
+per arm with the open runner's exact command under the open fail-closed
+guard (`p1_harness.run_prospective` with its own watchdog: the 4 GB
+whole-tree limit, the wall limit, peak RAM only from a completed whole-tree
+sample) and the open instruction counters, one arm at a time. Grants follow
+Intent 025: a measured outcome or an assembler failure stands, a harness
+fault is reissued, at most five grants, then the arm is
+`infrastructure_unavailable`:
 
     python -m benchmarks.blind.hidden_run SAMPLES RUN \
         --arm ivanka=IMAGE --arm iva=IMAGE ... [--storage-conf storage.conf]
@@ -157,8 +162,14 @@ H0001, H0002, ...) and evaluates the catalogue:
     python -m benchmarks.blind.hidden_export RUN OUT \
         --aligner minimap2 --aligner-sha256 SHA --aligner-version 2.28-r1209
 
-OUT gets `panel.json` and `verdicts.json`, numbers only; these are what leave
-the sandbox.
+The exporter retries the exact likelihood once at the larger budget, as the
+open diagnostics do, and records a metric it cannot compute as missing
+evidence. `verdicts.json` holds the work graph's own physical gates (P0, P2,
+P3, P4 and P5: candidate runs, candidate metrics wherever rivals have them,
+the diagnostic panel, evidence completeness) beside the catalogue's
+qualifications. OUT also gets `panel.json`, `missing.json` and
+`provenance.json` (commit, images, aligner and exact-coverage pins), numbers
+and digests only; these are what leave the sandbox.
 
 Dry run, 2026-12-22, on two open physical samples (R036 and R074) with the
 frozen IVA image and the beta.1 Ivanka image: both covered-alignment scores

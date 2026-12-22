@@ -11,7 +11,8 @@ pub(crate) fn score(all: &[Vec<u8>], table: &Table, set: &[usize], pairs: usize)
         cost += super::cost::description(&all[i], &known, pairs);
         known.push(&all[i]);
     }
-    super::em::log_likelihood(table, set) - cost
+    let (likelihood, owner) = super::em::fit(table, set);
+    likelihood + super::gaps::gaps(all, table, set, &owner) - cost
 }
 
 /// Greedy search: add the candidate that raises the score most, drop any

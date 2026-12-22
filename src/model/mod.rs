@@ -1,9 +1,10 @@
 //! One penalized read likelihood that scores a set of contigs; see
 //! docs/model-core.md. Built only with the `model-report` feature, which
 //! reports the score and changes no output.
+mod anchor;
 mod cost;
 mod em;
-mod emit;
+mod gaps;
 mod hook;
 mod place;
 mod sample;

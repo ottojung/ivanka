@@ -1,15 +1,13 @@
-use super::emit::{emit, noise};
+use super::anchor::{best, noise, Index, A};
 use std::collections::HashMap;
 
-/// Anchor length for placing reads.
-const A: usize = 21;
-
-/// Log-likelihood of each sampled pair under each contig it places on, and
-/// under noise (every base uniform): `(entries, noise)` per pair.
-pub(crate) type Table = Vec<(Vec<(usize, f64)>, f64)>;
+/// Log-likelihood of each sampled pair under each contig it places on, with
+/// the span it covers there, and under noise (every base uniform):
+/// `(entries of (contig, log-likelihood, start, end), noise)` per pair.
+pub(crate) type Table = Vec<(Vec<(usize, f64, usize, usize)>, f64)>;
 
 pub(super) fn table(contigs: &[Vec<u8>], pairs: &[(&[u8], &[u8])]) -> Table {
-    let mut index: HashMap<&[u8], Vec<(usize, usize)>> = HashMap::new();
+    let mut index: Index = HashMap::new();
     for (c, seq) in contigs.iter().enumerate() {
         for i in 0..seq.len().saturating_sub(A - 1) {
             index.entry(&seq[i..i + A]).or_default().push((c, i));
@@ -22,28 +20,22 @@ pub(super) fn table(contigs: &[Vec<u8>], pairs: &[(&[u8], &[u8])]) -> Table {
             let (q1, q2) = (super::cost::rc(r1), super::cost::rc(r2));
             let mut entries = Vec::new();
             for (c, seq) in contigs.iter().enumerate() {
-                let fwd = best(&index, c, seq, r1) + best(&index, c, seq, &q2);
-                let rev = best(&index, c, seq, r2) + best(&index, c, seq, &q1);
-                let lp = super::em::log_add(fwd, rev) - 2f64.ln();
-                if lp > noise {
-                    entries.push((c, lp));
+                let fwd = [best(&index, c, seq, r1), best(&index, c, seq, &q2)];
+                let rev = [best(&index, c, seq, r2), best(&index, c, seq, &q1)];
+                let (f, r) = (fwd[0].0 + fwd[1].0, rev[0].0 + rev[1].0);
+                let lp = super::em::log_add(f, r) - 2f64.ln();
+                let starts = if f >= r { fwd } else { rev }.map(|(_, at)| at);
+                let lo = starts.iter().flatten().min().copied();
+                let hi = starts
+                    .iter()
+                    .flatten()
+                    .max()
+                    .map(|&s| (s + r1.len().max(r2.len())).min(seq.len()));
+                if let (true, Some(lo), Some(hi)) = (lp > noise, lo, hi) {
+                    entries.push((c, lp, lo, hi));
                 }
             }
             (entries, noise)
         })
         .collect()
-}
-
-/// Best ungapped placement of `read` on contig `c` (forward strand), with
-/// bases off the contig end emitted as noise; noise when it does not anchor.
-fn best(index: &HashMap<&[u8], Vec<(usize, usize)>>, c: usize, seq: &[u8], read: &[u8]) -> f64 {
-    let mut best = noise(read) - (seq.len() as f64).ln();
-    for i in (0..read.len().saturating_sub(A - 1)).step_by(A) {
-        for &(hit, pos) in index.get(&read[i..i + A]).map(Vec::as_slice).unwrap_or(&[]) {
-            if hit == c && pos >= i {
-                best = best.max(emit(seq, read, pos - i) - (seq.len() as f64).ln());
-            }
-        }
-    }
-    best
 }

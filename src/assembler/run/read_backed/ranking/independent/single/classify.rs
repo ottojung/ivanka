@@ -13,7 +13,7 @@ pub(super) fn classify(
     component: usize,
 ) -> [usize; 4] {
     let (a, b) = (Index::new(primary), Index::new(other));
-    if placed * 3 >= total * 2 {
+    let counts = if placed * 3 >= total * 2 {
         let counts = single_counts(&a, &b, reads);
         eprintln!(
             "IVANKA_SINGLE_MATE component={component} complete={exact}/{placed} single={counts:?}"
@@ -23,5 +23,14 @@ pub(super) fn classify(
         let counts = membership_counts(&a, &b, reads);
         eprintln!("IVANKA_COMPONENT_MEMBERSHIP component={component} complete={exact}/{placed} member={counts:?}");
         counts
+    };
+    #[cfg(feature = "umi-independent-assigned-denominator-experiment")]
+    {
+        let support = super::molecule::support(&b, reads);
+        eprintln!(
+            "IVANKA_COMPONENT_MOLECULE_SUPPORT component={component} molecules={} identities={} max_identities={}",
+            support.molecules, support.identities, support.max_identities
+        );
     }
+    counts
 }

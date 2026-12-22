@@ -4,10 +4,11 @@ use std::collections::HashSet;
 mod classify;
 mod counts;
 mod emit;
+#[cfg(feature = "umi-independent-assigned-denominator-experiment")]
+mod molecule;
 mod select;
 mod threshold;
-pub(super) use emit::emit;
-pub(super) use select::choose;
+pub(super) use {emit::emit, select::choose};
 
 pub(super) struct Selected {
     index: usize,

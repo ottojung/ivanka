@@ -140,8 +140,30 @@ What the sandbox host needs:
    benchmark Python environment, and no network for the containers.
 3. Time and scratch space for seven MiCall runs per sample (six rivals and the candidate).
 
-Still to be built here: a hidden-sample mode of the open campaign runner
-(the runner now accepts only the pinned open cohorts), and an exporter that
-builds the panel from the run folders and writes only numbers.
+Running it. `benchmarks/blind/hidden_run.py` runs each hidden sample once
+per arm with the open runner's exact command, peak-RAM sampler and
+instruction counters, one arm at a time:
+
+    python -m benchmarks.blind.hidden_run SAMPLES RUN \
+        --arm ivanka=IMAGE --arm iva=IMAGE ... [--storage-conf storage.conf]
+
+SAMPLES holds one folder per sample with one R1 and one R2 FASTQ; samples are
+numbered in name order, so no name reaches the results. RUN keeps the MiCall
+folders on the sandbox host. Then `benchmarks/blind/hidden_export.py` computes
+the open diagnostics with the open functions, builds the panel (samples named
+H0001, H0002, ...) and evaluates the catalogue:
+
+    PX_EXACT_COVERAGE_MODULE=.../micall/utils/exact_coverage.py \
+    python -m benchmarks.blind.hidden_export RUN OUT \
+        --aligner minimap2 --aligner-sha256 SHA --aligner-version 2.28-r1209
+
+OUT gets `panel.json` and `verdicts.json`, numbers only; these are what leave
+the sandbox.
+
+Dry run, 2026-12-22, on two open physical samples (R036 and R074) with the
+frozen IVA image and the beta.1 Ivanka image: both covered-alignment scores
+and every diagnostic (exact coverage, continuity, k-mer precision and recall,
+likelihood, soft clips) equal the open benchmark's values, and retired
+instruction counts agree within 0.04%.
 
 The founder sets up the sandbox and the secret samples.

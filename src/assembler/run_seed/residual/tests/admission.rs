@@ -1,6 +1,6 @@
 use super::helpers::{haplotype, pair, reads};
-use super::redundant;
 use super::novel;
+use super::redundant;
 use std::collections::HashSet;
 
 #[test]
@@ -39,7 +39,13 @@ fn residual_never_replaces_or_duplicates_an_existing_contig() {
     let all = reads(vec![pair(&first[900..1000], &haplotype(4, 100))]);
     let mut contigs = vec![first.clone()];
     let mut support = vec![10];
-    let added = novel(&all, &mut contigs, &mut support, vec![first.clone()], vec![99]);
+    let added = novel(
+        &all,
+        &mut contigs,
+        &mut support,
+        vec![first.clone()],
+        vec![99],
+    );
     assert_eq!(added, 0);
     assert_eq!((contigs, support), (vec![first], vec![10]));
 }
@@ -47,7 +53,12 @@ fn residual_never_replaces_or_duplicates_an_existing_contig() {
 #[test]
 fn two_true_diverse_haplotypes_are_not_redundant() {
     let key = |s: &[u8]| -> HashSet<u64> {
-        s.windows(8).map(|w| u64::from_be_bytes(w.try_into().unwrap())).collect()
+        s.windows(8)
+            .map(|w| u64::from_be_bytes(w.try_into().unwrap()))
+            .collect()
     };
-    assert!(!redundant(&key(&haplotype(5, 800)), &[key(&haplotype(6, 800))]));
+    assert!(!redundant(
+        &key(&haplotype(5, 800)),
+        &[key(&haplotype(6, 800))]
+    ));
 }

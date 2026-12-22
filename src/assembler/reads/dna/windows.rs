@@ -21,6 +21,6 @@ pub(crate) fn rolling_codes(seq: &[u8]) -> impl Iterator<Item = (usize, u64)> + 
         };
         code = ((code << 2) & mask) | digit;
         valid += 1;
-        (valid >= super::K).then_some((i + 1 - super::K, code))
+        (valid >= super::K).then(|| (i + 1 - super::K, code))
     })
 }

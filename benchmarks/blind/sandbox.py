@@ -230,9 +230,10 @@ def enter_namespace(uid, argv):
     os.initgroups(user.pw_name, user.pw_gid)
     os.setgid(user.pw_gid)
     os.setuid(uid)
-    runtime = Path(f"/run/user/{uid}")
-    if not runtime.is_dir():
-        runtime = Path(tempfile.mkdtemp(prefix=f"ivanka-blind-runtime-{uid}-"))
+    # A runtime folder of its own: rootless podman then starts its pause
+    # process inside these namespaces instead of joining one from outside.
+    runtime = Path(tempfile.mkdtemp(prefix=f"ivanka-blind-runtime-{uid}-"))
+    os.chown(runtime, uid, user.pw_gid)
     os.environ.update(HOME=user.pw_dir, USER=user.pw_name, LOGNAME=user.pw_name,
                       XDG_RUNTIME_DIR=str(runtime))
     for key in ("SUDO_COMMAND", "SUDO_USER", "SUDO_UID", "SUDO_GID", "MAIL"):

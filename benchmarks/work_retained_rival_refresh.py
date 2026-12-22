@@ -26,13 +26,16 @@ from benchmarks.work_candidate_synthetic_diagnostics import (
     records as candidate_records,
 )
 from benchmarks.work_evidence import (
+    REPEAT_AXES,
     SCHEMA,
+    SHA40,
     integrated_versions,
     load_bundle,
     manifest,
     panel_from_snapshot,
     read_cohort,
     read_json,
+    repeat_measurements,
     require,
 )
 from benchmarks.work_rival_coverage_bundle import proposals as coverage_proposals
@@ -456,6 +459,77 @@ def revalidate_fact_records(records, existing_records):
     return len(facts)
 
 
+REPEAT_METHOD = "max minus min over distinct successful receipts of one exact image/input group"
+
+
+def observed_repeat_groups(evidence):
+    """Every same-image/input repeat group with two or more receipts, both axes."""
+    groups = []
+    for version in integrated_versions(evidence):
+        for (sample, input_sha256), receipts in repeat_measurements(version).items():
+            if len(receipts) < 2:
+                continue
+            for axis in REPEAT_AXES:
+                pairs = sorted((pin, record[axis]) for pin, record in receipts.items()
+                               if record[axis] is not None)
+                if len(pairs) < 2:
+                    continue
+                values = [value for _, value in pairs]
+                groups.append({
+                    "axis": axis, "sample": sample, "span": max(values) - min(values),
+                    "identity": version["identity"], "input_sha256": input_sha256,
+                    "receipts": [{"evidence_sha256": pin, "value": value}
+                                 for pin, value in pairs]})
+    return groups
+
+
+def comparable_repeat_group(group):
+    """One repeat group as exact comparable values, not JSON number spellings."""
+    receipts = group.get("receipts")
+    require(isinstance(receipts, list), "repeat group receipts missing")
+    return (group.get("identity"), group.get("sample"), group.get("input_sha256"),
+            group.get("axis"), rational(group.get("span", "")),
+            tuple(sorted((r.get("evidence_sha256"), rational(r.get("value", "")))
+                         for r in receipts)))
+
+
+def repeat_noise_records(evidence, report, reference, canonical_samples):
+    """Rebind adopted repeat spans to the signed snapshot's own receipts.
+
+    The cited report is a derivation, not a measurement. Every group and span
+    is recomputed from the integrated versions' published diagnostics exactly
+    as the live query derives its RAM spans, so a span the snapshot no longer
+    contains is a changed observation, not a silently carried number.
+    """
+    require(report.get("method") == REPEAT_METHOD
+            and report.get("qualification_claim") is False
+            and SHA40.fullmatch(str(report.get("snapshot", "")))
+            and SHA40.fullmatch(str(report.get("main_head", ""))),
+            "unexpected repeat span report")
+    versions = integrated_versions(evidence)
+    require(report.get("versions_scanned") == len(versions),
+            "repeat span report scanned another snapshot")
+    groups = observed_repeat_groups(evidence)
+    require(sorted(map(comparable_repeat_group, report.get("repeat_groups", [])))
+            == sorted(map(comparable_repeat_group, groups)),
+            "repeat groups differ from the signed snapshot")
+    spans = {}
+    for group in groups:
+        key = (group["axis"], group["sample"])
+        if group["span"] > spans.get(key, {}).get("span", -1):
+            spans[key] = group
+    adoptable = [{"kind": "repeat_noise", "axis": axis, "sample": sample,
+                  "span": str(entry["span"])}
+                 for (axis, sample), entry in sorted(spans.items())]
+    require(report.get("adoptable_repeat_noise") == adoptable,
+            "adoptable repeat noise differs")
+    require(report.get("coverage") == {
+        "samples_with_span": len({sample for _, sample in spans}),
+        "canonical_samples": canonical_samples, "groups": len(groups)},
+            "repeat span coverage differs")
+    return [{**record, "evidence": reference} for record in adoptable]
+
+
 def revalidate_records(public, records, *, aligner_sha, aligner_version, reader=None,
                        version=None, panel=None, cohort=None, evidence=None,
                        existing_records=None):
@@ -480,9 +554,13 @@ def revalidate_records(public, records, *, aligner_sha, aligner_version, reader=
     candidates = defaultdict(list)
     calibration = defaultdict(list)
     fact_records = []
+    noise_records = defaultdict(list)
     for record in records:
         if record.get("kind") == "fact":
             fact_records.append(record)
+            continue
+        if record.get("kind") == "repeat_noise":
+            noise_records[record.get("evidence")].append(record)
             continue
         if record.get("tool") == "ivanka":
             require(record["kind"] == "metric" and version is not None,
@@ -504,6 +582,16 @@ def revalidate_records(public, records, *, aligner_sha, aligner_version, reader=
     counts = defaultdict(int)
     if fact_records or any(r.get("kind") == "fact" for r in (existing_records or [])):
         counts["fact"] = revalidate_fact_records(fact_records, existing_records)
+    for reference, old in noise_records.items():
+        require(evidence is not None and panel is not None,
+                "repeat noise requires signed version and panel evidence")
+        fresh = repeat_noise_records(evidence, report_for(reference), reference,
+                                     len(panel.rows))
+        key = lambda record: (record.get("axis"), record.get("sample"),
+                              rational(record["span"]))
+        require(sorted(map(key, old)) == sorted(map(key, fresh)),
+                "adopted repeat noise differs")
+        counts["repeat_noise"] += len(old)
     for (kind, metric, reference), old in grouped.items():
         report = report_for(reference)
         if kind == "resolution_batch":

@@ -340,7 +340,11 @@ It also rechecks previously reviewed historical instruction-counter
 noncapture batches against the exact terminal receipt and archive
 identity. It retains the same records in their original order, never
 adopts other measurements from those reports, and never changes a
-candidate identity. Other artifact kinds require separate reconciliation.
+candidate identity. Already-adopted fact records are carried only when
+unchanged and still backed by their cited evidence, and repeat-noise spans
+are re-derived from the signed snapshot's own repeat receipts on both
+resource axes before they are carried. Other artifact kinds require
+separate reconciliation.
 Under an adopted intent 024 cohort, the readback panel is the same
 replacement-input panel the live graph uses: metric records and batch
 members that describe a replaced parent's superseded original input are

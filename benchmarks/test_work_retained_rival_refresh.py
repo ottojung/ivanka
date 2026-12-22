@@ -10,6 +10,7 @@ from unittest.mock import patch
 from benchmarks.assembler_bench import read_metrics_archive_publication as archive
 from benchmarks.qualification_dsl import Panel
 from benchmarks.work_retained_rival_refresh import (
+    REPEAT_METHOD,
     historical_counter_records,
     historical_candidate_counter_records,
     historical_ram_records,
@@ -540,6 +541,86 @@ class RivalCalibrationRevalidation(unittest.TestCase):
                 patch.object(m, "version_for", lambda evidence, b: {**arm, "tool": "megahit"}):
             with self.assertRaisesRegex(ValueError, "another assembler"):
                 m.revalidate_records({}, rows, evidence={}, **kw)
+
+
+class RepeatNoiseRevalidation(unittest.TestCase):
+    def repeat_fixture(self):
+        version = {"tool": "ivanka", "kind": "image", "identity": "a"*64,
+                   "container_image_id": "a"*64, "source_commit": "b"*40,
+                   "cases": [
+                       {"canonical_alias": "H001", "input_sha256": "c"*64,
+                        "outcome": "success", "evidence_sha256": "d"*64,
+                        "diagnostics": {"peak_ram_observed_mib": 10,
+                                        "kernel_instructions_user": 100}},
+                       {"canonical_alias": "H001", "input_sha256": "c"*64,
+                        "outcome": "success", "evidence_sha256": "e"*64,
+                        "diagnostics": {"peak_ram_observed_mib": 12,
+                                        "kernel_instructions_user": 120}}]}
+        evidence = {"image_versions": [version]}
+        groups = [
+            {"axis": "ram", "sample": "H001", "span": 2 * 1048576,
+             "identity": "a"*64, "input_sha256": "c"*64,
+             "receipts": [{"evidence_sha256": "d"*64, "value": 10 * 1048576},
+                          {"evidence_sha256": "e"*64, "value": 12 * 1048576}]},
+            {"axis": "instructions", "sample": "H001", "span": 20,
+             "identity": "a"*64, "input_sha256": "c"*64,
+             "receipts": [{"evidence_sha256": "d"*64, "value": 100},
+                          {"evidence_sha256": "e"*64, "value": 120}]}]
+        report = {"method": REPEAT_METHOD, "qualification_claim": False,
+                  "snapshot": "f"*40, "main_head": "0"*40, "versions_scanned": 1,
+                  "repeat_groups": groups,
+                  "adoptable_repeat_noise": [
+                      {"kind": "repeat_noise", "axis": "instructions",
+                       "sample": "H001", "span": "20"},
+                      {"kind": "repeat_noise", "axis": "ram",
+                       "sample": "H001", "span": str(2 * 1048576)}],
+                  "coverage": {"samples_with_span": 1, "canonical_samples": 2,
+                               "groups": 2}}
+        records = [{"kind": "repeat_noise", "axis": "ram", "sample": "H001",
+                    "span": str(2 * 1048576), "evidence": "/repeat.json"},
+                   {"kind": "repeat_noise", "axis": "instructions", "sample": "H001",
+                    "span": "20", "evidence": "/repeat.json"}]
+        panel = Panel.parse({"physical": [], "synthetic": ["H001", "H002"], "rows": [
+            {"id": "H001", "arms": {"iva": {"status": "success"}}},
+            {"id": "H002", "arms": {"iva": {"status": "success"}}}]})
+        return evidence, report, records, panel
+
+    def test_repeat_noise_is_rederived_from_signed_receipts(self):
+        evidence, report, records, panel = self.repeat_fixture()
+        kw = {"aligner_sha": "a"*64, "aligner_version": "test",
+              "reader": lambda _: report, "evidence": evidence, "panel": panel}
+        self.assertEqual(revalidate_records({}, records, **kw), {"repeat_noise": 2})
+        with self.assertRaisesRegex(ValueError, "adopted repeat noise differs"):
+            revalidate_records({}, [{**records[0], "span": "1"}], **kw)
+        with self.assertRaisesRegex(ValueError, "signed version and panel"):
+            revalidate_records({}, records, aligner_sha="a"*64,
+                               aligner_version="test", reader=lambda _: report)
+
+    def test_repeat_report_must_match_the_snapshot(self):
+        evidence, report, records, panel = self.repeat_fixture()
+        kw = {"aligner_sha": "a"*64, "aligner_version": "test", "evidence": evidence,
+              "panel": panel}
+        for bad in ({"repeat_groups": report["repeat_groups"][:1]},
+                    {"adoptable_repeat_noise": report["adoptable_repeat_noise"][:1]},
+                    {"coverage": {**report["coverage"], "canonical_samples": 3}},
+                    {"versions_scanned": 2},
+                    {"method": "assumed noise"},
+                    {"qualification_claim": True}):
+            with self.subTest(bad=sorted(bad)):
+                with self.assertRaises(ValueError):
+                    revalidate_records({}, records, reader=lambda _, r={**report, **bad}: r, **kw)
+
+    def test_facts_and_repeat_noise_share_one_refresh(self):
+        evidence, report, records, panel = self.repeat_fixture()
+        with tempfile.TemporaryDirectory() as tmp:
+            cited = Path(tmp) / "readback.json"
+            cited.write_text("{}")
+            fact = {"kind": "fact", "name": "diagnostic_variants_validated",
+                    "verified": True, "evidence": str(cited)}
+            self.assertEqual(revalidate_records(
+                {}, [fact, *records], aligner_sha="a"*64, aligner_version="test",
+                reader=lambda _: report, evidence=evidence, panel=panel,
+                existing_records=[fact]), {"fact": 1, "repeat_noise": 2})
 
 
 class FactRecordRevalidation(unittest.TestCase):

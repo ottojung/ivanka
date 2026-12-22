@@ -12,7 +12,13 @@ Binding predeclaration
 sha256
 `ce6e9016a06b836a85c57c34a638ca0fa9cfdbf909a1bf4824a4f30687bde22b`
 at `1be851d2`, board-posted before any v29 implementation, measurement or
-case regeneration. This report summarizes; the hashed file governs.
+case regeneration. Corrective predeclaration
+`benchmarks/expanded/PREDECLARATION-pair-prefix-production-v29a-20261222.md`
+sha256
+`f25956b88f814f2ecbd6d178c065f51ba69985520c828abb81151ca1fafef1df`
+at `5a86ba03` supersedes v29 only in the exact file and test inventories;
+constants, policies, gates and decision rule are unchanged. These reports
+summarize; the hashed files govern.
 
 ## Recovery-first
 
@@ -65,8 +71,13 @@ The structural lint's 50-code-line limit forces the predeclared
 limit after adding the module declaration. The sealed-row tests are split
 across two files for the same limit. These are layout changes only: no
 existing constant, gate, cap, threshold, boundary, default or decision was
-edited. Under a literal reading of G4's file list this is a disclosed
-structural deviation; the bounded scope and the no-semantic-edit clause hold.
+edited.
+
+The v29a predeclaration records this exact inventory after the independent
+audit, so G4 is evaluated against the actual layout. It also corrects the
+v29 report's premature claim that the one-base-error test existed: it did
+not at `377a699a`, and it is now written and passing in
+`tests/pair_prefix_tests/errors.rs`.
 
 ## Validation
 
@@ -76,12 +87,12 @@ structural deviation; the bounded scope and the no-semantic-edit clause hold.
 | G1 | `cargo fmt --all -- --check` | clean |
 | G1 | `cargo test` | 224 passed, exactly the pre-change baseline at `dc6f2fe0` |
 | G1 | `cargo clippy --locked --all-targets -- -D correctness -D suspicious -D perf -D complexity` | rc 0, only pre-existing warnings elsewhere |
-| G2 | `cargo test --features independent-pair-prefix-experiment` | 245 passed (21 new), 0 failed |
+| G2 | `cargo test --features independent-pair-prefix-experiment` | 246 passed (22 new), 0 failed |
 | G2 | clippy with the feature | rc 0, no warning in the new files |
 | G2 | `ruff check --select E4,E9,F,B006,B018,B023` on the two new Python files | pass |
-| G3 | Rust sealed-row conformance | 17/17 endpoint calls agree; `fE=0`, `zE=1`, `sepE=1`, `ENDPOINT-SEPARATES`; repair 5/5 |
+| G3 | Rust sealed-row conformance | 17/17 endpoint calls agree; `fE=0`, `zE=1`, `sepE=1`, decision string `ENDPOINT-SEPARATES`; repair 5/5 |
 | G3 | `python3 -m unittest benchmarks.expanded.test_pair_prefix_sealed_rows` | 3/3 pass; TSV byte-equal to the sealed extraction |
-| G4 | bounded diff | new files only in the pair-prefix module/tests/evidence plus the feature list and two wiring lines; `disjoint` moved verbatim |
+| G4 | bounded diff against the v29a inventory | matches; `disjoint` moved verbatim, no semantic edit |
 
 Canonical Python suite with the project venv (numpy present): 2516 tests,
 one failure
@@ -99,10 +110,11 @@ clonal control 38911, independent control 2.
 
 ## Decision
 
-**GO** under G0-G3, with the G4 structural deviation disclosed above. This is
-a diagnostic implementation increment only: no gate, cap, threshold,
-boundary, default, MiCall, main or maxloop/next change, no qualification and
-no P1-pass claim. The feature stays default-off.
+**GO** under v29a G0-G4. The only correction after the first audit was
+process: the missing one-base-error test is now present and passing, and the
+file inventory is the v29a one. This is a diagnostic implementation increment
+only: no gate, cap, threshold, boundary, default, MiCall, main or maxloop/next
+change, no qualification and no P1-pass claim. The feature stays default-off.
 
 ## Limits
 

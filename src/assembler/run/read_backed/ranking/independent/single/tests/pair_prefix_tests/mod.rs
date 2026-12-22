@@ -1,4 +1,5 @@
 mod component;
+mod errors;
 mod key;
 mod reads_input;
 mod report;

@@ -12,11 +12,24 @@ fn fraction(kind: &str) -> f64 {
     subset.iter().filter(|row| call(row)).count() as f64 / subset.len() as f64
 }
 
+fn decision(f: f64, z: f64) -> &'static str {
+    if z == 1.0 && f == 0.0 {
+        "ENDPOINT-SEPARATES"
+    } else if z - f >= 0.5 {
+        "ENDPOINT-PARTIAL"
+    } else if z - f <= 0.0 {
+        "ENDPOINT-NOT-SEPARATES"
+    } else {
+        "ENDPOINT-MIXED"
+    }
+}
+
 #[test]
 fn sealed_aggregate_is_endpoint_separates() {
     let (f, z) = (fraction("F"), fraction("Z"));
     assert_eq!((f, z), (0.0, 1.0));
     assert_eq!(z - f, 1.0);
+    assert_eq!(decision(f, z), "ENDPOINT-SEPARATES");
 }
 
 #[test]

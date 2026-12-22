@@ -2,6 +2,7 @@ $ cargo test --features independent-pair-prefix-experiment -- --list | new tests
 assembler::run::read_backed::ranking::independent::single::tests::pair_prefix_tests::component::copies_of_one_fragment_are_amplified: test
 assembler::run::read_backed::ranking::independent::single::tests::pair_prefix_tests::component::independent_fragments_stay_distinct: test
 assembler::run::read_backed::ranking::independent::single::tests::pair_prefix_tests::component::pairs_outside_the_component_are_ignored: test
+assembler::run::read_backed::ranking::independent::single::tests::pair_prefix_tests::errors::one_base_error_splits_a_cluster: test
 assembler::run::read_backed::ranking::independent::single::tests::pair_prefix_tests::key::bases_after_the_prefix_do_not_split_a_key: test
 assembler::run::read_backed::ranking::independent::single::tests::pair_prefix_tests::key::mate_swap_shares_the_key: test
 assembler::run::read_backed::ranking::independent::single::tests::pair_prefix_tests::key::one_shared_endpoint_stays_distinct: test

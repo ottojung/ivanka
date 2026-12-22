@@ -9,7 +9,7 @@ import unittest
 from contextlib import redirect_stdout
 from pathlib import Path
 
-from assembler_bench import adapter_branch_refs
+from assembler_bench import adapter_branch_refs, exploratory_policy
 from exploratory_builds import audit_pinned_recipes, cli, plan
 
 
@@ -158,6 +158,18 @@ class TestFrozenBuildLineages(unittest.TestCase):
 
     def test_committed_plan_is_byte_identical_to_regeneration(self):
         self.assertEqual(plan.dumps(plan.generate()), plan.PLANS.read_text())
+
+    def test_committed_registry_is_ci_portable(self):
+        # The checked-in registry is the source-only template for GitHub CI;
+        # promoted image/pilot rows and their host-private receipts belong to
+        # the private runtime registry. This template must therefore validate
+        # where the host provenance root does not exist.
+        with tempfile.TemporaryDirectory() as directory:
+            checked = exploratory_policy.checked(
+                plan.REGISTRY, provenance_root=directory)
+        self.assertEqual(
+            {row["status"] for row in checked["candidates"]},
+            {"source-pinned"})
 
     def test_plan_tags_are_unique_and_never_reuse_a_measured_pilot(self):
         # The Unicycler pilot occupies the bare adapter-prefix tag, so the

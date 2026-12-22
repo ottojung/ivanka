@@ -13,7 +13,7 @@ fn nonstandard_invocations_do_not_allocate_reservoir() {
     assert!(prepare(false, &[vec![b'A'; 500]], &[50]).is_empty());
 }
 
-#[cfg(feature = "haplotype-owner-experiment")]
+#[cfg(feature = "haplotype-owner-pool")]
 #[test]
 fn residual_contigs_join_after_ranked_originals() {
     use super::extend;

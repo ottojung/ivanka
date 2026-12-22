@@ -28,7 +28,7 @@ pub(super) fn choose(seqs: &[Vec<u8>], eligible: &[bool], masks: &[u16]) -> Opti
             let split =
                 fit.lost * 100 <= baseline * 5 && support::split(&seqs[0], &seqs[a], &seqs[b]);
             let lost_replacement =
-                cfg!(feature = "haplotype-owner-experiment") && a != 0 && fit.lost > 0;
+                cfg!(feature = "haplotype-owner-loss-free") && a != 0 && fit.lost > 0;
             if (!novel && !split) || lost_replacement {
                 continue;
             }

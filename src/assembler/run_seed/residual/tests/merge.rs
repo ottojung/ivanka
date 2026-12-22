@@ -26,7 +26,7 @@ fn merge_keeps_only_novel_sequence() {
     assert_eq!(support, vec![10, 8, 7]);
 }
 
-#[cfg(feature = "haplotype-owner-experiment")]
+#[cfg(feature = "haplotype-owner-novelty")]
 #[test]
 fn merge_tests_each_owner_not_the_union() {
     // Two contigs together cover split; neither covers it alone.

@@ -23,7 +23,14 @@ novel-path-append-experiment = []
 haplotype-cluster-experiment = []
 component-near-copy-experiment = []
 closed-cycle-linearization-experiment = []
-haplotype-owner-experiment = []
+haplotype-owner-novelty = []
+haplotype-owner-pool = []
+haplotype-owner-loss-free = []
+haplotype-owner-experiment = [
+    "haplotype-owner-novelty",
+    "haplotype-owner-pool",
+    "haplotype-owner-loss-free",
+]
 
 [dependencies]
 flate2 = "1.1"

@@ -1,4 +1,5 @@
-use std::collections::{HashMap, HashSet};
+use super::FastMap;
+use std::collections::HashSet;
 
 // "Support" is read-record evidence, not independent physical molecules.
 // A 31-mer count samples every third original-read window (first 50k pairs).
@@ -7,7 +8,7 @@ pub(crate) fn supported_snv_alternative(
     support: usize,
     kept: &[Vec<u8>],
     supports: &[usize],
-    sampled: &HashMap<u64, u32>,
+    sampled: &FastMap<u64, u32>,
     canonical: fn(&[u8]) -> Option<u64>,
 ) -> bool {
     if seq.len() < 128 || support < 50 || sampled.is_empty() {

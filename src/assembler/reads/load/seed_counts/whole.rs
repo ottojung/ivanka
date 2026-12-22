@@ -1,4 +1,4 @@
-use super::{count_sampled_seed_kmers, sampled, solid, thin, HashMap, SeedCounts, SOLID};
+use super::{count_sampled_seed_kmers, sampled, solid, thin, FastMap, SeedCounts, SOLID};
 
 /// Only a whole sample (`thin`) may lower the floor, and only when no k-mer
 /// reaches SOLID, so every deeper sample keeps exactly its former seeds.
@@ -24,8 +24,8 @@ pub(in super::super) fn collect(seqs: &[Vec<u8>], audit: bool, whole_sample: boo
     }
 }
 
-fn all(seqs: &[Vec<u8>]) -> HashMap<u64, u32> {
-    let mut counts = HashMap::new();
+fn all(seqs: &[Vec<u8>]) -> FastMap<u64, u32> {
+    let mut counts = FastMap::default();
     for read in sampled(seqs) {
         count_sampled_seed_kmers(read, &mut counts);
     }

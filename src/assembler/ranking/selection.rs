@@ -1,4 +1,4 @@
-use super::{ranked_candidates, HashMap};
+use super::{ranked_candidates, FastMap};
 /// Prioritize read evidence and k-mer novelty with a protected seed prefix.
 /// Redundant local SNV alternatives are withheld from the ordinary contigs
 /// and may be reported separately as explicitly unphased observations.
@@ -10,7 +10,7 @@ pub(crate) fn select_supported_contigs_with_kmers(
     counts: Vec<usize>,
     n: usize,
     protected: usize,
-    sampled: &HashMap<u64, u32>,
+    sampled: &FastMap<u64, u32>,
     read_seqs: Option<&[Vec<u8>]>,
 ) -> super::ContigSelection {
     let candidates = ranked_candidates(seqs, counts, n, protected);

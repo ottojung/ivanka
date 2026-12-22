@@ -1,9 +1,8 @@
 use super::seeds::balanced_seed_candidates;
-use super::SeedCounts;
-use std::collections::HashMap;
+use super::{FastMap, SeedCounts};
 #[test]
 fn seed_search_spreads_depth_buckets_deterministically() {
-    let mut counts = HashMap::new();
+    let mut counts = FastMap::default();
     for i in 0..40u64 {
         counts.insert(i + 1000, 8000);
         counts.insert(i + 2000, 90);
@@ -27,7 +26,7 @@ fn seed_search_spreads_depth_buckets_deterministically() {
 
 #[test]
 fn a_thin_sample_seeds_from_its_own_floor() {
-    let counts = HashMap::from([(1, 5), (2, 4), (3, 9)]);
+    let counts = FastMap::from_iter([(1, 5), (2, 4), (3, 9)]);
     let seeds = SeedCounts { counts, floor: 5 };
     let mut keys = balanced_seed_candidates(&seeds)
         .into_iter()

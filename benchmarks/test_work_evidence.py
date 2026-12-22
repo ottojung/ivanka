@@ -10,7 +10,8 @@ from benchmarks.test_workplan import good_panel, good_arms
 from benchmarks.test_qualification_dsl import panel, row
 from benchmarks.work_evidence import (
     SCHEMA, latest_tag, load_bundle, manifest, read_campaign,
-    panel_from_snapshot, ram_repeat_spans, integrated_versions, qualification_selection, profile,
+    panel_from_snapshot, ram_repeat_spans, repeat_spans, integrated_versions,
+    qualification_selection, profile,
     baseline_from_snapshot, baseline_with_common_rivals, synthetic_reliability_audit,
 )
 
@@ -519,6 +520,14 @@ class WorkEvidence(unittest.TestCase):
         self.assertEqual(ram_repeat_spans({"cases": [case], "other_attempts": [case]}), {})
         self.assertEqual(ram_repeat_spans({"cases": [case], "other_attempts": [other]}),
                          {"R001": 2 * 1048576})
+        counted = {**case, "diagnostics": {"kernel_instructions_user": 100}}
+        recounted = {**other, "diagnostics": {"kernel_instructions_user": 140}}
+        self.assertEqual(repeat_spans({"cases": [counted], "other_attempts": [recounted]}),
+                         {"instructions": {"R001": 40}})
+        changed = {**other, "evidence_sha256": "9" * 64,
+                   "diagnostics": {"peak_ram_observed_mib": 11}}
+        with self.assertRaisesRegex(ValueError, "changed its measurement"):
+            repeat_spans({"cases": [case], "other_attempts": [changed]})
 
     def test_latest_tag_numeric_order_not_lexicographic(self):
         refs = ("a refs/tags/v0.1.0-alpha.9^{}\n"

@@ -33,6 +33,10 @@ from .parallel_recovery import SHA, dead_task, digest, pid_absent, require
 SCHEMA = "ivanka.parallel.released-claim-retirement.v1"
 TOKEN = re.compile(r"[0-9a-f]{16,64}\Z")
 STOP_TOKEN = re.compile(r"[0-9a-f]{24}\Z")
+# A live arm sentinel is STOP.<hex token>. Archived evidence keeps a renamed
+# suffix (STOP.retired-...bak, STOP.resolved-..., STOP.bak.<pid>) and is never
+# an armed request, so it must not pin the pool.
+ARM_STOP = re.compile(r"[0-9a-f]+\Z")
 
 
 def own_stop(root, ident):
@@ -52,12 +56,18 @@ def stop_scan(root, ident, owner):
     the armed STOP, stale-STOP retirement refused the still-present claim, and
     the watchdog failed closed on the lease's stale heartbeat (Dec 12 2026).
     Any other sentinel naming the owner, any unreadable or non-regular
-    sentinel, and a second match still refuse. Returns (path, bytes) of the
-    own sentinel or None, so the caller can verify and archive the same bytes.
+    sentinel, and a second match still refuse. Only a hexadecimal token
+    suffix is an armed sentinel: archived evidence keeps a renamed suffix
+    (``STOP.retired-...bak``, ``STOP.resolved-...``, ``STOP.bak.<pid>``)
+    and names historical work, not a live request, so it must not pin the
+    pool forever. Returns (path, bytes) of the own sentinel or None, so the
+    caller can verify and archive the same bytes.
     """
     own = own_stop(root, ident)
     found = None
     for sentinel in Path(root).glob("STOP.*"):
+        if not ARM_STOP.fullmatch(sentinel.name[len("STOP."):]):
+            continue
         # A sentinel that is not a readable regular file cannot prove
         # which owner it protects; a symlink may name the owner through
         # its target. Open without following links so the check and the

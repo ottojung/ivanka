@@ -30,15 +30,16 @@ pub(super) fn recover(
             (!candidates.is_empty()).then_some(candidates)
         })
         .collect();
-    if sources.len() > 1 {
-        eprintln!("IVANKA_RESIDUAL_ALT_RETRY sources={}", sources.len());
-    }
     drop(graph);
-    generated.into_iter().find_map(|candidates| {
+    first_accepted(generated, |candidates| {
         let (a, b) = choose(seqs, reads, eligible, &candidates)?;
-        eprintln!("IVANKA_RESIDUAL_GRAPH components={a},{b}");
         Some((candidates, a, b))
     })
+}
+
+/// Try each generated source in rank order and stop at the first accepted one.
+fn first_accepted<T, U>(items: Vec<T>, mut accept: impl FnMut(T) -> Option<U>) -> Option<U> {
+    items.into_iter().find_map(|item| accept(item))
 }
 
 fn choose(

@@ -13,9 +13,13 @@ pub(super) fn recover(
     eligible: &[bool],
     pairs: &[u16],
 ) {
+    #[cfg(feature = "residual-alt-retry-experiment")]
+    eprintln!("IVANKA_RESIDUAL_GRAPH entered");
     let Some((alts, scaffolds)) = admission::choose(seqs, eligible, pairs) else {
         return;
     };
+    #[cfg(feature = "residual-alt-retry-experiment")]
+    eprintln!("IVANKA_RESIDUAL_GRAPH alts={}", alts.len());
     let Some(graph) = graph::build(reads) else {
         return;
     };

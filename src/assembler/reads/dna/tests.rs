@@ -11,6 +11,14 @@ fn encode_roundtrip() {
 }
 
 #[test]
+fn base_table_matches_nucleotide_literals() {
+    assert_eq!(b"ACGT".map(base), [0, 1, 2, 3]);
+    assert!((0..=255u8)
+        .filter(|b| !b"ACGT".contains(b))
+        .all(|b| base(b) == 4));
+}
+
+#[test]
 fn rolling_codes_agree_with_full_window_encoding() {
     let mut seq = vec![b'A'; 400];
     for (i, base) in seq.iter_mut().enumerate() {

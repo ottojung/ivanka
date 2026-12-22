@@ -1,4 +1,4 @@
-use super::dna::{rc, K};
+use super::dna::{base, rc, K};
 use super::fastq::{mate_headers, FastqSeqReader};
 use super::index::build_index;
 use super::input::read_open;

@@ -35,5 +35,7 @@ pub(super) fn classify(
     };
     #[cfg(feature = "umi-independent-assigned-denominator-experiment")]
     eprintln!("{}", molecule_support(component, &b, reads));
+    #[cfg(feature = "independent-pair-prefix-experiment")]
+    eprintln!("{}", super::pair_prefix::line(component, &b, reads));
     counts
 }

@@ -1,11 +1,12 @@
 //! Estimate disjoint component abundance using uniquely assignable individual mates.
 use super::{choice, placement::Index, Entry, Reads, Statistics, K};
-use std::collections::HashSet;
 mod classify;
 mod counts;
 mod emit;
 #[cfg(feature = "umi-independent-assigned-denominator-experiment")]
 mod molecule;
+#[cfg(feature = "independent-pair-prefix-experiment")]
+mod pair_prefix;
 mod select;
 #[cfg(test)]
 mod tests;
@@ -13,13 +14,6 @@ mod threshold;
 pub(super) use emit::emit;
 pub(super) use select::choose;
 pub(super) use select::Selected;
-
-fn disjoint(a: &[u8], b: &[u8]) -> bool {
-    let words: HashSet<_> = a.windows(K).collect();
-    let other = crate::assembler::run::rc(b);
-    let shared = |s: &[u8]| s.windows(K).filter(|w| words.contains(w)).count();
-    (shared(b) + shared(&other)) * 20 <= b.len() - K + 1
-}
 
 fn supplement(
     contigs: &[Vec<u8>],
@@ -34,7 +28,7 @@ fn supplement(
     let i = others.next()?;
     if others.next().is_some()
         || stats.coverage[i] * 100 < (contigs[i].len() - K + 1) * 95
-        || !disjoint(sequence, &contigs[i])
+        || !counts::disjoint(sequence, &contigs[i])
     {
         return None;
     }

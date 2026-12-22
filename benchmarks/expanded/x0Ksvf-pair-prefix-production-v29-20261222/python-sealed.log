@@ -1,0 +1,9 @@
+$ PYTHONPATH=benchmarks python3 -m unittest benchmarks.expanded.test_pair_prefix_sealed_rows -v
+test_committed_table_equals_the_sealed_verdict (benchmarks.expanded.test_pair_prefix_sealed_rows.SealedRows.test_committed_table_equals_the_sealed_verdict) ... ok
+test_pinned_source_digest_is_recorded_in_the_table (benchmarks.expanded.test_pair_prefix_sealed_rows.SealedRows.test_pinned_source_digest_is_recorded_in_the_table) ... ok
+test_table_covers_every_sealed_row_once (benchmarks.expanded.test_pair_prefix_sealed_rows.SealedRows.test_table_covers_every_sealed_row_once) ... ok
+
+----------------------------------------------------------------------
+Ran 3 tests in 0.001s
+
+OK

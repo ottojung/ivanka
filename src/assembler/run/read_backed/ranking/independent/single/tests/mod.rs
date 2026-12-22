@@ -1,7 +1,15 @@
 mod classifier;
 #[cfg(feature = "umi-independent-assigned-denominator-experiment")]
 mod molecule_support;
+#[cfg(feature = "independent-pair-prefix-experiment")]
+mod pair_prefix_tests;
+#[cfg(feature = "independent-pair-prefix-experiment")]
+mod sealed_endpoint_aggregate;
+#[cfg(feature = "independent-pair-prefix-experiment")]
+mod sealed_endpoint_rows;
 
+#[cfg(feature = "independent-pair-prefix-experiment")]
+pub(super) use super::pair_prefix;
 pub(super) use super::{classify::classify, counts, Index, Reads};
 #[cfg(feature = "umi-independent-assigned-denominator-experiment")]
 pub(super) use super::{classify::molecule_support, molecule};

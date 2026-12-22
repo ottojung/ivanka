@@ -1,0 +1,32 @@
+$ cargo test --features independent-pair-prefix-experiment
+
+running 13 tests
+test cases::clonal::pair_dedup_refuses_one_amplified_fragment ... ok
+test cases::clonal::clonal_copies_add_zero_under_mas3 ... ok
+test cases::phase::shuffled_mates_never_add_the_full_extension ... ok
+test cases::boundary::two_distinct_anchors_do_not_pass_mas3_despite_many_copies ... ok
+test cases::default_case::default_params_keep_original_record_counting ... ok
+test cases::ordering::nonqualifying_record_does_not_consume_an_anchor_locus ... ok
+test cases::phase::two_truth_mixture_extends_along_one_truth_only ... ok
+test cases::boundary::distinct_seqs_at_one_anchor_do_not_pass_mas3 ... ok
+test cases::clonal::clonal_copies_extend_by_default_with_one_anchor ... ok
+test cases::ordering::many_copies_at_one_anchor_do_not_pass_mas3 ... ok
+test cases::indep::independent_fragments_extend_under_mas3 ... ok
+test cases::boundary::three_distinct_anchors_pass_mas3_despite_many_copies ... ok
+test cases::default_case::binary_default_invocation_matches_frozen_fixture ... ok
+
+test result: ok. 13 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.12s
+
+     Running source_lints/mod.rs (/home/lubko/.local/state/antonina/build-cache/UKG7WVPIll10L0sTyfhOzE-stirring/target/debug/deps/source_lints-0b3434e2b5b13364)
+
+running 6 tests
+test test_extra::module_source_cannot_point_into_descendant_directory ... ok
+test tests::counts_real_code_lines ... ok
+test tests::normal_sibling_imports_are_allowed ... ok
+test tests::ignores_comments_and_blank_lines ... ok
+test test_extra::qualified_visibility_import_cannot_descend_into_grandchild ... ok
+test tests::rejects_non_sibling_imports ... ok
+
+test result: ok. 6 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+rc=0

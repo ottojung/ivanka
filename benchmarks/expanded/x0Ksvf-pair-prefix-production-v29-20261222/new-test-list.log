@@ -1,0 +1,22 @@
+$ cargo test --features independent-pair-prefix-experiment -- --list | new tests
+assembler::run::read_backed::ranking::independent::single::tests::pair_prefix_tests::component::copies_of_one_fragment_are_amplified: test
+assembler::run::read_backed::ranking::independent::single::tests::pair_prefix_tests::component::independent_fragments_stay_distinct: test
+assembler::run::read_backed::ranking::independent::single::tests::pair_prefix_tests::component::pairs_outside_the_component_are_ignored: test
+assembler::run::read_backed::ranking::independent::single::tests::pair_prefix_tests::key::bases_after_the_prefix_do_not_split_a_key: test
+assembler::run::read_backed::ranking::independent::single::tests::pair_prefix_tests::key::mate_swap_shares_the_key: test
+assembler::run::read_backed::ranking::independent::single::tests::pair_prefix_tests::key::one_shared_endpoint_stays_distinct: test
+assembler::run::read_backed::ranking::independent::single::tests::pair_prefix_tests::key::prefix_constant_is_the_sealed_twenty: test
+assembler::run::read_backed::ranking::independent::single::tests::pair_prefix_tests::key::short_prefix_cannot_collide_with_a_longer_one: test
+assembler::run::read_backed::ranking::independent::single::tests::pair_prefix_tests::reads_input::a_trailing_incomplete_record_is_ignored: test
+assembler::run::read_backed::ranking::independent::single::tests::pair_prefix_tests::reads_input::empty_reads_give_the_empty_summary: test
+assembler::run::read_backed::ranking::independent::single::tests::pair_prefix_tests::reads_input::molecule_labels_do_not_change_the_result: test
+assembler::run::read_backed::ranking::independent::single::tests::pair_prefix_tests::report::report_line_is_fixed: test
+assembler::run::read_backed::ranking::independent::single::tests::pair_prefix_tests::summary::copies_of_one_endpoint_pair_are_one_key: test
+assembler::run::read_backed::ranking::independent::single::tests::pair_prefix_tests::summary::dup5_starts_at_five: test
+assembler::run::read_backed::ranking::independent::single::tests::pair_prefix_tests::summary::empty_summary_is_zero_and_not_amplified: test
+assembler::run::read_backed::ranking::independent::single::tests::pair_prefix_tests::summary::independent_keys_keep_unit_multiplicity: test
+assembler::run::read_backed::ranking::independent::single::tests::pair_prefix_tests::summary::low_depth_boundary_is_exact: test
+assembler::run::read_backed::ranking::independent::single::tests::sealed_endpoint_aggregate::repair_subset_is_all_amplified: test
+assembler::run::read_backed::ranking::independent::single::tests::sealed_endpoint_aggregate::sealed_aggregate_is_endpoint_separates: test
+assembler::run::read_backed::ranking::independent::single::tests::sealed_endpoint_aggregate::vector_is_pinned_to_the_sealed_verdict: test
+assembler::run::read_backed::ranking::independent::single::tests::sealed_endpoint_rows::every_sealed_row_keeps_its_endpoint_call: test

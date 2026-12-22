@@ -1,0 +1,22 @@
+$ cargo clippy --locked --all-targets --features independent-pair-prefix-experiment -- -D correctness -D suspicious -D perf -D complexity
+   |         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+   = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.93.0/index.html#field_reassign_with_default
+   = note: `#[warn(clippy::field_reassign_with_default)]` on by default
+
+warning: the loop variable `j` is used to index `delta`
+  --> src/assembler/run/read_backed/ranking/independent/split/detect.rs:41:14
+   |
+41 |     for j in 0..=length {
+   |              ^^^^^^^^^^
+   |
+   = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.93.0/index.html#needless_range_loop
+   = note: `#[warn(clippy::needless_range_loop)]` on by default
+help: consider using an iterator and enumerate()
+   |
+41 -     for j in 0..=length {
+41 +     for (j, <item>) in delta.iter().enumerate().take(length + 1) {
+   |
+
+warning: `ivanka` (bin "ivanka" test) generated 17 warnings (13 duplicates) (run `cargo clippy --fix --bin "ivanka" -p ivanka --tests` to apply 2 suggestions)
+    Finished `dev` profile [unoptimized] target(s) in 1.74s
+rc=0

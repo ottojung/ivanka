@@ -1,5 +1,13 @@
-use super::{Index, Reads};
-use std::collections::HashMap;
+use super::{Index, Reads, K};
+use std::collections::{HashMap, HashSet};
+
+pub(super) fn disjoint(a: &[u8], b: &[u8]) -> bool {
+    let words: HashSet<_> = a.windows(K).collect();
+    let other = crate::assembler::run::rc(b);
+    let shared = |s: &[u8]| s.windows(K).filter(|w| words.contains(w)).count();
+    (shared(b) + shared(&other)) * 20 <= b.len() - K + 1
+}
+
 fn distinct_counts(reads: &Reads, classify: impl Fn(&[Vec<u8>]) -> u8) -> [usize; 4] {
     let mut distinct = HashMap::new();
     for pair in reads.seqs.as_chunks::<4>().0.iter().take(80_000) {

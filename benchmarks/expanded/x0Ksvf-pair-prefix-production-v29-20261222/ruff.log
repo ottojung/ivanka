@@ -1,0 +1,3 @@
+$ ruff check --select E4,E9,F,B006,B018,B023 benchmarks/expanded/pair_prefix_sealed_rows.py benchmarks/expanded/test_pair_prefix_sealed_rows.py
+All checks passed!
+rc=0

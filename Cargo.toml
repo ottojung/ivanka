@@ -84,6 +84,10 @@ umi-independent-placed-boundary-experiment = []
 # branch, so the supplementary path is reachable when most pair identities are
 # unplaceable. Implies the placed-boundary decision.
 umi-independent-assigned-denominator-experiment = ["umi-independent-placed-boundary-experiment"]
+# Diagnostic: report exact 5' pair-prefix multiplicity for a supplementary
+# component, a truth-free amplification-bias signal. It changes no decision
+# and no assembled output.
+independent-pair-prefix-experiment = []
 # Diagnostic: record only the Hamming-1 UMI collapse merges on stderr. It
 # changes no decision and no assembled output.
 umi-collapse-trace = ["umi-extension-umi-collapse-experiment"]

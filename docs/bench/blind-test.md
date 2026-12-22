@@ -152,7 +152,10 @@ that arm's next grant; after five harness faults the arm is
 `infrastructure_unavailable`:
 
     python -m benchmarks.blind.hidden_run SAMPLES RUN \
-        --arm ivanka=IMAGE --arm iva=IMAGE ... [--storage-conf storage.conf]
+        --arm ivanka=IMAGE --arm iva=IMAGE ... --timer inside_container_timing.py \
+        [--storage-conf storage.conf]
+
+The timer must be the open benchmark's pinned in-container timer.
 
 SAMPLES holds one folder per sample with one R1 and one R2 FASTQ; samples are
 numbered in name order, so no name reaches the results. RUN keeps the MiCall

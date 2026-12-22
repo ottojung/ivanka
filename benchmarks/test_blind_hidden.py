@@ -114,9 +114,11 @@ class OutcomeClassTest(unittest.TestCase):
         self.assertEqual(cls({"status": "failed", "exit_code": 1, "error": "ValueError: x"}),
                          "assembler_failure")
         self.assertEqual(cls({"status": "failed", "exit_code": 1, "error": "identity_lost",
-                              "guard_error": "identity_lost"}), "assembler_failure")
+                              "guard_error": "identity_lost"}), "harness_fault")
+        self.assertEqual(cls({"status": "failed", "exit_code": 125, "error": "spawn_failed",
+                              "guard_error": "spawn_failed"}), "harness_fault")
         self.assertEqual(cls({"status": "failed", "exit_code": 0, "error": "ValueError: no conseq"}),
-                         "assembler_failure")
+                         "harness_fault")
         self.assertEqual(cls({"status": "failed", "exit_code": None,
                               "error": "identity_lost", "guard_error": "identity_lost"}),
                          "harness_fault")
@@ -151,7 +153,7 @@ class OutcomeClassTest(unittest.TestCase):
         calls = []
         with tempfile.TemporaryDirectory() as root:
             grant = self.grants(["harness_fault"] * 5, calls)
-            for _ in range(4):
+            for _ in range(5):
                 with self.assertRaises(hidden_run.HarnessFault):
                     hidden_run.run_arm(None, root, "iva", "img", None, None, None, None, grant=grant)
             case = hidden_run.run_arm(None, root, "iva", "img", None, None, None, None, grant=grant)

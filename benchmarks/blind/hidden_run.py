@@ -39,6 +39,7 @@ import time
 from pathlib import Path
 
 from benchmarks.expanded import p1_bounded_pilot_runner as runner
+from benchmarks.expanded.p1_full464_controller import PINS
 from benchmarks.expanded.p1_physical_score import completed_ram_origin
 from benchmarks.expanded.p1_sanctioned_retry import ASSEMBLER_FAILURES, SIGKILL_EXITS
 from benchmarks.fail_closed_guard import p1_harness
@@ -95,17 +96,25 @@ def _accounting(record):
     return accounting.get("status"), counts
 
 
+PODMAN_EXITS = (125, 126, 127)  # podman's own errors, not the assembler's
+
+
 def outcome_class(record):
-    """Intent 025 outcome class of one grant, as p1_sanctioned_retry derives it."""
+    """Intent 025 outcome class of one grant, as p1_sanctioned_retry derives it.
+
+    An assembler failure needs the assembler's own cause: the 4 GB limit or
+    the wall limit (seen by the guard), a kernel OOM kill, or a non-zero exit
+    of an arm the guard watched to its end. Anything else is a harness fault.
+    """
     if record.get("status") == "success":
         return "measured"
-    error, exit_code = record.get("error"), record.get("exit_code")
-    if isinstance(error, str) and error.startswith("post_score_input_drift"):
-        return "harness_fault"
+    error, guard_error, exit_code = record.get("error"), record.get("guard_error"), record.get("exit_code")
     status, counts = _accounting(record)
     if error in ASSEMBLER_FAILURES or (counts or {}).get("oom_kill", "0") != "0":
         return "assembler_failure"
-    if exit_code in SIGKILL_EXITS and error not in ASSEMBLER_FAILURES:
+    if guard_error is not None or exit_code in PODMAN_EXITS:
+        return "harness_fault"  # the guard or podman failed; no assembler cause is shown
+    if exit_code in SIGKILL_EXITS:
         # _external_kill: only complete accounting showing no OOM proves an outside kill.
         if status == "complete" and counts is not None and counts.get("oom_kill") == "0" \
                 and counts.get("oom") == "0":
@@ -113,8 +122,6 @@ def outcome_class(record):
         return "assembler_failure"
     if type(exit_code) is int and exit_code != 0:
         return "assembler_failure"
-    if record.get("guard_error") is None and error is not None and exit_code == 0:
-        return "assembler_failure"  # MiCall exited cleanly with no scorable output
     return "harness_fault"
 
 
@@ -213,7 +220,7 @@ def run_grant(case_dir, dest, arm, image, timer, env, guard, hashes):
         if [sha256(reads / "R1.fastq.gz"), sha256(reads / "R2.fastq.gz")] != hashes:
             record.update(status="failed", score=None, error="post_score_input_drift")
     record["outcome"] = outcome_class(record)
-    (dest / "grant.json").write_text(json.dumps(record, indent=1, sort_keys=True, default=str))
+    atomic_json(dest / "grant.json", record)
     return record
 
 
@@ -238,11 +245,14 @@ def run_arm(case_dir, arm_dir, arm, image, timer, env, guard, hashes, grant=run_
             grants.append({"grant": n, "outcome": record["outcome"], "error": record.get("error")})
             if record["outcome"] == "harness_fault":
                 if n == GRANTS:
-                    break
+                    _write(arm_dir, {"arm": arm, "image": image, "status": "missing", "score": None,
+                                     "outcome": "infrastructure_unavailable", "counted_grant": None,
+                                     "grants": _history(arm_dir)})
+                    raise HarnessFault(f"{arm}: grant {n} ended in a harness fault; arm unavailable")
                 _write(arm_dir, {"arm": arm, "image": image, "status": "missing", "score": None,
                                  "outcome": "harness_fault", "counted_grant": None,
                                  "grants": _history(arm_dir)})
-                raise HarnessFault(f"{arm}: grant {n} ended in a harness fault ({record.get('error')})")
+                raise HarnessFault(f"{arm}: grant {n} ended in a harness fault")
             break
         if record["outcome"] != "harness_fault":
             break
@@ -270,8 +280,16 @@ def _history(arm_dir):
     return out
 
 
+def atomic_json(path, doc):
+    """Write a seal whole or not at all, so a resume never reads half a record."""
+    path = Path(path)
+    temporary = path.with_name(path.name + ".tmp")
+    temporary.write_text(json.dumps(doc, indent=1, sort_keys=True, default=str))
+    os.replace(temporary, path)
+
+
 def _write(arm_dir, case):
-    (Path(arm_dir) / "case.json").write_text(json.dumps(case, indent=1, sort_keys=True, default=str))
+    atomic_json(Path(arm_dir) / "case.json", case)
 
 
 def main():
@@ -280,10 +298,14 @@ def main():
     parser.add_argument("out", type=Path)
     parser.add_argument("--arm", action="append", required=True,
                         help="ARM=IMAGE_ID; arms: " + ", ".join(ARMS))
-    parser.add_argument("--timer", type=Path, default=Path(runner.DEFAULT_TIMER))
+    parser.add_argument("--timer", type=Path, required=True,
+                        help="the open in-container timer (its pinned bytes)")
     parser.add_argument("--storage-conf", type=Path,
                         help="podman storage.conf holding the images (default: the pinned benchmark store)")
     args = parser.parse_args()
+    args.samples, args.out, args.timer = (p.resolve() for p in (args.samples, args.out, args.timer))
+    if sha256(args.timer) != PINS["inside_container_timing.py"]:
+        parser.error("the timer differs from the open benchmark's pinned timer")
     arms = dict(item.split("=", 1) for item in args.arm)
     if not set(arms) <= set(ARMS):
         parser.error("unknown arm")

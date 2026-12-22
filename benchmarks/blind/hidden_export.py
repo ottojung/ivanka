@@ -65,12 +65,13 @@ def _likelihood(base, seqs, pairs, cfg):
                                                        budgets=[exact_likelihood.CELL_BUDGET])
     proof = exact_likelihood.make_proof(base, "uncovered", result)
     value = exact_likelihood.validate(proof, base, "uncovered")
-    if value is None:
+    if value is None and proof["status"] == "budget_exceeded":
         result, = read_metrics_exact_budget.evaluate_many(
             [seqs], pairs, cfg, budgets=[exact_likelihood.RETRY_CELL_BUDGET])
         retry = exact_likelihood.make_proof(base, "uncovered", result, prior_refusal=proof)
         value = exact_likelihood.validate(retry, base, "uncovered")
-    return value
+        proof = retry
+    return value, proof["status"]
 
 
 def diagnostics(folder, reads, aligner, scratch, missing):
@@ -91,9 +92,11 @@ def diagnostics(folder, reads, aligner, scratch, missing):
             missing[name] = type(exc).__name__
 
     def likelihood():
-        value = _likelihood(base, seqs, pairs, cfg)
+        value, status = _likelihood(base, seqs, pairs, cfg)
         if value is None:
-            missing["likelihood"] = "refused_at_both_budgets"  # Intent 025 rule 6
+            # Intent 025 rule 6: refused at both budgets resolves as not_applicable.
+            missing["likelihood"] = ("refused_at_both_budgets" if status == "budget_exceeded"
+                                     else str(status))
         else:
             out["likelihood"] = rational(value)
 
@@ -121,6 +124,9 @@ def diagnostics(folder, reads, aligner, scratch, missing):
             v = clip["counts"]
             out["soft_clip_count"] = Fraction(1000 * v["soft_clipped_bases"], v["read_bases"])
 
+    exact_likelihood.verify_implementation()
+    continuity_support.verify_implementation()
+    kmer_support.verify_implementation()
     attempt("likelihood", likelihood)
     attempt("continuity_kmer", continuity_and_kmers)
     attempt("exact_coverage", coverage)

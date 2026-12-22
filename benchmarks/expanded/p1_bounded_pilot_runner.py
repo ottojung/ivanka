@@ -452,7 +452,7 @@ REVIEWED_GUARD_DIGESTS = {
     "heartbeat": ("fail_closed_guard/heartbeat.py",
                   "6df57223fb9819f927a85aac875cc1f64679c38ead001f2833f323abb7945def"),
     "monitor": ("assembler_bench/exploratory_runtime/monitor.py",
-                "fb0da08d53a93b288c890e24bf4924d75a60e3902478ddfb49d6707fe7dbefb5"),
+                "c8bc165ee68420ce920a28f52a7a6609f148adc0279600cc7f470acbd1d4c416"),
     "p1_helper": ("fail_closed_guard/p1_helper.py",
                   "46e953741d484454f3e8c37406e499bf04d7a76e792bb9105b67c777ec59942b"),
     "p1_harness": ("fail_closed_guard/p1_harness.py",

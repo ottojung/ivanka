@@ -186,7 +186,10 @@ def watch_pilot(proc_handle, config, *, cidfile, env, interval=0.5,
         running=(lambda: proc_handle.poll() is None), snapshot=take,
         measure=disk, stop=terminate, clock=clock, sleep=sleep, interval=interval,
         attestation=BOUND_ATTESTATION, start=start, heartbeat=heartbeat,
-        attest_exit=attest_natural,
+        # A PX pilot is a strict pilot: require a fresh absence proof at
+        # teardown and let the reviewed complete-resnapshot replace a
+        # transient non-anchor member RSS gap instead of killing the arm.
+        strict_proof=True, attest_exit=attest_natural,
         limit_evidence=_cgroup_limit_evidence(proc_handle))
 
 

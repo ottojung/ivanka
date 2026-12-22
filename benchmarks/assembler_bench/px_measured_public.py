@@ -45,6 +45,25 @@ def pilot_snapshot(archive, marker, item):
     return _read(archive / "pilot-before.json")
 
 
+def covered_reading(run, row, tool, proof):
+    """The covered score a migrated report preserves as a diagnostic.
+
+    The default metric is now the uncovered final consensus, so a migrated
+    row's primary score is a different reading than the archived covered
+    score. The preserved covered diagnostic is the comparable value; the
+    one independently reproduced legacy truth correction is applied exactly
+    as in the publication join.
+    """
+    covered = (row.get("diagnostics") or {}).get(tool, {}).get(
+        "covered_alignment_score")
+    correction = proof.get("legacy_covered_truth_correction")
+    if correction is not None:
+        from .uncovered_legacy_pilots import check_correction
+        cohort, alias = row_key(run, row)
+        covered = check_correction(cohort, alias, tool, correction, covered)
+    return covered
+
+
 def measured_cases(archive, marker, item, report):
     rows = check_snapshot(archive, marker)
     entries = sched._load_index(archive)
@@ -106,11 +125,16 @@ def measured_cases(archive, marker, item, report):
                 continue
             key = row_key(run, row)
             case = prior.get(key, indexed.get(key))
-            if (case is None or score != case["score"]
+            proof = row.get("measurement_evidence", {}).get(tool, {})
+            # A migrated report carries the uncovered primary metric and the
+            # original covered reading as a diagnostic. Compare like with like;
+            # a non-migrated report still has the covered primary score.
+            migrated = run.get("alignment_revision") == "uncovered_whole_seed_max_v1"
+            reading = covered_reading(run, row, tool, proof) if migrated else score
+            if (case is None or reading != case["score"]
                     or seconds != timing.comparable_seconds(case)
                     or failed != (case.get("outcome") == "failure")):
                 raise ValueError("historical report cell differs from archived case")
-            proof = row.get("measurement_evidence", {}).get(tool, {})
             if proof.get("image_sha256") != item["image_sha256"]:
                 # Legacy pilot rows had assembler-level identity only.
                 previous = indexed.get(key, {}).get("previous_publication") or {}
@@ -122,7 +146,17 @@ def measured_cases(archive, marker, item, report):
                         or proof.get("read_sha256") != case["read_sha256"]
                         or proof.get("paired_input_sha256") != case["paired_input_sha256"]):
                     raise ValueError("historical report image differs from archived case")
-            if case.get("diagnostics") and row.get("diagnostics", {}).get(tool) != case["diagnostics"]:
-                raise ValueError("historical report diagnostics differ from archived case")
+            diagnostics = row.get("diagnostics", {}).get(tool)
+            if case.get("diagnostics"):
+                if migrated:
+                    # The migration enriches diagnostics. Every archived
+                    # reading must survive verbatim; extra fields are new
+                    # presentation, never a replacement for old evidence.
+                    if not isinstance(diagnostics, dict) or any(
+                            k not in diagnostics or diagnostics[k] != v
+                            for k, v in case["diagnostics"].items()):
+                        raise ValueError("historical report diagnostics differ from archived case")
+                elif diagnostics != case["diagnostics"]:
+                    raise ValueError("historical report diagnostics differ from archived case")
     return ([indexed[key] for key in sorted(indexed)],
             [pilot_only[key] for key in sorted(pilot_only)])

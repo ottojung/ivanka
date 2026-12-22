@@ -2,7 +2,6 @@ use super::{
     append_preserving_diversity, canonical_kmer, native_fragments, rolling_canonical_kmers,
     select_supported_contigs_with_kmers, write_results, write_snv_audit, FastMap, Reads,
 };
-use std::error::Error;
 mod audit;
 mod reservoir;
 mod sequence;
@@ -19,7 +18,7 @@ pub(super) fn write(
     prepared: super::prepare::Prepared,
     residual: Vec<Vec<u8>>,
     skip_matching_seeds: Option<&str>,
-) -> Result<usize, Box<dyn Error>> {
+) -> Result<usize, Box<dyn std::error::Error>> {
     let super::prepare::Prepared {
         reads,
         mut contigs,
@@ -51,6 +50,8 @@ pub(super) fn write(
         mas,
     )?;
     let count = tandem::split(out, count)?;
+    #[cfg(feature = "closed-cycle-linearization-experiment")]
+    sequence::rotate(out, &reads, super::read_backed::linearize)?;
     audit::write(audit_path, &audit, &contigs, &reads.seed_counts.counts)?;
     Ok(count)
 }

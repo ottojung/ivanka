@@ -11,7 +11,8 @@ mod tiling;
 mod trimming;
 
 use super::{encode, rc, rolling_canonical_kmers, KmerCounts, Reads, K};
-use std::io;
+#[cfg(feature = "closed-cycle-linearization-experiment")]
+pub(crate) use circle::linearize;
 
 type Entry = (String, Vec<u8>);
 
@@ -23,7 +24,7 @@ pub(super) fn write(
     pool: Vec<Vec<u8>>,
     phase_variants: Vec<Vec<u8>>,
     late_phase_variants: Vec<(Vec<u8>, usize)>,
-) -> io::Result<usize> {
+) -> std::io::Result<usize> {
     if contigs.is_empty() {
         return output::write(path, &[]).map(|()| 0);
     }
@@ -33,8 +34,7 @@ pub(super) fn write(
     let mut selected = output::select(chosen, &contigs[chosen], &statistics.depth[chosen], reads);
     let _novel = ranking::append_independent(&mut selected, contigs, reads, &statistics, chosen);
     output::report(contigs.len(), chosen, &statistics);
-    drop(statistics);
-    drop(hits);
+    drop((statistics, hits));
     ranking::recover(&mut selected, pool, reads, max);
     ranking::split_collapsed(&mut selected, reads);
     #[cfg(feature = "residual-fragment-emission")]

@@ -7,6 +7,8 @@
 mod band;
 mod detect;
 mod fasta;
+#[cfg(feature = "closed-cycle-linearization-experiment")]
+pub(super) use fasta::{read, write};
 #[cfg(all(test, feature = "tandem-homolog-split-experiment"))]
 mod tests;
 use super::{rolling_canonical_kmers, FastMap};

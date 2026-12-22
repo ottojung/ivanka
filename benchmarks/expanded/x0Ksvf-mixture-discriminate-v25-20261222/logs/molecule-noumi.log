@@ -1,0 +1,120 @@
+building index for 2000 read pairs (8000 oriented sequences)
+index built: 2847 keys, 994 distinct sampled seed kmers
+IVANKA_SEED_BUDGET primary=50 rescue=20
+candidate 1 coverage 323 produced 31 nt
+candidate 2 coverage 152 produced 31 nt
+candidate 3 coverage 321 produced 380 nt
+candidate 4 coverage 140 produced 150 nt
+candidate 5 coverage 321 produced 380 nt
+candidate 6 coverage 159 produced 31 nt
+candidate 7 coverage 321 produced 31 nt
+candidate 8 coverage 137 produced 31 nt
+candidate 9 coverage 307 produced 242 nt
+candidate 10 coverage 155 produced 31 nt
+candidate 11 coverage 305 produced 242 nt
+candidate 12 coverage 138 produced 31 nt
+candidate 13 coverage 324 produced 380 nt
+candidate 14 coverage 157 produced 31 nt
+candidate 15 coverage 323 produced 31 nt
+candidate 16 coverage 144 produced 31 nt
+candidate 17 coverage 319 produced 380 nt
+candidate 18 coverage 154 produced 31 nt
+candidate 19 coverage 306 produced 242 nt
+candidate 20 coverage 146 produced 31 nt
+tried 20 seeds, accepted 16
+candidate 21 coverage 321 produced 31 nt
+candidate 22 coverage 139 produced 31 nt
+candidate 23 coverage 325 produced 380 nt
+candidate 24 coverage 155 produced 31 nt
+candidate 25 coverage 323 produced 31 nt
+candidate 26 coverage 147 produced 31 nt
+candidate 27 coverage 308 produced 242 nt
+candidate 28 coverage 151 produced 380 nt
+candidate 29 coverage 324 produced 31 nt
+candidate 30 coverage 160 produced 202 nt
+candidate 31 coverage 327 produced 380 nt
+candidate 32 coverage 132 produced 31 nt
+candidate 33 coverage 326 produced 380 nt
+candidate 34 coverage 155 produced 31 nt
+candidate 35 coverage 321 produced 380 nt
+candidate 36 coverage 154 produced 150 nt
+candidate 37 coverage 325 produced 31 nt
+candidate 38 coverage 155 produced 31 nt
+candidate 39 coverage 327 produced 380 nt
+candidate 40 coverage 155 produced 31 nt
+tried 40 seeds, accepted 22
+candidate 41 coverage 307 produced 31 nt
+candidate 42 coverage 149 produced 31 nt
+candidate 43 coverage 319 produced 31 nt
+candidate 44 coverage 144 produced 31 nt
+candidate 45 coverage 321 produced 31 nt
+candidate 46 coverage 142 produced 31 nt
+candidate 47 coverage 323 produced 380 nt
+candidate 48 coverage 158 produced 31 nt
+candidate 49 coverage 326 produced 380 nt
+candidate 50 coverage 164 produced 31 nt
+Ivanka supplementary high-depth seeds produced 0 novel contigs
+Ivanka ranking 26 candidates by read-support density with span-favourite priority; 0 supplied seeds protected
+IVANKA_SEED_BUDGET primary=50 rescue=20
+candidate 1 coverage 307 produced 242 nt
+candidate 2 coverage 152 produced 31 nt
+candidate 3 coverage 52 produced 31 nt
+candidate 4 coverage 26 produced 31 nt
+candidate 5 coverage 305 produced 242 nt
+candidate 6 coverage 140 produced 150 nt
+candidate 7 coverage 50 produced 380 nt
+candidate 8 coverage 25 produced 31 nt
+candidate 9 coverage 306 produced 242 nt
+candidate 10 coverage 159 produced 31 nt
+candidate 11 coverage 50 produced 380 nt
+candidate 12 coverage 22 produced 380 nt
+candidate 13 coverage 308 produced 242 nt
+candidate 14 coverage 137 produced 31 nt
+candidate 15 coverage 50 produced 31 nt
+candidate 16 coverage 26 produced 31 nt
+candidate 17 coverage 307 produced 31 nt
+candidate 18 coverage 138 produced 31 nt
+candidate 19 coverage 53 produced 380 nt
+candidate 20 coverage 26 produced 31 nt
+tried 20 seeds, accepted 12
+candidate 21 coverage 305 produced 242 nt
+candidate 22 coverage 157 produced 31 nt
+candidate 23 coverage 52 produced 31 nt
+candidate 24 coverage 22 produced 31 nt
+candidate 25 coverage 306 produced 31 nt
+candidate 26 coverage 144 produced 31 nt
+candidate 27 coverage 48 produced 380 nt
+candidate 28 coverage 26 produced 31 nt
+candidate 29 coverage 308 produced 31 nt
+candidate 30 coverage 146 produced 31 nt
+candidate 31 coverage 50 produced 31 nt
+candidate 32 coverage 27 produced 31 nt
+candidate 33 coverage 308 produced 242 nt
+candidate 34 coverage 139 produced 31 nt
+candidate 35 coverage 54 produced 380 nt
+candidate 36 coverage 29 produced 380 nt
+candidate 37 coverage 308 produced 31 nt
+candidate 38 coverage 155 produced 31 nt
+candidate 39 coverage 52 produced 31 nt
+candidate 40 coverage 23 produced 31 nt
+tried 40 seeds, accepted 17
+candidate 41 coverage 147 produced 31 nt
+candidate 42 coverage 53 produced 31 nt
+candidate 43 coverage 26 produced 31 nt
+candidate 44 coverage 160 produced 202 nt
+candidate 45 coverage 56 produced 380 nt
+candidate 46 coverage 23 produced 380 nt
+candidate 47 coverage 132 produced 31 nt
+candidate 48 coverage 55 produced 380 nt
+candidate 49 coverage 26 produced 380 nt
+candidate 50 coverage 154 produced 150 nt
+Ivanka supplementary high-depth seeds produced 5 novel contigs
+IVANKA_RESIDUAL explained=1 kept_pairs=1729 added=0
+IVANKA_QUALITY reported=5 kmer_redundant=2 no_extension_support=19 snv_audit_candidates=0
+IVANKA_INDEPENDENT_ELIGIBILITY component=0 len=380 covered=230 eligible=true primary=true
+IVANKA_INDEPENDENT_ELIGIBILITY component=1 len=202 covered=120 eligible=false primary=false
+IVANKA_INDEPENDENT_ELIGIBILITY component=2 len=242 covered=120 eligible=false primary=false
+IVANKA_INDEPENDENT_ELIGIBILITY component=3 len=150 covered=60 eligible=false primary=false
+IVANKA_INDEPENDENT_ELIGIBILITY component=4 len=150 covered=60 eligible=false primary=false
+IVANKA_READ_BACKED_SELECTION native 5 selected [0] covered_31mers [230] supporting_pairs [329] read_support_products [75670]
+Ivanka wrote 1 contigs in 0.1s

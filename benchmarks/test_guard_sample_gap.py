@@ -1,6 +1,8 @@
 """Sampling gap diagnostics must not replace fail-closed safety semantics."""
 import unittest
+from unittest.mock import patch
 
+from assembler_bench.exploratory_runtime import monitor
 from fail_closed_guard import watch, startup
 from fail_closed_guard.errors import GuardExceeded
 
@@ -43,3 +45,55 @@ class SampleGapTests(unittest.TestCase):
         self.assertEqual(result["natural_exit"],proof)
         self.assertEqual(result["sample_gap"]["trigger"],"identity_lost")
         self.assertFalse(result["sample_gap"]["anchor"]["observed"]["present"])
+
+
+MEMBER = {"pid":101,"ppid":100,"pgid":100,"starttime":2,"pid_ns":10,
+          "rss":None,"state":"R","status_error":"FileNotFoundError",
+          "stat_second_error":"FileNotFoundError","stat_first_error":None,
+          "structural_unavailable":False,"cmdline_sha":"c"*64}
+NATURAL = {"cid":CID,"returncode":0,"absence_proof":{"observed_absent":True}}
+
+
+class WatchPilotResnapshotTests(unittest.TestCase):
+    """The PX pilot guard must use the reviewed strict-pilot resnapshot."""
+
+    def run_pilot(self, tables):
+        calls=[]
+        def snapshot():
+            calls.append(1)
+            return tables[min(len(calls)-1,len(tables)-1)]
+        def attest(*_args, **_kwargs):
+            if len(calls) < 2:
+                # A vanished member while the container is live is not an
+                # exact-CID absence; the H031 records attest identity_lost.
+                raise GuardExceeded("identity_lost")
+            return NATURAL
+        class Proc:
+            pid=4242
+            def poll(self):
+                return None if len(calls) < 2 else 0
+        with patch.object(monitor,"_bind_started",
+                          return_value=startup.bind(CID,100,ANCHOR)), \
+             patch.object(monitor.natural_exit,"wait_and_attest",side_effect=attest):
+            return monitor.watch_pilot(
+                Proc(),{"wall_seconds":10,"rss_bytes":1000},cidfile="unused",
+                env={},interval=0.5,sleep=lambda _:None,snapshot=snapshot,
+                stop=lambda _:PROOF)
+
+    def test_transient_member_gap_is_replaced_by_complete_resnapshot(self):
+        gap={100:ANCHOR,101:MEMBER}
+        result=self.run_pilot([gap,{100:ANCHOR}])
+        self.assertEqual(result["peak_rss"],100)
+        self.assertEqual(result["sample_gap"]["complete_resnapshot"],
+                         {"attempts":1,"resolved":True,"limit":3,
+                          "fresh_members":1,"previous_gap_members":1,
+                          "absent_in_fresh":1})
+
+    def test_unreadable_member_still_fails_closed(self):
+        unreadable=dict(MEMBER,status_error="PermissionError")
+        with self.assertRaises(GuardExceeded) as caught:
+            self.run_pilot([{100:ANCHOR,101:unreadable}])
+        exc=caught.exception
+        self.assertEqual(exc.reason,"identity_lost")
+        self.assertEqual(exc.teardown,PROOF)
+        self.assertNotIn("complete_resnapshot",exc.guard_result["sample_gap"])

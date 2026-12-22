@@ -39,6 +39,19 @@ IMAGE_SCRIPT_ROLES = {
     "patch_micall_conserved_remap.py": "candidate",
     "conserved_pair_remap.py": "downstream",
 }
+# The blind benchmark image (Intent 027, milestone 2; docs/bench/blind-test.md)
+# must score the final MiCall consensus against the frozen panel inside the
+# sandbox, because only metrics may leave it. Its scorer files are copied, one
+# per COPY line, to /opt/ivanka-blind; run.py calls them only after both MiCall
+# arms have finished, and MiCall runs the assembler with an empty environment.
+# Only this recipe and exactly these single-file copies are exempt.
+BLIND_RECIPE = "benchmarks/blind/Containerfile"
+BLIND_SCORER_COPIES = frozenset({
+    "benchmarks/blind/run.py", "benchmarks/reference_panel.py",
+    "benchmarks/project_references.py", "benchmarks/compressed_tables.py",
+})
+BLIND_CANDIDATE = "benchmarks/blind/patch_micall_dispatch.py"
+BLIND_SCORER_LINE = re.compile(r"(?m)^\s*COPY\s+(\S+)\s+/opt/ivanka-blind/\s*$")
 COPY_DIRECTIVE = re.compile(r"(?im)^\s*(?:COPY|ADD)\s+([^\n]+)")
 PYTHON_SCRIPT = re.compile(r"\.py$", re.IGNORECASE)
 
@@ -94,6 +107,10 @@ def image_script_errors(name, contents, root=ROOT):
             path = root / source
             script = Path(source).name
             role = IMAGE_SCRIPT_ROLES.get(script) if Path(source).parent == Path("benchmarks") else None
+            if name == BLIND_RECIPE and source in BLIND_SCORER_COPIES:
+                role = "scorer"
+            elif name == BLIND_RECIPE and source == BLIND_CANDIDATE:
+                role = "candidate"
             if source in EXTERNAL_TOOL_IMAGE_SCRIPTS:
                 if name in EXTERNAL_TOOL_IMAGE_RECIPES:
                     role = "candidate"
@@ -128,8 +145,15 @@ def candidate_source_errors(name, contents):
     return [f"{name}: candidate selector/adapter may not score against references ({found.group()})"] if found else []
 
 
+def _without_blind_scorer(name, contents):
+    if name != BLIND_RECIPE:
+        return contents
+    return BLIND_SCORER_LINE.sub(
+        lambda m: "" if m.group(1) in BLIND_SCORER_COPIES else m.group(0), contents)
+
+
 def image_recipe_errors(name, contents):
-    found = FORBIDDEN_IMAGE_COPY.search(contents)
+    found = FORBIDDEN_IMAGE_COPY.search(_without_blind_scorer(name, contents))
     return [f"{name}: assembler image may not import reference material ({found.group().strip()})"] if found else []
 
 

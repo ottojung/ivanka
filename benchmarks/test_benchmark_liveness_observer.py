@@ -130,20 +130,68 @@ class ObserverTests(unittest.TestCase):
             self.assertEqual(synthetic["last_receipt_change_epoch"], 3602)
             self.assertIn("px_synthetic_no_new_indexed_arm", retry["warnings"])
             # An index regression followed by restoration is not new coverage.
+            # It is also not progress: the stall clock keeps its last real
+            # advance and the loss is surfaced instead of closing a gap.
+            clock = retry["px"]["last_change_epoch"]
             del doc["entries"]["ray-physical-PX-R002"]
             write_index()
             regressed = observer.collect(index, publisher, worker, retry, 3603)
+            self.assertIn("px_receipt_index_regressed", regressed["warnings"])
+            self.assertEqual(regressed["px"]["receipt_index_regressed_from"], 3)
+            self.assertEqual(regressed["px"]["last_change_epoch"], clock)
+            self.assertEqual(regressed["px"]["progress_gaps"],
+                             retry["px"]["progress_gaps"])
+            # The loss stays durable while the index is still below its
+            # high-water, not just until the next successful read.
+            partially = observer.collect(index, publisher, worker, regressed, 3604)
+            self.assertIn("px_receipt_index_regressed", partially["warnings"])
+            self.assertEqual(partially["px"]["receipt_index_regressed_from"], 3)
+            self.assertEqual(partially["px"]["index_high_water"], 3)
             doc["entries"]["ray-physical-PX-R002"] = "c" * 64
             write_index()
-            restored = observer.collect(index, publisher, worker, regressed, 3604)
+            restored = observer.collect(index, publisher, worker, partially, 3605)
+            self.assertNotIn("px_receipt_index_regressed", restored["warnings"])
+            self.assertNotIn("receipt_index_regressed_from", restored["px"])
+            self.assertEqual(restored["px"]["index_high_water"], 3)
             self.assertEqual(restored["px"]["cohorts"]["physical"]["last_new_arm_epoch"], 3601)
             # A malformed cohort alias is not counted or silently accepted.
             doc["entries"]["ray-synthetic-PX-R003"] = "e" * 64
             write_index()
-            invalid = observer.collect(index, publisher, worker, restored, 3605)
+            invalid = observer.collect(index, publisher, worker, restored, 3606)
             self.assertIn("receipt_index: ValueError", invalid["errors"])
             self.assertTrue(invalid["px"]["unavailable"])
             self.assertEqual(invalid["px"]["cohorts"]["physical"]["high_water"], 2)
+
+    def test_receipt_index_regression_survives_a_status_without_high_water(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            index, publisher, worker = (root / name for name in ("index", "pub", "worker"))
+            doc = {"entries": {"a": "digest", "b": "other"}}
+            index.write_text(json.dumps(doc))
+            publisher.write_text("VERIFIED_BENCHMARK_DATA_BRANCH " + "a" * 40
+                                 + "\nNEUTRAL_DATA_BRANCH_VERIFIED 2026-12-04T00:00:00Z\n")
+            worker.write_text('READ_METRICS_QUEUE_PROGRESS {"queued": 0, '
+                              '"pending_compute": 0, "cached_awaiting_publication": 0}\n')
+            # A status written before index_high_water existed already records
+            # the loss in its gap history: the index was 4 and fell to 2. The
+            # regression is still unrestored, so a fresh deployment must not
+            # forget it just because the old status has no high-water field.
+            prior = {"px": {"observed_index_entries": 2,
+                            "progress_gaps": [
+                                {"entries_before": True, "entries_after": "5"},
+                                {"entries_before": 4, "entries_after": 2,
+                                 "seconds": 30, "started_epoch": 1,
+                                 "ended_epoch": 31}]}}
+            regressed = observer.collect(index, publisher, worker, prior, 32)
+            self.assertIn("px_receipt_index_regressed", regressed["warnings"])
+            self.assertEqual(regressed["px"]["receipt_index_regressed_from"], 4)
+            self.assertEqual(regressed["px"]["index_high_water"], 4)
+            doc["entries"]["c"] = "third"
+            doc["entries"]["d"] = "fourth"
+            index.write_text(json.dumps(doc))
+            restored = observer.collect(index, publisher, worker, regressed, 33)
+            self.assertNotIn("px_receipt_index_regressed", restored["warnings"])
+            self.assertEqual(restored["px"]["index_high_water"], 4)
 
     def test_px_supervisor_backlog_explains_an_unchanged_index(self):
         with tempfile.TemporaryDirectory() as directory:

@@ -26,9 +26,14 @@ commit pointer.
 
 Publication first validates the archived snapshot and each original
 receipt against its index. All prior public cases and active report
-cells must agree with their original image. The old image's cases move
-to `previous_versions`, while its current comparison cells become
-unmeasured; new image measurements are admitted only under their own
+cells must agree with their original image. On a report carrying the
+uncovered score revision, the primary score is a different metric, so
+the preserved `covered_alignment_score` diagnostic is compared with the
+archived covered score instead; every archived diagnostic must still
+survive verbatim, and only additive migration fields are allowed. The
+old image's cases move to `previous_versions`, while its current
+comparison cells and joined per-tool evidence become unmeasured; new
+image measurements are admitted only under their own
 source/adapter/image pins. This explicit version change can lower the
 active-version completed count without deleting any past observations.
 The previous image table under Assembler builds shows its case outcomes,

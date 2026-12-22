@@ -1,6 +1,7 @@
 # Synthetic v6: abundance-aware multi-truth MiCall qualification
 
-**Status: implementation in progress; no new 464-case seven-way pass claimed.**
+**Status: current synthetic cohort. Release `v0.1.0-beta.1` passed
+P0–P5 on these 464 cases plus the 198 physical inputs.**
 
 This supersedes the **qualification objective**, not the underlying
 immutable data of the earlier 400-case synthetic experiments. No new

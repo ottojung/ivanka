@@ -6,7 +6,12 @@ against the frozen lineage, the frozen-ten parent attestation and the JRE
 identity read from the measured pilot image.  With ``--archive`` the byte-pinned BBTools
 archive is extracted into a temporary directory and the script hash and
 committed-class manifest are re-computed.  With ``--jre-packages`` a donor's
-``/opt/jre-packages.txt`` is compared with the measured pilot.
+``/opt/jre-packages.txt`` is compared with the measured pilot.  With
+``--rebuild-request`` the post-loss rebuild request is checked against the
+current tree: it must keep the lost donor identity out of every current build
+input, its final command template must equal the committed plan render, and its
+native-contract claims must name tests that exist in the committed adapter
+fixture.
 
 This script never starts a container, touches an image store, registry, lock,
 lease or benchmark worker.  It reads ordinary files only.
@@ -173,26 +178,218 @@ def check_jre_packages(packages_file: Path, jre_identity: Path) -> list[dict]:
     return checks
 
 
+REBUILD_SCHEMA = "ivanka.px-b.tadpole-rebuild-request.v1"
+# The donor identity verified absent from the configured store on 2026-12-21.
+LOST_DONOR_ID = ("2f20c908b01303adbded6cb605389e8bedb8aceca7dec3a5fb03e00698e5671d")
+LOST_DONOR_MANIFEST = (
+    "sha256:322049b56d9ea6fb0d7f2973916bb2e4c2c3abb011ebb9fdbfde5cfd84f07a61")
+LOST_DONOR_TAG = ("localhost/ivanka-exploratory-tadpole-donor:bbtools-7eaa09de")
+LOST_DONOR_IDENTITIES = (LOST_DONOR_ID, LOST_DONOR_MANIFEST, LOST_DONOR_TAG)
+
+
+def _leaves(value: object, path: tuple[str, ...] = ()):
+    """Yield ``(path, string)`` for every string leaf of a JSON document."""
+    if isinstance(value, dict):
+        for key, item in value.items():
+            yield from _leaves(item, path + (str(key),))
+    elif isinstance(value, list):
+        for index, item in enumerate(value):
+            yield from _leaves(item, path + (str(index),))
+    elif isinstance(value, str):
+        yield path, value
+
+
+def check_rebuild_request(packet: Path, repo_root: Path) -> list[dict]:
+    """Check the Tadpole rebuild request against the current tree.
+
+    The lost donor is a measurement record, not a build input: it may appear
+    only inside ``verified_loss``.  The final command is checked by rendering
+    the committed plan with synthetic valid values, so a template edit cannot
+    drift from the plan the window would actually use.
+    """
+    # The script also runs directly from benchmarks/assembler_bench, where the
+    # sibling exploratory_builds package is not yet on sys.path.
+    benchmarks_dir = str(repo_root / "benchmarks")
+    if benchmarks_dir not in sys.path:
+        sys.path.insert(0, benchmarks_dir)
+    from exploratory_builds import plan as plan_module
+
+    checks: list[dict] = []
+    request = json.loads(packet.read_text())
+    plans = json.loads((repo_root / "benchmarks/exploratory_builds"
+                        / "build_plans.json").read_text())
+    row = next(item for item in plans["builds"] if item["id"] == "tadpole")
+    lineage = json.loads((repo_root / "benchmarks/exploratory_builds"
+                          / "frozen_tadpole_lineage.json").read_text())
+    policy = json.loads((repo_root / "benchmarks/assembler_bench"
+                         / "exploratory_candidates.json").read_text())["policy"]
+
+    _check(checks, "request schema", request.get("schema"), REBUILD_SCHEMA)
+    _check(checks, "requested tool", request.get("requested_tool"), "tadpole")
+    _check(checks, "request grants nothing", request.get("grants_promotion"), False)
+    _check(checks, "request is nonqualifying", request.get("nonqualifying"), True)
+
+    # A lost identity is evidence to preserve, never an input to rebuild from.
+    for lost in LOST_DONOR_IDENTITIES:
+        outside = [path for path, value in _leaves(request)
+                   if lost in value and path[:1] != ("verified_loss",)]
+        _check(checks, f"lost identity confined to verified_loss: {lost[:26]}",
+               outside, [])
+    _check(checks, "donor rebuild tag is a new name",
+           request["donor_rebuild"]["tag"] != LOST_DONOR_TAG, True)
+    _check(checks, "donor rebuild is a new identity",
+           request["donor_rebuild"]["identity_is_new"], True)
+    donor_template = " ".join(request["donor_rebuild"]["command_template"])
+    _check(checks, "donor command names its tag",
+           "{DONOR_TAG}" in donor_template, True)
+
+    _check(checks, "final target tag", request["final_rebuild"]["target_tag"],
+           row["image_tag"])
+    outcome = request.get("outcome")
+    if outcome is None:
+        _check(checks, "lineage donor identity is unset",
+               lineage.get("donor_image_id"), None)
+        _check(checks, "lineage final identity is unset",
+               lineage.get("final_image_sha256"), None)
+    else:
+        # The window executed: the lineage now carries the attested identities,
+        # and the outcome record must agree with both the lineage and its own
+        # attestation file.
+        _check(checks, "outcome is nonqualifying",
+               outcome.get("qualifying"), False)
+        _check(checks, "lineage donor identity is attested",
+               lineage.get("donor_image_id"), outcome.get("donor_image_id"))
+        _check(checks, "lineage final identity is attested",
+               lineage.get("final_image_sha256"), outcome.get("final_image_sha256"))
+        _check(checks, "outcome donor is not the lost donor",
+               outcome.get("donor_image_id") in LOST_DONOR_IDENTITIES, False)
+        attestation = repo_root / str(outcome.get("attestation"))
+        _check(checks, "outcome attestation digest",
+               sha256_file(attestation) if attestation.is_file() else None,
+               outcome.get("attestation_sha256"))
+    for field in request["final_rebuild"]["attest_after_build"]:
+        _check(checks, f"attested lineage field exists: {field}",
+               field in lineage, True)
+
+    # The template must be exactly the committed plan with the donor values
+    # left as placeholders, not a hand-written or stale argv.
+    fake_digest, fake_id = "sha256:" + "a" * 64, "b" * 64
+    replacements = {
+        "{DONOR_MANIFEST}": fake_digest,
+        "{DONOR_IMAGE_ID}": fake_id,
+        "{ADAPTER_CHECKOUT}": "/tmp/adapter",
+        "{REGISTRY_PATH}": "/tmp/exploratory_candidates.json",
+    }
+
+    def substitute(token: str) -> str:
+        for placeholder, value in replacements.items():
+            token = token.replace(placeholder, value)
+        return token
+
+    rendered = [substitute(token)
+                for token in request["final_rebuild"]["command_template"]]
+    expected = plan_module.render(
+        plans, "tadpole", None, None, "/tmp/adapter",
+        "/tmp/exploratory_candidates.json",
+        {"ASSEMBLER_TOOL_IMAGE": fake_digest, "TOOL_IMAGE_ID": fake_id})
+    _check(checks, "final command template", rendered, expected)
+    joined_template = " ".join(request["final_rebuild"]["command_template"])
+    _check(checks, "final template has every donor placeholder",
+           [placeholder for placeholder in sorted(replacements)
+            if placeholder not in joined_template], [])
+
+    inputs = request["current_tree_inputs"]
+    for relative, expected_digest in sorted(inputs["files"].items()):
+        path = repo_root / relative
+        _check(checks, f"tree digest {relative}",
+               sha256_file(path) if path.is_file() else None, expected_digest)
+
+    canary = request["canary_gate"]
+    for field, expected_value in (
+            ("plan_only", True), ("executed", False), ("not_a_benchmark", True),
+            ("qualifying", False), ("gated_on_parent_global_admission_receipt", True),
+            ("pilot_registry_names_this_image", False)):
+        _check(checks, f"canary {field}", canary.get(field), expected_value)
+    _check(checks, "canary counts", canary.get("canaries"),
+           {"physical": 1, "synthetic": 1})
+    _check(checks, "canary input is reference-free",
+           canary["input"]["no_reference_or_truth_input"], True)
+    _check(checks, "canary rss bound", canary["resource_bounds"]["rss_bytes_max"],
+           policy["max_sampled_process_tree_rss_bytes"])
+    _check(checks, "canary wall bound",
+           canary["resource_bounds"]["wall_seconds_max"],
+           policy["max_container_wall_seconds"])
+
+    native = canary["native_contract"]
+    for field in ("paired_fastq", "empty_fasta_is_legitimate_zero_contigs",
+                  "nonzero_exit_propagates",
+                  "missing_fasta_after_zero_exit_is_an_error"):
+        _check(checks, f"native contract {field}", native.get(field), True)
+    fixture_test = (repo_root / "benchmarks/exploratory_builds/fixtures"
+                    / "frozen-tadpole/test_benchmark_assembler.py")
+    fixture_text = fixture_test.read_text() if fixture_test.is_file() else ""
+    for role, test_name in sorted(native["native_contract_test_names"].items()):
+        _check(checks, f"native contract test {role}",
+               test_name in fixture_text, True)
+
+    migration = request["registry_migration"]
+    _check(checks, "registry migration is separate",
+           migration["separate_parent_owned_step"], True)
+    _check(checks, "registry migration is not granted", migration["status"],
+           "blocked")
+
+    superseded = request["supersedes"]
+    superseded_path = repo_root / superseded["path"]
+    _check(checks, "superseded request digest",
+           sha256_file(superseded_path) if superseded_path.is_file() else None,
+           superseded["sha256"])
+    return checks
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--containerfile", type=Path, required=True)
-    parser.add_argument("--lineage", type=Path, required=True)
-    parser.add_argument("--attestation", type=Path, required=True)
-    parser.add_argument("--jre-identity", type=Path, required=True)
+    parser.add_argument("--containerfile", type=Path)
+    parser.add_argument("--lineage", type=Path)
+    parser.add_argument("--attestation", type=Path)
+    parser.add_argument("--jre-identity", type=Path)
     parser.add_argument("--archive", type=Path,
                         help="extract and verify the pinned BBTools archive")
     parser.add_argument("--jre-packages", type=Path,
                         help="donor /opt/jre-packages.txt to compare")
+    parser.add_argument("--rebuild-request", type=Path,
+                        help="check the post-loss Tadpole rebuild request")
+    parser.add_argument("--repo-root", type=Path,
+                        default=Path(__file__).resolve().parents[2],
+                        help="ivanka tree the rebuild request is checked against")
     parser.add_argument("--json", action="store_true", help="emit JSON")
     options = parser.parse_args(argv)
 
-    checks = check_pins(options.containerfile, options.lineage,
-                        options.attestation, options.jre_identity)
+    pin_args = (options.containerfile, options.lineage, options.attestation,
+                options.jre_identity)
+    if any(value is not None for value in pin_args) and not all(
+            value is not None for value in pin_args):
+        parser.error("--containerfile, --lineage, --attestation and "
+                     "--jre-identity go together")
+    if not any(value is not None for value in pin_args) and not (
+            options.rebuild_request):
+        parser.error("pass the pin files or --rebuild-request")
+
+    checks: list[dict] = []
+    if options.containerfile:
+        checks += check_pins(options.containerfile, options.lineage,
+                             options.attestation, options.jre_identity)
     if options.archive:
+        if not options.containerfile:
+            parser.error("--archive needs --containerfile")
         args = parse_containerfile_args(options.containerfile.read_text())
         checks += check_archive(options.archive, args)
     if options.jre_packages:
+        if not options.jre_identity:
+            parser.error("--jre-packages needs --jre-identity")
         checks += check_jre_packages(options.jre_packages, options.jre_identity)
+    if options.rebuild_request:
+        checks += check_rebuild_request(options.rebuild_request,
+                                        options.repo_root)
 
     failed = [check for check in checks if not check["ok"]]
     result = {"schema": "ivanka.exploratory.tadpole-donor-verification.v1",

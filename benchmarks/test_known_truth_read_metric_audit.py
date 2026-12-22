@@ -129,6 +129,223 @@ class V3JunctionPanelTests(unittest.TestCase):
         self.assertEqual(reported["best_tie_resolution_regret"]["mean"], 1000)
 
 
+class V3PairedPanelTests(unittest.TestCase):
+    def _audit(self, v2_values=None, v3_values=None):
+        r = row()
+        if v2_values is not None:
+            r[audit.paired.KEY] = v2_values
+        if v3_values is not None:
+            r[audit.paired.V3_KEY] = v3_values
+        run = {"cohort": "synthetic", "expected_sample_count": 464,
+               "alignment_revision": "uncovered_whole_seed_max_v1",
+               "samples": [r]}
+        report = {"runs": [run]}
+        data = {"synthetic": {s: {"H001": {"ivanka": {"sample": "x", "fixed": 3},
+                                           "iva": {"sample": "x", "fixed": 2}}}
+                              for s in audit.exact.STAGES}}
+        with patch.object(audit.lc, "stages", return_value=data):
+            patches = [patch.object(m, "validate_report") for m, _ in audit.FAMILIES]
+            for p in patches:
+                self.enterContext(p)
+            return audit.summarize(report)
+
+    def test_v3_paired_panel_is_additive_and_reads_its_own_slot(self):
+        # The version 3 paired proof lives in its own evidence slot. Its
+        # joint-placement value is audited under a distinct panel name and
+        # never overwrites the version 2 joint-placement panel: the two
+        # slots order the same arms in opposite directions here.
+        result = self._audit(
+            v2_values={"ivanka": {"uncovered": {"values": {"joint_placement_fraction": .25}}},
+                       "iva": {"uncovered": {"values": {"joint_placement_fraction": .75}}}},
+            v3_values={"ivanka": {"uncovered": {"values": {"joint_placement_fraction": .5}}},
+                       "iva": {"uncovered": {"values": {"joint_placement_fraction": .25}}}})
+        uncovered = result["stages"]["uncovered"]
+        v2 = uncovered["individual_panels"]["joint_placement_fraction"]
+        v3 = uncovered["individual_panels"]["v3_joint_placement_fraction"]
+        self.assertEqual(v2["complete_arms"], 2)
+        self.assertEqual(v2["comparisons"]["joint_placement_fraction"]
+                         ["outcomes"]["reversed"], 1)
+        self.assertEqual(v3["complete_arms"], 2)
+        self.assertEqual(v3["comparisons"]["v3_joint_placement_fraction"]
+                         ["outcomes"]["same"], 1)
+        # Existing common panels keep their membership; the new slot gets its
+        # own common panel instead of changing the junction panel.
+        self.assertEqual(uncovered["common_v3_support_panel"]["required_metrics"],
+                         ["alignment", "junction_supported_fraction"])
+        self.assertEqual(uncovered["common_v3_paired_support_panel"]
+                         ["required_metrics"], ["alignment", "v3_joint_placement_fraction"])
+        covered = result["stages"]["covered"]
+        self.assertEqual(covered["individual_panels"]
+                         ["v3_joint_placement_fraction"]["complete_arms"], 0)
+
+    def test_v3_paired_key_stays_out_of_common_support_panels(self):
+        # The version 3 paired value is audited in its own common panel. It
+        # must not join the version 2 or version 3 support tuples: that
+        # one-line change would silently alter those panels' membership and
+        # numbers. Both the declared tuples and the summarized panels are
+        # pinned so the intent, not only today's data, is checked.
+        key = audit.V3_PAIRED_SUPPORT[0]
+        self.assertNotIn(key, audit.SUPPORT)
+        self.assertNotIn(key, audit.V3_SUPPORT)
+        result = self._audit(
+            v2_values={"ivanka": {"uncovered": {"values": {"joint_placement_fraction": .25}}}},
+            v3_values={"ivanka": {"uncovered": {"values": {"joint_placement_fraction": .5}}}})
+        uncovered = result["stages"]["uncovered"]
+        self.assertNotIn(key, uncovered["common_support_panel"]["required_metrics"])
+        self.assertNotIn(key, uncovered["common_all_panel"]["required_metrics"])
+        # The version 3 support panel keeps only its junction key; the
+        # paired key lives in its own panel.
+        self.assertEqual(uncovered["common_v3_support_panel"]["required_metrics"],
+                         ["alignment", *audit.V3_SUPPORT])
+        self.assertEqual(uncovered["common_v3_paired_support_panel"]["required_metrics"],
+                         ["alignment", *audit.V3_PAIRED_SUPPORT])
+
+    def test_v3_paired_absent_or_non_numeric_is_missing_not_zero(self):
+        # No version 3 slot at all, a proof without the key, and a non-numeric
+        # value are all missing evidence; none becomes a measured zero.
+        absent = self._audit()
+        self.assertEqual(absent["stages"]["uncovered"]["individual_panels"]
+                         ["v3_joint_placement_fraction"]["complete_arms"], 0)
+        for values in ({}, {"joint_placement_fraction": None},
+                       {"joint_placement_fraction": "0"}):
+            result = self._audit(
+                v3_values={"ivanka": {"uncovered": {"values": values}}})
+            self.assertEqual(result["stages"]["uncovered"]["individual_panels"]
+                             ["v3_joint_placement_fraction"]["complete_arms"], 0)
+
+    def test_v3_paired_measured_zero_is_not_missing(self):
+        result = self._audit(
+            v3_values={"ivanka": {"uncovered": {"values": {"joint_placement_fraction": 0.0}}}})
+        panel = result["stages"]["uncovered"]["individual_panels"][
+            "v3_joint_placement_fraction"]
+        self.assertEqual(panel["complete_arms"], 1)
+
+    def test_v3_paired_is_higher_better_in_regret(self):
+        # Higher joint placement is better even when it disagrees with the
+        # truth alignment: the metric-optimal arm is the .9 arm at alignment
+        # 80, so the worst tie-resolution regret is 20 points.
+        result = self._audit(
+            v3_values={"ivanka": {"uncovered": {"values": {"joint_placement_fraction": .3}}},
+                       "iva": {"uncovered": {"values": {"joint_placement_fraction": .9}}}})
+        arms = {"ivanka": {"sample": "x", "alignment": 100,
+                           "v3_joint_placement_fraction": .3},
+                "iva": {"sample": "x", "alignment": 80,
+                        "v3_joint_placement_fraction": .9}}
+        regret = audit.selection_regret({"case": arms}, "v3_joint_placement_fraction")
+        self.assertEqual(regret["worst_tie_resolution_regret"]["mean"], 20)
+        reported = result["stages"]["uncovered"]["individual_panels"][
+            "v3_joint_placement_fraction"]["selection_regret"][
+                "v3_joint_placement_fraction"]
+        self.assertEqual(reported["best_tie_resolution_regret"]["mean"], 1000)
+
+
+class ComponentSupportPanelTests(unittest.TestCase):
+    def _audit(self, continuity_values=None, paired_values=None):
+        r = row()
+        if continuity_values is not None:
+            r[audit.continuity.KEY] = continuity_values
+        if paired_values is not None:
+            r[audit.paired.KEY] = paired_values
+        run = {"cohort": "synthetic", "expected_sample_count": 464,
+               "alignment_revision": "uncovered_whole_seed_max_v1",
+               "samples": [r]}
+        report = {"runs": [run]}
+        data = {"synthetic": {s: {"H001": {"ivanka": {"sample": "x", "fixed": 3},
+                                           "iva": {"sample": "x", "fixed": 2}}}
+                              for s in audit.exact.STAGES}}
+        with patch.object(audit.lc, "stages", return_value=data):
+            patches = [patch.object(m, "validate_report") for m, _ in audit.FAMILIES]
+            for p in patches:
+                self.enterContext(p)
+            return audit.summarize(report)
+
+    def test_continuity_component_panels_are_additive(self):
+        # The existing common support panel keeps exactly its version 2
+        # membership; the component lengths get their own panel.
+        result = self._audit(continuity_values={
+            "ivanka": {"uncovered": {"values": {
+                "assembly_supported_fraction": .5,
+                "nonredundant_supported_nt": 40,
+                "longest_supported_segment_nt": 20,
+                "read_word_covered_fraction": .25}}},
+            "iva": {"uncovered": {"values": {
+                "assembly_supported_fraction": .75,
+                "nonredundant_supported_nt": 80,
+                "longest_supported_segment_nt": 60,
+                "read_word_covered_fraction": .5}}}})
+        uncovered = result["stages"]["uncovered"]
+        self.assertEqual(uncovered["common_support_panel"]["required_metrics"],
+                         ["alignment", *audit.SUPPORT])
+        self.assertEqual(uncovered["common_continuity_support_panel"]
+                         ["required_metrics"],
+                         ["alignment", *audit.CONTINUITY_SUPPORT])
+        for key in audit.CONTINUITY_SUPPORT:
+            with self.subTest(key=key):
+                self.assertEqual(uncovered["individual_panels"][key]
+                                 ["complete_arms"], 2)
+        # Covered stage has no retained continuity proof in this fixture.
+        self.assertEqual(result["stages"]["covered"]["individual_panels"]
+                         ["nonredundant_supported_nt"]["complete_arms"], 0)
+
+    def test_continuity_component_missing_is_not_zero(self):
+        result = self._audit(continuity_values={
+            "ivanka": {"uncovered": {"values": {"assembly_supported_fraction": .5}}}})
+        uncovered = result["stages"]["uncovered"]
+        for key in audit.CONTINUITY_SUPPORT:
+            with self.subTest(key=key):
+                self.assertEqual(uncovered["individual_panels"][key]
+                                 ["complete_arms"], 0)
+        self.assertEqual(uncovered["individual_panels"]
+                         ["assembly_supported_fraction"]["complete_arms"], 1)
+
+    def test_paired_component_panels_are_additive(self):
+        result = self._audit(paired_values={
+            "ivanka": {"uncovered": {"values": {
+                "joint_placement_fraction": .5, "unique_placement_fraction": .25,
+                "ambiguous_placement_fraction": .25,
+                "mate_concordant_fraction": .75}}},
+            "iva": {"uncovered": {"values": {
+                "joint_placement_fraction": .5, "unique_placement_fraction": .5,
+                "ambiguous_placement_fraction": 0.0,
+                "mate_concordant_fraction": .5}}}})
+        uncovered = result["stages"]["uncovered"]
+        self.assertEqual(uncovered["common_support_panel"]["required_metrics"],
+                         ["alignment", *audit.SUPPORT])
+        self.assertEqual(uncovered["common_paired_support_panel"]
+                         ["required_metrics"],
+                         ["alignment", *audit.PAIRED_SUPPORT])
+        for key in audit.PAIRED_SUPPORT:
+            with self.subTest(key=key):
+                self.assertEqual(uncovered["individual_panels"][key]
+                                 ["complete_arms"], 2)
+
+    def test_ambiguous_placement_is_lower_better_in_regret(self):
+        # Ambiguous placements are worse when higher, so the metric-optimal
+        # arm is the low-ambiguity arm even though its alignment is lower.
+        self.assertNotIn("ambiguous_placement_fraction", audit.HIGHER)
+        arms = {"a": {"sample": "x", "alignment": 100,
+                      "ambiguous_placement_fraction": .5},
+                "b": {"sample": "x", "alignment": 80,
+                      "ambiguous_placement_fraction": 0.0}}
+        regret = audit.selection_regret({"case": arms}, "ambiguous_placement_fraction")
+        self.assertEqual(regret["best_tie_resolution_regret"]["mean"], 20)
+        self.assertEqual(regret["worst_tie_resolution_regret"]["mean"], 20)
+        result = self._audit(paired_values={
+            "ivanka": {"uncovered": {"values": {
+                "joint_placement_fraction": .5, "unique_placement_fraction": 0.0,
+                "ambiguous_placement_fraction": .5,
+                "mate_concordant_fraction": .5}}},
+            "iva": {"uncovered": {"values": {
+                "joint_placement_fraction": .5, "unique_placement_fraction": .5,
+                "ambiguous_placement_fraction": 0.0,
+                "mate_concordant_fraction": .5}}}})
+        reported = result["stages"]["uncovered"]["individual_panels"][
+            "ambiguous_placement_fraction"]["selection_regret"][
+                "ambiguous_placement_fraction"]
+        # Iva has the lower ambiguity but the lower truth alignment.
+        self.assertEqual(reported["best_tie_resolution_regret"]["mean"], 1000)
+
+
 class SelectionRegretTests(unittest.TestCase):
     def test_tie_bounds_and_sample_exclusion(self):
         panel={

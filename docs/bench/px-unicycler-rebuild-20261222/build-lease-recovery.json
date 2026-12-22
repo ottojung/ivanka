@@ -1,0 +1,14 @@
+{
+ "at_utc": "2026-12-22T17:10:25Z",
+ "build_pid": 3528186,
+ "build_pid_alive": false,
+ "launcher_receipt": "run-unicycler-1797959363993225033.json",
+ "launcher_receipt_sha256": "2b31f363ab5c78f546f44b6593d63666f1a2ac242a7af5e1e45e9823163a280b",
+ "lease": "unicycler-1797959363993225033",
+ "note": "the build itself finished exit 0; the launcher could not reclaim because a transient podman unshare du failed, leaving the lease active with cid null",
+ "orphan_cleanup": {
+  "dedicated_store_bytes_after_cleanup": 14931988480,
+  "removed_external_build_containers": []
+ },
+ "schema": "ivanka.pxb.build-lease-recovery.v1"
+}

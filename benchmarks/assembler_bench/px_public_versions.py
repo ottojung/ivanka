@@ -77,8 +77,12 @@ def archive_failed_cases(root, report, item, new_image):
             for key in ("score", "seconds"):
                 if tool in row.get(key, {}):
                     row[key][tool] = None
-        row.get("measurement_evidence", {}).pop(tool, None)
-        row.get("diagnostics", {}).pop(tool, None)
+        # Every other per-tool row value is a reading of the retired image:
+        # diagnostics, measurement proofs and each joined metric family.
+        # Leaving one behind would attribute it to the replacement image.
+        for name, value in row.items():
+            if name not in ("score", "seconds") and isinstance(value, dict):
+                value.pop(tool, None)
         was_failed = tool in failures
         if was_failed:
             failures.remove(tool)

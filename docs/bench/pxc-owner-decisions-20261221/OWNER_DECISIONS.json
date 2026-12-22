@@ -1,0 +1,92 @@
+{
+  "schema": "ivanka.pxc.owner-decision-request.v1",
+  "issue": "lOL3vqAAfepDN53KggHDNO-guest",
+  "host": "marceline-dev",
+  "repository": "https://github.com/ottojung/ivanka",
+  "policy_base": "0b7dad913542b10fff61027b6fc9b8071ce34a7b",
+  "recorded": false,
+  "note": "No owner decision has a recorded value. A recorded value is an owner/operator decision; agents must not infer one. SAVAGE is P3-deferred under the 2026-12-01 founder decision and is not requested here.",
+  "decisions": [
+    {
+      "id": "pehaplo-license",
+      "default": "keep-blocked",
+      "options": [
+        "keep-blocked",
+        "pursue-explicit-grant",
+        "approve-private-use",
+        "explicit-spdx-grant"
+      ],
+      "requires": "Any grant must cover PEHaplo and Apsp; approve-private-use needs a named risk acceptor.",
+      "blocks": "PEHaplo adapter branch, tool image, pilots and registry entry; Fermi-lite MIT replacement stays active meanwhile.",
+      "evidence": "docs/bench/pxc-pehaplo-adapter-20261212/PEHAPLO_LICENSE_OPTIONS.md; docs/bench/pxc-owner-decisions-20261221/PEHAPLO_DECISION_REQUEST.md"
+    },
+    {
+      "id": "penguin-stitcher-memory",
+      "default": null,
+      "options": [
+        "approve-corrected",
+        "approve-10GB",
+        "reject"
+      ],
+      "approve_corrected_profile": {
+        "hard_limit_bytes": 8063800320,
+        "soft_limit_bytes": 7257420288,
+        "address_space_bytes": 27497555559,
+        "wall_seconds": 3854
+      },
+      "approve_10GB_profile": {
+        "hard_limit_bytes": 10000000000,
+        "soft_limit_bytes": 9000000000,
+        "note": "H covers the assumed container projection (9873097272) by 126902728 B, but W is 873097272 B short; W needs H >= 10970108080 B."
+      },
+      "blocks": "The PenguiN synthetic pilot and therefore dual-pilot admission."
+    },
+    {
+      "id": "watchdog-wall-ceiling",
+      "default": "2400 s deployed clamp",
+      "options": [
+        "approve >= 3854 s",
+        "reject"
+      ],
+      "blocks": "Any pilot above 2400 s; the measured exact-input stitcher alone needs 2685.2 s."
+    },
+    {
+      "id": "watchdog-rss-ceiling",
+      "default": "4000000000 B deployed clamp",
+      "options": [
+        "approve >= 8063800320 B (H) and >= 7257420288 B (W)",
+        "approve >= 10000000000 B",
+        "reject"
+      ],
+      "blocks": "Any pilot at the measured 6451040256 B host peak."
+    },
+    {
+      "id": "stitcher-A-floor",
+      "default": "16 GiB default address-space bound",
+      "options": [
+        "approve 27497555559 B",
+        "keep 16 GiB default",
+        "other explicit value"
+      ],
+      "blocks": "Address-space bound of the stitcher pilot; the measured VSZ is 22914629632 B."
+    },
+    {
+      "id": "penguin-pilot-input",
+      "default": null,
+      "options": [
+        "restore-088a26ed",
+        "regenerate-with-retry-cap",
+        "re-measure-after-assembly",
+        "defer"
+      ],
+      "exact_input": {
+        "path": "docs/bench/pxc-penguin-exact-input-20261220/unstitched_contigs.fasta",
+        "sha256": "088a26ed1d46520cbfae7a5433a316154fd04b265e8b200359309a3eb9e62c61",
+        "bytes": 1596580,
+        "contigs": 544
+      },
+      "note": "Assembly is stochastic (4/20 exact-hash runs); never substitute f5e26b51.",
+      "blocks": "Stage-0 identity and the synthetic pilot input."
+    }
+  ]
+}

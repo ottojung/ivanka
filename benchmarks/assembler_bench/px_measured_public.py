@@ -16,7 +16,8 @@ def row_key(run, row):
     return cohort, alias
 
 
-def check_case(old, expected, *, pilot=None, tool=None, pilot_sha=None):
+def check_case(old, expected, *, pilot=None, tool=None, pilot_sha=None,
+               receipt_sha256=None):
     from . import px_distinct_pilot_failure as distinct
     if distinct.archive_binding(old, {k:v for k,v in expected.items() if k != distinct.KEY},
                                 pilot, pilot_sha, tool):
@@ -28,7 +29,7 @@ def check_case(old, expected, *, pilot=None, tool=None, pilot_sha=None):
             k: v for k, v in expected.items() if k != KEY}:
         return expected
     from .px_legacy_history import preserve
-    return preserve(old, expected, pilot, tool, pilot_sha)
+    return preserve(old, expected, pilot, tool, pilot_sha, receipt_sha256)
 
 
 def pilot_snapshot(archive, marker, item):
@@ -44,10 +45,30 @@ def pilot_snapshot(archive, marker, item):
     return _read(archive / "pilot-before.json")
 
 
+def covered_reading(run, row, tool, proof):
+    """The covered score a migrated report preserves as a diagnostic.
+
+    The default metric is now the uncovered final consensus, so a migrated
+    row's primary score is a different reading than the archived covered
+    score. The preserved covered diagnostic is the comparable value; the
+    one independently reproduced legacy truth correction is applied exactly
+    as in the publication join.
+    """
+    covered = (row.get("diagnostics") or {}).get(tool, {}).get(
+        "covered_alignment_score")
+    correction = proof.get("legacy_covered_truth_correction")
+    if correction is not None:
+        from .uncovered_legacy_pilots import check_correction
+        cohort, alias = row_key(run, row)
+        covered = check_correction(cohort, alias, tool, correction, covered)
+    return covered
+
+
 def measured_cases(archive, marker, item, report):
     rows = check_snapshot(archive, marker)
     entries = sched._load_index(archive)
     # Recheck every archived receipt, not just the hash of its index.
+    receipt_shas = {}
     for case in rows:
         cohort = "physical" if case["cohort"] == "real" else case["cohort"]
         name = sched.receipt_id({"tool_id": item["id"], "cohort": cohort,
@@ -60,6 +81,8 @@ def measured_cases(archive, marker, item, report):
                     "input_sha256", "output_sha256", "failure_reason"):
             if receipt.get(key) != case.get(key):
                 raise ValueError("historical snapshot differs from receipt: " + key)
+        receipt_shas[case_key(case)] = sched.sha256_file(
+            sched.receipt_path(archive, arm))
     indexed = {case_key(c): c for c in rows}
     if len(indexed) != len(rows) or len(rows) != len(entries):
         raise ValueError("historical case snapshot incomplete or duplicated")
@@ -76,7 +99,8 @@ def measured_cases(archive, marker, item, report):
                 old, item, pilot, marker.get("previous_pilot_sha256"))
             continue
         checked = check_case(old, expected, pilot=pilot, tool=item["id"],
-                             pilot_sha=marker.get("previous_pilot_sha256"))
+                             pilot_sha=marker.get("previous_pilot_sha256"),
+                             receipt_sha256=receipt_shas.get(case_key(old)))
         from .px_distinct_pilot_failure import KEY as PILOT_FAILURE
         if PILOT_FAILURE in checked:
             cohort = "physical" if checked["cohort"] == "real" else checked["cohort"]
@@ -101,11 +125,16 @@ def measured_cases(archive, marker, item, report):
                 continue
             key = row_key(run, row)
             case = prior.get(key, indexed.get(key))
-            if (case is None or score != case["score"]
+            proof = row.get("measurement_evidence", {}).get(tool, {})
+            # A migrated report carries the uncovered primary metric and the
+            # original covered reading as a diagnostic. Compare like with like;
+            # a non-migrated report still has the covered primary score.
+            migrated = run.get("alignment_revision") == "uncovered_whole_seed_max_v1"
+            reading = covered_reading(run, row, tool, proof) if migrated else score
+            if (case is None or reading != case["score"]
                     or seconds != timing.comparable_seconds(case)
                     or failed != (case.get("outcome") == "failure")):
                 raise ValueError("historical report cell differs from archived case")
-            proof = row.get("measurement_evidence", {}).get(tool, {})
             if proof.get("image_sha256") != item["image_sha256"]:
                 # Legacy pilot rows had assembler-level identity only.
                 previous = indexed.get(key, {}).get("previous_publication") or {}
@@ -117,7 +146,17 @@ def measured_cases(archive, marker, item, report):
                         or proof.get("read_sha256") != case["read_sha256"]
                         or proof.get("paired_input_sha256") != case["paired_input_sha256"]):
                     raise ValueError("historical report image differs from archived case")
-            if case.get("diagnostics") and row.get("diagnostics", {}).get(tool) != case["diagnostics"]:
-                raise ValueError("historical report diagnostics differ from archived case")
+            diagnostics = row.get("diagnostics", {}).get(tool)
+            if case.get("diagnostics"):
+                if migrated:
+                    # The migration enriches diagnostics. Every archived
+                    # reading must survive verbatim; extra fields are new
+                    # presentation, never a replacement for old evidence.
+                    if not isinstance(diagnostics, dict) or any(
+                            k not in diagnostics or diagnostics[k] != v
+                            for k, v in case["diagnostics"].items()):
+                        raise ValueError("historical report diagnostics differ from archived case")
+                elif diagnostics != case["diagnostics"]:
+                    raise ValueError("historical report diagnostics differ from archived case")
     return ([indexed[key] for key in sorted(indexed)],
             [pilot_only[key] for key in sorted(pilot_only)])

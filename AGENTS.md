@@ -329,8 +329,26 @@ facts of the work graph. `authenticated_adapter_ready` cites a passing
 locatable evidence, no pending candidate obligation, deterministic query).
 `current_full_certificate_verified` cites a passing `verify` of a certificate
 that binds a signed tag, its measured source and image, the snapshot, the
-evidence bundle, the work-graph result with every Release prerequisite done,
+evidence bundle, the work-graph result with every Beta Release prerequisite done,
 and green check runs on the tag target. Neither command writes Git state.
+
+## Production readiness
+
+Founder decision, 2026-12-21 UTC: "the end goal now should be production
+readiness", and "production readiness means Ivanka replaces IVA in MiCall
+on real samples." [Intent 027](docs/intents/027-production-readiness.md)
+records the milestones and their order: output-locking tests before any
+refactoring; blind test data (a remote jailed sandbox returning only
+metrics; the founder sets up the remote side and the secret FASTQs) in
+parallel, with its scoring rule locked before the first run; realistic
+reads and coverage; a simpler model-based core; formal worst-case time and
+space bounds last. Rejected: a wrong-sequence penalty and noise-aware
+resource checks. Not adopted: keeping very close strains apart. The work
+graph's former Release node is now Beta Release; ProductionMilestones
+points to Intent 027, ProductionIntegration (after it) integrates the
+results into `workplan.py`, and Production Release is its outcome. Production
+Release also requires Beta Release to stay done (founder, 2026-12-21: "Add
+it").
 
 ## Resource checks compare cost per share of best
 

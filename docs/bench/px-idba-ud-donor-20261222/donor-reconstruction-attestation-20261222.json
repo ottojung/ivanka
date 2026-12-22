@@ -1,0 +1,53 @@
+{
+ "at_utc": "2026-12-22T16:14:23Z",
+ "donor": {
+  "image_id": "04d7620aeb2b1862d84499920c29bf75140cfa1f27e89e87c6cb3dc28a4f8d9c",
+  "manifest_digest": "sha256:9c6a9dee94e5157db2d08deb5b8dcf0b6e7142b93bd97f67c3d276ecdee0143a",
+  "receipt_sha256": "9a4f47f5268453711e281037b66dcb3970b1ffa18adf037b0e26cea31bbe57a4",
+  "tag": "localhost/ivanka-exploratory-idba-ud-donor:reconstruction-20261222"
+ },
+ "donor_receipt": "raw/image-idba-ud-donor-reconstruction-04d7620aeb2b.receipt.json",
+ "final_adapter_image": {
+  "argv_sha256": "942f04243e251b680ed0e6613ce97051c52647a1dc8491293c2ea849a7926090",
+  "build_launcher": "assembler_bench.exploratory_runtime.cli --mode build",
+  "created_utc": "2026-12-22 16:13:58.574315471 +0000 UTC",
+  "image_id": "897e3dd6d718af9f427b2c77579874dffe349cf33e6d0bec45871a63effa28a2",
+  "in_image": {
+   "fq2fa_sha256": "bdea4ad1d91848835b4e6b65f53803ba97467f5fb9a3c1c5ec8af4306294e7f2",
+   "idba_ud_sha256": "cf59219b9b27631acb21679cf830d26d4861f7b67eba7c8c0370b6877885d725"
+  },
+  "manifest_digest": "sha256:f4090a2d836fe388e359033f411384622cc5b0a2f33699aee1134a3dcbb0892d",
+  "receipt": "raw/image-idba-ud-final-897e3dd6d718.receipt.json",
+  "receipt_sha256": "4b101ce424a979972b7dc2c21beb07796e3448f75683c0a954234695e1660571",
+  "tag": "localhost/ivanka-exploratory-idba-ud:ea51b5030edf"
+ },
+ "grant": "PX-A-ADMIT-20261222-01",
+ "host": "marceline-dev",
+ "issue": "ufDFoYy9z1HfmToVwZNCyg-quickly",
+ "not_done": {
+  "benchmark": "not run: not in this grant",
+  "canary": "not run: not in this grant",
+  "pilot": "not run: not in this grant",
+  "registry_migration": "not done: parent-owned separate step; no registry row changed"
+ },
+ "parent_issue": "V9roZ0y80gjXs7WrOCgNbH-moral",
+ "qualifying": false,
+ "schema": "ivanka.px-a.idba-donor-window-attestation.v1",
+ "source_verification": {
+  "patch_historical_note": "recorded provenance, not reproducible from the pin",
+  "patch_historical_sha256": "f501a433b4a15611686d6a226758aa61928ba8fdddbef1b3ae1dfcc3edb56a10",
+  "patch_reproducible_sha256": "09f27a8e431fe00cbeaf4ee6a0f74b176d0134394072784394dc21a0ed68a13a",
+  "tool_source_commit": "a1bafe6b012912cd9a76926ec75a98aee6213af6",
+  "tool_source_repo": "https://github.com/loneknightpy/idba"
+ },
+ "window": {
+  "boundary_record": "/workspace/ivanka-exploratory-ten-20261121/state/boundary-evidence-px-a-idba-donor-reconstruction-20261222T1530Z.json",
+  "boundary_record_sha256": "a13054456966f95c1a72404b7b23176ae3ba65304a4a19a408f8fb92cd2dab7f",
+  "epoch_id": "idba-donor-reconstruction-20261222T1530Z",
+  "lock_probe": "exclusive",
+  "owner": "idba-donor-reconstruction",
+  "packet_sha256": "a13ee3d2d440dbf88743e49376589cec194144b4473671d3ae647150cd2d1a4b",
+  "stop_sha256": "a03c7b490eb63c081ebcde2bc75091fb6e56508e1913f18ce0817331c78cee1a",
+  "window_id": "px-a-idba-donor-reconstruction-20261222T1530Z"
+ }
+}

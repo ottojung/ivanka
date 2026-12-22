@@ -1,0 +1,506 @@
+diff --git a/Containerfile.assembler-bench b/Containerfile.assembler-bench
+new file mode 100644
+index 0000000..113af5a
+--- /dev/null
++++ b/Containerfile.assembler-bench
+@@ -0,0 +1,20 @@
++# Dedicated PEHaplo benchmark. Native tools from the digest-pinned donor.
++ARG ASSEMBLER_TOOL_IMAGE
++FROM $ASSEMBLER_TOOL_IMAGE
++ARG MICALL_BASE_COMMIT
++ARG MICALL_SOURCE_COMMIT
++ARG TOOL_IMAGE_ID
++# Remove every old MiCall code installation, not only known patched files.
++RUN rm -rf /opt/micall /opt/venv/lib/python3.12/site-packages/micall
++COPY pyproject.toml uv.lock README.md /opt/micall/
++COPY micall /opt/micall/micall
++RUN /opt/uv-home/.local/bin/uv sync --frozen --managed-python --project /opt/micall --extra basespace --extra watcher --extra utils --no-editable --reinstall-package micall
++RUN /opt/venv/bin/micall make_blast_db
++RUN /opt/venv/bin/python -c "import micall.core.denovo as d; print(d.__file__)"
++LABEL org.opencontainers.image.source="https://github.com/ottojung/MiCall"
++LABEL org.opencontainers.image.revision="$MICALL_SOURCE_COMMIT"
++LABEL org.ottojung.micall.frozen-upstream-master="$MICALL_BASE_COMMIT"
++LABEL org.ottojung.micall.native-tool-image="$TOOL_IMAGE_ID"
++LABEL org.ottojung.micall.assembler="pehaplo"
++LABEL org.ottojung.micall.integration-mode="single-assembler-frozen-clinical"
++ENV MICALL_DENOVO_ASSEMBLER="pehaplo"
+diff --git a/assembler-bench/README.md b/assembler-bench/README.md
+new file mode 100644
+index 0000000..6005e25
+--- /dev/null
++++ b/assembler-bench/README.md
+@@ -0,0 +1,55 @@
++# PEHaplo assembler-only MiCall benchmark
++
++Exact upstream clinical MiCall master: 8458f9e5d34c39a6694b1fb6a40e055d7ce89553.
++The branch changes only the assembler integration, its test and its container
++recipe. It has no alternate assembler dispatch, no benchmark scoring, and no
++reference-informed assembly selection.
++
++The image reuses an immutable native-tool donor, but deletes the donor's
++MiCall package and application directory, then installs the entire clinical
++MiCall package and versions from this branch's uv.lock. The donor is not a
++qualified benchmark image. Build and test each final image once before any
++expensive sample benchmark. Record branch SHA, source tree, tool donor image ID,
++final image ID, and smoke-test results in a single immutable run manifest.
++
++## Command contract
++
++For each pair of reads the adapter runs, in a fresh scratch directory:
++
++```
++python /opt/pehaplo/pehaplo.py -f1 <R1.fastq> -f2 <R2.fastq> \
++  -l <72% of read length> -l1 <84% of read length> \
++  -r <read length> -correct no
++```
++
++The overlap percentages are scaled from PEHaplo's own README example for
++250 bp reads (`-l 180 -l1 210`). They are untuned experimental values, not a
++qualification claim, and must be reviewed before any pilot. The insert size,
++its standard deviation, duplicate filtering and thread count are omitted so
++the pinned pipeline uses its documented defaults (`2.5 * read length`, 100,
++keep all, single-threaded). The read length is measured from the paired FASTQ;
++mixed lengths are rejected because the pinned interface has one `-r` value.
++No SRC/MERC catalog, genome, reference, truth or evaluator input is passed.
++
++## Output contract
++
++- On exit 0, `Contigs.fa` must exist and is returned byte-for-byte. An empty
++  `Contigs.fa` is a legitimate zero-contig success.
++- On nonzero exit the adapter fails closed and returns no partial FASTA.
++- `Contigs_clipped.fa` and `PEG_nodes_sequences.fa` remain in the scratch
++  directory as diagnostics; they are never substituted for `Contigs.fa`.
++- Headers are not rewritten.
++
++## Prerequisites
++
++`python` (Python 2.7 in the image), `karect`, `sga`, `gt`, `Apsp` must be on
++PATH. The adapter checks them before launch because the pinned
++`apsp_overlap_clique.py` writes an empty `Contigs.fa` when Apsp cannot run,
++which is indistinguishable from a legitimate zero-contig assembly.
++
++## Status
++
++NONQUALIFYING / experimental only. No OCI image has been built: the pinned
++PEHaplo tree declares only an unversioned GPL and its Apsp component has no
++license statement, so a license decision is required before any image build
++or redistribution. No pilot has been run because no PX-ADMIT grant exists.
+diff --git a/micall/core/benchmark_assembler.py b/micall/core/benchmark_assembler.py
+new file mode 100644
+index 0000000..280023a
+--- /dev/null
++++ b/micall/core/benchmark_assembler.py
+@@ -0,0 +1,92 @@
++"""One fixed assembler per branch: no selector or reference dependency."""
++from pathlib import Path
++from shutil import rmtree, which
++from tempfile import mkdtemp
++import subprocess
++from micall.utils.work_dir import WorkDir
++
++
++ASSEMBLER = "pehaplo"
++OUTPUT_NAME = "Contigs.fa"
++SCRIPT = Path("/opt/pehaplo/pehaplo.py")
++REQUIRED_TOOLS = ("python", "karect", "sga", "gt", "Apsp")
++# Untuned nonqualifying values scaled from the upstream README example for
++# 250 bp reads (-l 180 -l1 210): 72% and 84% of read length. Review them
++# before any pilot; they are not a qualification claim.
++OVERLAP_PERCENT = 72
++OVERLAP_STAGE1_PERCENT = 84
++CORRECT = "no"
++
++
++def _uniform_read_length(first: Path, second: Path) -> int:
++    """Return the shared read length, rejecting mixed-length input.
++
++    The pinned pipeline takes one ``-r`` value for both mates, so silently
++    choosing the first read's length would misrepresent a mixed-length file.
++    """
++    length = None
++    for path in (first, second):
++        reads_in_file = 0
++        with path.open() as reads:
++            for line_number, line in enumerate(reads, 1):
++                if line_number % 4 != 2:
++                    continue
++                reads_in_file += 1
++                current = len(line.strip())
++                if length is None:
++                    length = current
++                elif current != length:
++                    raise ValueError(
++                        f"paired FASTQ has mixed read lengths: {length} "
++                        f"and {current} in {path}")
++        if not reads_in_file:
++            raise ValueError(f"paired FASTQ contains no reads in {path}")
++    return length
++
++
++def _require_tools() -> None:
++    """Fail before assembly when a pinned pipeline tool is unavailable.
++
++    ``apsp_overlap_clique.py`` writes an empty ``Contigs.fa`` when Apsp cannot
++    run, which is indistinguishable from a legitimate zero-contig result.
++    Checking the prerequisites keeps that silent failure out of the benchmark.
++    """
++    missing = [tool for tool in REQUIRED_TOOLS if which(tool) is None]
++    if missing:
++        raise RuntimeError(
++            "PEHaplo adapter prerequisites missing: " + ", ".join(missing))
++
++
++def assemble(first: Path, second: Path, seeds: Path | None) -> Path:
++    """Run the pinned PEHaplo pipeline with fixed, documented parameters.
++
++    ``seeds`` is accepted only for the common de novo bridge signature:
++    PEHaplo has no seed, reference, truth or evaluator argument.
++    """
++    _require_tools()
++    read_length = _uniform_read_length(first, second)
++    parent = WorkDir.get()
++    for leftover in parent.glob("assembly_*"):
++        rmtree(leftover, ignore_errors=True)
++    work = Path(mkdtemp(dir=parent, prefix="assembly_"))
++    output = work / OUTPUT_NAME
++    argv = ["python", str(SCRIPT),
++            "-f1", str(first), "-f2", str(second),
++            "-l", str(read_length * OVERLAP_PERCENT // 100),
++            "-l1", str(read_length * OVERLAP_STAGE1_PERCENT // 100),
++            "-r", str(read_length),
++            "-correct", CORRECT]
++    with (work / "assembler.log").open("wb") as log:
++        subprocess.run(argv, check=True, cwd=work, env=None,
++                       stdout=log, stderr=subprocess.STDOUT)
++    if not output.is_file():
++        raise RuntimeError("pehaplo completed without the expected FASTA")
++    if output.stat().st_size == 0:
++        # pehaplo.py always runs ``sga index Contigs.fa``; sga v0.10.15
++        # exits on an empty input file (index.cpp:351-356). An empty
++        # Contigs.fa is therefore a swallowed pipeline failure, not a
++        # legitimate zero-contig assembly, and must not be published.
++        raise RuntimeError(
++            "pehaplo produced an empty FASTA: zero contigs is a pipeline "
++            "failure, not a successful assembly")
++    return output
+diff --git a/micall/core/denovo.py b/micall/core/denovo.py
+index aa0ec4d..360b974 100644
+--- a/micall/core/denovo.py
++++ b/micall/core/denovo.py
+@@ -3,23 +3,13 @@ import argparse
+ import logging
+ from pathlib import Path
+ from typing import Optional
+-from csv import DictReader
+ from datetime import datetime
+ import shutil
+-from shutil import rmtree
+-from subprocess import PIPE, CalledProcessError, STDOUT
+-import subprocess
+-from tempfile import mkdtemp
+-
+-from Bio import SeqIO
+-from Bio.Seq import Seq
+-from Bio.SeqRecord import SeqRecord
+ 
+ from micall.utils.cache import cached
+ from micall.utils.work_dir import WorkDir
+ 
+ 
+-IVA = "iva"
+ logger = logging.getLogger(__name__)
+ 
+ 
+@@ -28,61 +18,15 @@ def count_fasta_sequences(file_path: Path) -> int:
+         return sum(1 for line in file if line.startswith(">"))
+ 
+ 
+-@cached("denovo[iva]")
++@cached("denovo[pehaplo]")
+ def run_subprocess(
+     fastq1: Path,
+     fastq2: Path,
+     merged_contigs_csv: Optional[Path],
+ ) -> Path:
+-    """
+-    Run IVA de novo assembly subprocess.
+-
+-    Uses work_dir from WorkDir dynamic scoping for temporary file storage.
+-    """
+-    # Get work_dir from dynamic scope - required to be set by caller
+-    work_dir = WorkDir.get()
+-
+-    old_tmp_dirs = work_dir.glob("assembly_*")
+-    for old_tmp_dir in old_tmp_dirs:
+-        rmtree(old_tmp_dir, ignore_errors=True)
+-
+-    tmp_dir = Path(mkdtemp(dir=work_dir, prefix="assembly_"))
+-
+-    joined_path = tmp_dir / "joined.fastq"
+-    subprocess.run(
+-        ["merge-mates", fastq1, fastq2, "--interleave", "-o", str(joined_path)],
+-        check=True,
+-        cwd=tmp_dir,
+-    )
+-    iva_out_path = tmp_dir / "iva_out"
+-    contigs_fasta_path = iva_out_path / "contigs.fasta"
+-    iva_args = [IVA, "--fr", str(joined_path), "-t", "2"]
+-    if merged_contigs_csv is not None:
+-        seeds_fasta_path = tmp_dir / "seeds.fasta"
+-        with open(seeds_fasta_path, "w") as seeds_fasta, \
+-             merged_contigs_csv.open() as merged_contigs_reader:
+-            SeqIO.write(
+-                (
+-                    SeqRecord(Seq(row["contig"]), f"seed-{i}", "", "")
+-                    for i, row in enumerate(DictReader(merged_contigs_reader))
+-                ),
+-                seeds_fasta,
+-                "fasta",
+-            )
+-            seeds_size = seeds_fasta.tell()
+-        if seeds_size > 0:
+-            iva_args.extend(["--contigs", str(seeds_fasta_path), "--make_new_seeds"])
+-    iva_args.append(str(iva_out_path))
+-    try:
+-        subprocess.run(iva_args, check=True, stdout=PIPE, stderr=STDOUT)
+-    except CalledProcessError as ex:
+-        output = ex.output and ex.output.decode("UTF8")
+-        if output != "Failed to make first seed. Cannot continue\n":
+-            logger.warning("iva failed to assemble.", exc_info=True)
+-            logger.warning(output)
+-        contigs_fasta_path.touch()
+-
+-    return contigs_fasta_path
++    """Execute the fixed PEHaplo assembler, not a runtime selector."""
++    from micall.core.benchmark_assembler import assemble
++    return assemble(fastq1, fastq2, merged_contigs_csv)
+ 
+ 
+ def denovo(
+diff --git a/micall/tests/test_benchmark_assembler.py b/micall/tests/test_benchmark_assembler.py
+new file mode 100644
+index 0000000..3af376a
+--- /dev/null
++++ b/micall/tests/test_benchmark_assembler.py
+@@ -0,0 +1,209 @@
++"""Assembler branch tests: fixed command, paired input and failure behavior."""
++from pathlib import Path
++import subprocess
++from unittest.mock import patch
++
++import pytest
++
++from micall.core import benchmark_assembler
++from micall.core.benchmark_assembler import (
++    OUTPUT_NAME,
++    SCRIPT,
++    assemble,
++)
++from micall.core.denovo import run_subprocess
++from micall.utils.work_dir import WorkDir
++
++
++READ_LENGTH = 150
++
++
++def sample_reads(tmp_path):
++    first, second = tmp_path / "R1.fastq", tmp_path / "R2.fastq"
++    for path, mate in ((first, 1), (second, 2)):
++        path.write_text(f"@sample/{mate}\n" + "ACGT" * 37 + "AC"
++                        + "\n+\n" + "I" * READ_LENGTH + "\n")
++    return first, second
++
++
++@pytest.fixture(autouse=True)
++def available_tools(monkeypatch):
++    monkeypatch.setattr(benchmark_assembler, "which",
++                        lambda tool: f"/usr/bin/{tool}")
++
++
++def test_only_fixed_assembler_is_invoked(tmp_path, monkeypatch):
++    first, second = sample_reads(tmp_path)
++    calls = []
++
++    def fake_run(argv, **kwargs):
++        calls.append((list(map(str, argv)), kwargs))
++        (Path(kwargs["cwd"]) / OUTPUT_NAME).write_text(">contig\nACGT\n")
++        return subprocess.CompletedProcess(argv, 0)
++
++    monkeypatch.setattr("micall.core.benchmark_assembler.subprocess.run",
++                        fake_run)
++    # No runtime selector: an inherited env var must not change the tool.
++    monkeypatch.setenv("MICALL_DENOVO_ASSEMBLER", "a-different-assembler")
++    with WorkDir.using(tmp_path):
++        output = assemble(first, second, None)
++    assert output.read_text() == ">contig\nACGT\n"
++    assert len(calls) == 1
++    argv, kwargs = calls[0]
++    assert argv == ["python", str(SCRIPT),
++                    "-f1", str(first), "-f2", str(second),
++                    "-l", "108", "-l1", "126", "-r", "150",
++                    "-correct", "no"]
++    assert kwargs["check"] is True
++    assert kwargs["env"] is None
++    assert kwargs["stdout"] is not None
++    assert Path(kwargs["cwd"]) == output.parent
++
++
++def test_reference_blind_paired_fastq_is_passed_directly(tmp_path, monkeypatch):
++    first, second = sample_reads(tmp_path)
++    observed = []
++
++    def fake_run(argv, **kwargs):
++        observed.extend(map(str, argv))
++        (Path(kwargs["cwd"]) / OUTPUT_NAME).write_text(">contig\nACGT\n")
++        return subprocess.CompletedProcess(argv, 0)
++
++    monkeypatch.setattr("micall.core.benchmark_assembler.subprocess.run",
++                        fake_run)
++    seeds = tmp_path / "consensus.csv"
++    with WorkDir.using(tmp_path):
++        assemble(first, second, seeds)
++    assert observed[0] == "python"
++    assert str(first) in observed and str(second) in observed
++    assert observed.index(str(first)) < observed.index(str(second))
++    # No seed, reference, truth or evaluator argument is constructed.
++    assert all(str(seeds) != arg for arg in observed)
++    for banned in ("--reference", "--ref", "--seeds", "--targets",
++                   "sra_run", "hxb2", "--genome", "truth", "evaluator"):
++        assert banned not in " ".join(observed).lower()
++
++
++def test_zero_contig_assembly_is_rejected(tmp_path, monkeypatch):
++    # pehaplo.py always runs ``sga index Contigs.fa`` and sga v0.10.15
++    # exits on an empty input file (index.cpp:351-356), so an empty
++    # Contigs.fa is a swallowed failure, not a legitimate success.
++    first, second = sample_reads(tmp_path)
++
++    def fake_run(argv, **kwargs):
++        (Path(kwargs["cwd"]) / OUTPUT_NAME).write_text("")
++
++    monkeypatch.setattr("micall.core.benchmark_assembler.subprocess.run",
++                        fake_run)
++    with WorkDir.using(tmp_path), pytest.raises(
++        RuntimeError, match="empty FASTA"
++    ):
++        assemble(first, second, None)
++
++
++def test_diagnostics_stay_beside_the_output(tmp_path, monkeypatch):
++    first, second = sample_reads(tmp_path)
++
++    def fake_run(argv, **kwargs):
++        work = Path(kwargs["cwd"])
++        (work / OUTPUT_NAME).write_text(">contig\nACGT\n")
++        (work / "Contigs_clipped.fa").write_text(">clipped\nACGT\n")
++        (work / "PEG_nodes_sequences.fa").write_text(">node\nACGT\n")
++
++    monkeypatch.setattr("micall.core.benchmark_assembler.subprocess.run",
++                        fake_run)
++    with WorkDir.using(tmp_path):
++        output = assemble(first, second, None)
++    assert (output.parent / "Contigs_clipped.fa").is_file()
++    assert (output.parent / "PEG_nodes_sequences.fa").is_file()
++
++
++def test_missing_fasta_is_rejected(tmp_path, monkeypatch):
++    first, second = sample_reads(tmp_path)
++
++    def fake_run(argv, **kwargs):
++        return subprocess.CompletedProcess(argv, 0)
++
++    monkeypatch.setattr("micall.core.benchmark_assembler.subprocess.run",
++                        fake_run)
++    with WorkDir.using(tmp_path), pytest.raises(
++        RuntimeError, match="without the expected FASTA"
++    ):
++        assemble(first, second, None)
++
++
++def test_failed_assembler_does_not_fabricate_success(tmp_path, monkeypatch):
++    first, second = sample_reads(tmp_path)
++
++    def fake_run(argv, **kwargs):
++        raise subprocess.CalledProcessError(7, argv)
++
++    monkeypatch.setattr("micall.core.benchmark_assembler.subprocess.run",
++                        fake_run)
++    with WorkDir.using(tmp_path), pytest.raises(
++        subprocess.CalledProcessError
++    ):
++        assemble(first, second, None)
++
++
++def test_missing_apsp_is_rejected_before_assembly(tmp_path, monkeypatch):
++    first, second = sample_reads(tmp_path)
++    monkeypatch.setattr(
++        benchmark_assembler, "which",
++        lambda tool: None if tool == "Apsp" else f"/usr/bin/{tool}")
++    called = []
++    monkeypatch.setattr(benchmark_assembler.subprocess, "run",
++                        lambda *args, **kwargs: called.append(args))
++    with WorkDir.using(tmp_path), pytest.raises(RuntimeError, match="Apsp"):
++        assemble(first, second, None)
++    assert called == []
++
++
++def test_mixed_read_lengths_are_rejected(tmp_path):
++    first, second = sample_reads(tmp_path)
++    second.write_text("@sample/2\n" + "ACGT" * 20 + "\n+\n" + "I" * 80 + "\n")
++    with WorkDir.using(tmp_path), pytest.raises(
++        ValueError, match="mixed read lengths"
++    ):
++        assemble(first, second, None)
++
++
++def test_empty_input_is_rejected(tmp_path):
++    first, second = tmp_path / "R1.fastq", tmp_path / "R2.fastq"
++    first.write_text("")
++    second.write_text("")
++    with WorkDir.using(tmp_path), pytest.raises(
++        ValueError, match="contains no reads"
++    ):
++        assemble(first, second, None)
++
++
++def test_one_empty_mate_is_rejected(tmp_path):
++    first, second = sample_reads(tmp_path)
++    second.write_text("")
++    with WorkDir.using(tmp_path), pytest.raises(
++        ValueError, match="contains no reads"
++    ):
++        assemble(first, second, None)
++
++
++def test_denovo_bridge_calls_only_the_fixed_assembler(tmp_path):
++    first, second = sample_reads(tmp_path)
++    with patch.object(benchmark_assembler, "assemble",
++                      return_value=tmp_path / "contigs.fasta") as fixed, \
++            patch.dict("os.environ", {"MICALL_DENOVO_ASSEMBLER": "other"}):
++        result = run_subprocess(first, second, None)
++    assert result == tmp_path / "contigs.fasta"
++    fixed.assert_called_once_with(first, second, None)
++
++
++def test_no_runtime_selector_or_reference_module_in_source():
++    root = Path(__file__).resolve().parents[1]
++    denovo = (root / "core" / "denovo.py").read_text()
++    adapter = (root / "core" / "benchmark_assembler.py").read_text()
++    assert "assembler_dispatch" not in denovo
++    assert "os.environ" not in denovo
++    assert "MICALL_DENOVO_ASSEMBLER" not in denovo
++    assert "assembler_dispatch" not in adapter
++    assert "os.environ" not in adapter
++    assert 'ASSEMBLER = "pehaplo"' in adapter
+diff --git a/micall/tests/test_denovo.py b/micall/tests/test_denovo.py
+index 05c56dc..cf69146 100644
+--- a/micall/tests/test_denovo.py
++++ b/micall/tests/test_denovo.py
+@@ -21,6 +21,7 @@ def normalize_fasta(content: str) -> str:
+ 
+ 
+ @mark.iva()  # skip with -k-iva
++@mark.skip(reason="IVA-only golden assembly; this branch fixes pehaplo as its assembler")
+ def test_denovo_iva(tmpdir, hcv_db):
+     tmpdir = Path(tmpdir)
+     microtest_path = Path(__file__).parent / 'microtest'

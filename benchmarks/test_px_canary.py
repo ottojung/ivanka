@@ -14,6 +14,10 @@ from assembler_bench import px_canary
 _REPO = Path(__file__).resolve().parent.parent
 CANARY = _REPO / "benchmarks/exploratory_builds/frozen_unicycler_canary_plan.json"
 LINEAGE = _REPO / "benchmarks/exploratory_builds/frozen_unicycler_lineage.json"
+TADPOLE_CANARY = (_REPO / "benchmarks/exploratory_builds"
+                  / "frozen_tadpole_canary_plan.json")
+TADPOLE_LINEAGE = (_REPO / "benchmarks/exploratory_builds"
+                   / "frozen_tadpole_lineage.json")
 
 
 class FakeCase:
@@ -42,6 +46,14 @@ class FakeSource:
         return list(self._cases[cohort])
 
 
+def write_receipt_index(root, entries=None):
+    """The canonical pool receipt index the canary selection must read."""
+    receipts = Path(root) / "receipts"
+    receipts.mkdir(parents=True, exist_ok=True)
+    (receipts / "index.json").write_text(json.dumps(
+        {"schema": px_canary.sched.INDEX_SCHEMA, "entries": entries or {}}))
+
+
 class TestCanaryPlan(unittest.TestCase):
     def setUp(self):
         self.plan = px_canary.load_plan(CANARY, lineage_path=LINEAGE)
@@ -66,6 +78,32 @@ class TestCanaryPlan(unittest.TestCase):
             handle.flush()
             with self.assertRaises(px_canary.CanaryError):
                 px_canary.load_plan(CANARY, lineage_path=handle.name)
+
+    def test_tadpole_plan_binds_the_rebuilt_lineage(self):
+        # The frozen Tadpole packet is plan-only, but every identity an admitted
+        # run would use must already bind to the lineage the window attested.
+        plan = px_canary.load_plan(TADPOLE_CANARY,
+                                   lineage_path=TADPOLE_LINEAGE)
+        self.assertEqual(px_canary.tool_name(plan), "tadpole")
+        lineage = json.loads(TADPOLE_LINEAGE.read_text())
+        attested = lineage["attested_build"]
+        self.assertEqual(plan["final_image_id"], attested["final_image_id"])
+        self.assertEqual(plan["image_tag"], attested["final_image_tag"])
+        self.assertEqual(plan["donor_image_sha256"],
+                         attested["donor_image_sha256"])
+        self.assertEqual(plan["tool_script_sha256"],
+                         lineage["tool_script_sha256"])
+
+    def test_tadpole_lineage_drift_is_rejected(self):
+        lineage = json.loads(TADPOLE_LINEAGE.read_text())
+        lineage["attested_build"]["final_image_tag"] = \
+            "localhost/ivanka-exploratory-tadpole:stale"
+        with tempfile.NamedTemporaryFile("w", suffix=".json") as handle:
+            json.dump(lineage, handle)
+            handle.flush()
+            with self.assertRaisesRegex(px_canary.CanaryError,
+                                        "image tag drifted"):
+                px_canary.load_plan(TADPOLE_CANARY, lineage_path=handle.name)
 
     def _tool_packet(self):
         """A second tool's packet: identities named by the plan, no donor."""
@@ -254,6 +292,7 @@ class TestCanaryPlan(unittest.TestCase):
     def test_contract_selection_prefers_a_verifiable_prior_failure(self):
         root = Path(self.tmp.name) / "pool"
         (root / "receipts" / "attempts").mkdir(parents=True)
+        write_receipt_index(root)
         physical = [FakeCase("PX-R%03d" % i, "physical", self.tmp.name)
                     for i in (1, 2, 3, 4)]
         synthetic = [FakeCase("PX-H%03d" % i, "synthetic", self.tmp.name)
@@ -349,6 +388,7 @@ class TestCanaryPlan(unittest.TestCase):
     def test_untouched_case_skips_a_dangling_receipt_symlink(self):
         root = Path(self.tmp.name) / "dangling-pool"
         (root / "receipts" / "attempts").mkdir(parents=True)
+        write_receipt_index(root)
         first = FakeCase("PX-H001", "synthetic", self.tmp.name)
         second = FakeCase("PX-H002", "synthetic", self.tmp.name)
         (root / "receipts" / "unicycler-synthetic-PX-H001.json").symlink_to(
@@ -356,6 +396,209 @@ class TestCanaryPlan(unittest.TestCase):
         self.assertEqual(
             px_canary._untouched_case([first, second], root,
                                       "unicycler").alias, "PX-H002")
+
+    def test_untouched_case_refuses_when_the_receipt_index_is_unavailable(self):
+        # A lost or binned receipts tree must not make every case look
+        # untouched: the "first untouched" claim needs the canonical index.
+        root = Path(self.tmp.name) / "no-index-pool"
+        (root / "receipts" / "attempts").mkdir(parents=True)
+        case = FakeCase("PX-H001", "synthetic", self.tmp.name)
+        with self.assertRaisesRegex(px_canary.CanaryError,
+                                    "receipt index is unavailable"):
+            px_canary._untouched_case([case], root, "tadpole")
+
+    def test_untouched_case_refuses_an_invalid_receipt_index(self):
+        root = Path(self.tmp.name) / "invalid-index-pool"
+        (root / "receipts").mkdir(parents=True)
+        case = FakeCase("PX-H001", "synthetic", self.tmp.name)
+        for content in ("not json", json.dumps({"schema": "wrong",
+                                                "entries": {}}),
+                        json.dumps({"schema": px_canary.sched.INDEX_SCHEMA,
+                                    "entries": []}),
+                        json.dumps([]), json.dumps(None)):
+            with self.subTest(content=content):
+                (root / "receipts" / "index.json").write_text(content)
+                with self.assertRaisesRegex(px_canary.CanaryError,
+                                            "receipt index is invalid"):
+                    px_canary._untouched_case([case], root, "tadpole")
+
+    def test_untouched_case_honours_the_index_without_a_receipt_file(self):
+        # The index is the canonical history: an entry there is a measurement
+        # even when the individual receipt file is no longer on disk.
+        root = Path(self.tmp.name) / "indexed-pool"
+        (root / "receipts" / "attempts").mkdir(parents=True)
+        first = FakeCase("PX-H001", "synthetic", self.tmp.name)
+        second = FakeCase("PX-H002", "synthetic", self.tmp.name)
+        identifier = px_canary.sched.receipt_id(
+            dict(tool_id="tadpole", cohort="synthetic", alias="PX-H001"))
+        write_receipt_index(root, {identifier: "f" * 64})
+        self.assertEqual(
+            px_canary._untouched_case([first, second], root,
+                                      "tadpole").alias, "PX-H002")
+        with self.assertRaisesRegex(px_canary.CanaryError,
+                                    "no untouched synthetic case"):
+            px_canary._untouched_case([first], root, "tadpole")
+
+    def test_untouched_case_fails_closed_when_every_case_is_measured(self):
+        # A fully measured tool has no unspent synthetic case (the current
+        # Tadpole admission blocker). The contract must refuse rather than
+        # reuse a measured receipt or a retry history for a canary.
+        root = Path(self.tmp.name) / "measured-pool"
+        (root / "receipts" / "attempts").mkdir(parents=True)
+        write_receipt_index(root)
+        case = FakeCase("PX-H001", "synthetic", self.tmp.name)
+        receipt = root / "receipts" / "unicycler-synthetic-PX-H001.json"
+        attempt = (root / "receipts" / "attempts"
+                   / "unicycler-synthetic-PX-H001.attempt-001.json")
+        for record in (receipt, attempt):
+            with self.subTest(record=record.name):
+                record.write_text("{}")
+                with self.assertRaisesRegex(px_canary.CanaryError,
+                                            "no untouched synthetic case"):
+                    px_canary._untouched_case([case], root, "unicycler")
+                record.unlink()
+
+    def _measure(self, root, tool, case, *, outcome="success",
+                 image="b" * 64):
+        """Publish one real prior receipt and index it canonically."""
+        receipt = (Path(root) / "receipts"
+                   / ("%s-%s-%s.json" % (tool, case.cohort, case.alias)))
+        receipt.parent.mkdir(parents=True, exist_ok=True)
+        receipt.write_text(json.dumps({"outcome": outcome,
+                                       "image_sha256": image}))
+        digest = px_canary._sha256(receipt)
+        index = Path(root) / "receipts" / "index.json"
+        data = json.loads(index.read_text())
+        data["entries"][px_canary.sched.receipt_id(
+            dict(tool_id=tool, cohort=case.cohort, alias=case.alias))] = digest
+        index.write_text(json.dumps(data))
+        return receipt, digest
+
+    def test_synthetic_selection_policy_is_validated(self):
+        self.assertEqual(px_canary.synthetic_selection(self.plan),
+                         px_canary.FIRST_UNTOUCHED)
+        document = copy.deepcopy(self.plan)
+        document["synthetic_case_selection"] = px_canary.CANONICAL_REUSE
+        with tempfile.NamedTemporaryFile("w", suffix=".json") as handle:
+            json.dump(document, handle)
+            handle.flush()
+            loaded = px_canary.load_plan(handle.name, lineage_path=LINEAGE)
+        self.assertEqual(px_canary.synthetic_selection(loaded),
+                         px_canary.CANONICAL_REUSE)
+        document["synthetic_case_selection"] = "reuse-anything"
+        with tempfile.NamedTemporaryFile("w", suffix=".json") as handle:
+            json.dump(document, handle)
+            handle.flush()
+            with self.assertRaisesRegex(px_canary.CanaryError,
+                                        "not a known policy"):
+                px_canary.load_plan(handle.name, lineage_path=LINEAGE)
+
+    def test_canonical_reuse_is_ordered_by_source_identity_not_outcome(self):
+        root = Path(self.tmp.name) / "reuse-pool"
+        (root / "receipts" / "attempts").mkdir(parents=True)
+        write_receipt_index(root)
+        first = FakeCase("PX-H001", "synthetic", self.tmp.name)
+        second = FakeCase("PX-H002", "synthetic", self.tmp.name)
+        _receipt, second_digest = self._measure(root, "unicycler", second)
+        self.assertEqual(
+            px_canary._measured_case([first, second], root,
+                                     "unicycler")[0].alias, "PX-H002")
+        _receipt, first_digest = self._measure(root, "unicycler", first,
+                                              outcome="failure")
+        case, prior = px_canary._measured_case([first, second], root,
+                                               "unicycler")
+        # PX-H001 is chosen although PX-H002 succeeded: outcome is not a key.
+        self.assertEqual(case.alias, "PX-H001")
+        self.assertEqual(prior["prior_receipt_sha256"], first_digest)
+        self.assertEqual(prior["prior_receipt_outcome"], "failure")
+
+    def test_canonical_reuse_refuses_a_pool_with_no_measurement(self):
+        root = Path(self.tmp.name) / "unmeasured-pool"
+        (root / "receipts" / "attempts").mkdir(parents=True)
+        write_receipt_index(root)
+        with self.assertRaisesRegex(px_canary.CanaryError,
+                                    "no measured synthetic case"):
+            px_canary._measured_case(
+                [FakeCase("PX-H001", "synthetic", self.tmp.name)], root,
+                "unicycler")
+
+    def test_canonical_reuse_evidence_records_the_prior_receipt(self):
+        root = Path(self.tmp.name) / "reuse-evidence-pool"
+        (root / "receipts" / "attempts").mkdir(parents=True)
+        write_receipt_index(root)
+        case = FakeCase("PX-H001", "synthetic", self.tmp.name)
+        _receipt, digest = self._measure(root, "unicycler", case,
+                                         outcome="success", image="b" * 64)
+        evidence = px_canary.selection_evidence(
+            {"synthetic": case}, root=root, tool="unicycler",
+            prior_image="a" * 64,
+            synthetic_selection=px_canary.CANONICAL_REUSE)["synthetic"]
+        self.assertEqual(evidence["selection"], "reused_measured_synthetic")
+        self.assertEqual(evidence["prior_receipt_sha256"], digest)
+        self.assertEqual(evidence["prior_receipt_outcome"], "success")
+        self.assertEqual(evidence["prior_image_sha256"], "b" * 64)
+        self.assertIsNone(evidence["original_failed_receipt_sha256"])
+        self.assertIsNone(evidence["original_image_sha256"])
+
+    def test_admission_records_reused_measured_synthetic(self):
+        root = Path(self.tmp.name) / "reuse-admission-pool"
+        (root / "receipts" / "attempts").mkdir(parents=True)
+        write_receipt_index(root)
+        synthetic = self.cases["synthetic"]
+        prior_receipt, prior_digest = self._measure(
+            root, "unicycler", synthetic, outcome="success")
+        physical = self.cases["physical"]
+        physical_receipt = (root / "receipts"
+                            / "unicycler-physical-PX-R001.json")
+        physical_receipt.write_text('{"prior": "failed physical"}')
+        plan = copy.deepcopy(self.plan)
+        plan["synthetic_case_selection"] = px_canary.CANONICAL_REUSE
+        baseline = Path(self.tmp.name) / "reuse-baseline.json"
+        baseline.write_text(json.dumps({"root": str(root)}))
+        results = Path(self.tmp.name) / "reuse-results"
+        seen = []
+
+        def operate(_registry, _baseline, tool, mode, argv, _reserve):
+            seen.append((tool, mode, list(argv)))
+            return {"status": "finished"}
+
+        def verify(_root, arm):
+            case = {"PX-R001": physical,
+                    "PX-H001": synthetic}[arm["alias"]]
+            return {"outcome": "failure", "image_sha256": "a" * 64,
+                    "source_commit": "c" * 40, "adapter_commit": "d" * 40,
+                    "input_sha256": case.input_hashes()}
+
+        with mock.patch.object(px_canary, "_prior_binding",
+                               return_value=("a" * 64, "c" * 40, "d" * 40)), \
+                mock.patch.object(px_canary, "_arm",
+                                  side_effect=lambda _r, _t, case: {
+                                      "alias": case.alias}), \
+                mock.patch.object(px_canary.sched, "verify_receipt",
+                                  side_effect=verify):
+            receipts = px_canary.admission(
+                plan, "registry", baseline,
+                FakeSource({"physical": [physical],
+                            "synthetic": [synthetic]}), results,
+                lineage_path=LINEAGE, operate=operate,
+                container_names={"physical": "px-p",
+                                 "synthetic": "px-s"})
+        self.assertEqual(len(seen), 2)
+        record = json.loads((results / "results-synthetic"
+                             / "canary-receipt.json").read_text())
+        self.assertEqual(receipts["synthetic"]["selection"],
+                         "reused_measured_synthetic")
+        self.assertEqual(record["selection"], "reused_measured_synthetic")
+        self.assertEqual(record["selection_evidence"]["prior_receipt_sha256"],
+                         prior_digest)
+        self.assertEqual(record["selection_evidence"]["prior_receipt_outcome"],
+                         "success")
+        # Reuse reads the prior case; it never rewrites its receipt or index.
+        self.assertEqual(px_canary._sha256(prior_receipt), prior_digest)
+        index = json.loads((root / "receipts" / "index.json").read_text())
+        self.assertEqual(index["entries"][px_canary.sched.receipt_id(
+            dict(tool_id="unicycler", cohort="synthetic",
+                 alias=synthetic.alias))], prior_digest)
 
     def test_render_is_the_guarded_foreground_command(self):
         argv = px_canary.render(self.plan, self.cases["physical"],
@@ -463,6 +706,7 @@ class TestCanaryPlan(unittest.TestCase):
     def _admission(self, results, operate, evidence):
         baseline = Path(self.tmp.name) / "baseline.json"
         baseline.write_text(json.dumps({"root": self.tmp.name}))
+        write_receipt_index(self.tmp.name)
         binding = ("a" * 64, "c" * 40, "d" * 40)
         with mock.patch.object(px_canary, "_prior_binding",
                                return_value=binding), \
@@ -672,6 +916,7 @@ class TestCanaryPlan(unittest.TestCase):
                              "synthetic": [first, second]})
         baseline = Path(self.tmp.name) / "baseline.json"
         baseline.write_text(json.dumps({"root": self.tmp.name}))
+        write_receipt_index(self.tmp.name)
         operated = []
 
         def operate(registry, baseline, tool, mode, argv, reserve):

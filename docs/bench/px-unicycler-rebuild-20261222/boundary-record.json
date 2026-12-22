@@ -1,0 +1,28 @@
+{
+ "active_leases": [],
+ "adapter_commit": "5ad7874fe193043fa378063efc123018bff546da",
+ "adapter_recipe_sha256": "d3c59d9c3084ef87b976cc5076b57a5f934fb9f454559d065d317a6ee7952085",
+ "at_utc": "2026-12-22T16:47:54Z",
+ "budget_active_job": null,
+ "canary_included": false,
+ "check_only_sha256": "696f3c027e7f2b08e60ed7a73900d3ca16ae73e510abe74a6238799a52002b07",
+ "decision": "PX-B-SYNTHETIC-CANARY-20261222",
+ "donor_recipe_sha256": "6f6c74af1334f7cad201ae0f7903194820759a966bfc825db4fec35d8a4e995c",
+ "epoch_id": "pxb-maintenance-20261222T1530Z",
+ "grant": "PX-B-ADMIT-20261222-01",
+ "host": "marceline-dev",
+ "lock_holder_pid": 2829217,
+ "lock_probe": "exclusive",
+ "owner": "pxb-maintenance",
+ "p1_boundary_claim_present": false,
+ "packet_sha256": "0c66b800b8abf6ae78dc7f535bffe44ddec8d1454285faba913d48ea63d581f4",
+ "parent_image": {
+  "digest": "sha256:52e6bed1b52e2cb4c21cdde850b86e82caa96f05b82271978e9cae34305d5eff",
+  "id": "da795bbdbfbdd3c735c59d0ee008dae1781c68268b24298235e6b2cfe50a23ad"
+ },
+ "schema": "ivanka.px.exclusive-window.v1",
+ "stop_sha256": "640e00840287f0233e884da54eaf87840bb25f109f8db34acb644e876184a4e0",
+ "stop_token": "pxb-maintenance",
+ "supervisor_holding_lock": false,
+ "window_id": "px-b-maintenance-20261222T1530Z"
+}

@@ -496,12 +496,12 @@ def remove_visuals(arm):
     """Remove plots from a completed arm, including failed executions.
 
     Walk nested diagnostic folders without following symlinks. A visual-named
-    symlink is unlinked itself; its target may be shared evidence outside the
-    arm and is never read or removed. Allocated bytes count only files without
-    another hard link, matching prune_unlisted. Directories left empty by this
-    removal are pruned. Never remove scientific CSV/FASTA/JSON evidence or
-    touch files outside the arm. The caller must wait until the container has
-    terminated.
+    symlink, including one that names a directory, is unlinked itself; its
+    target may be shared evidence outside the arm and is never read or
+    removed. Allocated bytes count only files without another hard link,
+    matching prune_unlisted. Directories left empty by this removal are
+    pruned. Never remove scientific CSV/FASTA/JSON evidence or touch files
+    outside the arm. The caller must wait until the container has terminated.
     """
     arm = Path(arm)
     if arm.is_symlink() or not arm.is_dir():
@@ -514,8 +514,18 @@ def remove_visuals(arm):
     # Walk the resolved root so every recorded parent compares canonically
     # with it even when the caller passed a relative arm path.
     for parent, dirs, files in os.walk(root, followlinks=False):
-        dirs[:] = [name for name in dirs
-                   if not (Path(parent) / name).is_symlink()]
+        for name in list(dirs):
+            path = Path(parent) / name
+            if not path.is_symlink():
+                continue
+            # Never traverse a symlinked directory. A visual-named one is
+            # unlinked like any other visual; its target stays untouched.
+            dirs.remove(name)
+            if path.suffix.lower() not in VISUAL_EXTENSIONS:
+                continue
+            path.unlink()
+            removed_links += 1
+            touched.add(path.parent)
         for name in files:
             path = Path(parent) / name
             if path.suffix.lower() not in VISUAL_EXTENSIONS:

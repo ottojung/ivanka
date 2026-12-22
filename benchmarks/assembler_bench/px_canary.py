@@ -7,7 +7,9 @@ worker lock by itself: execution is delegated to
 ``BlockingIOError`` while the shared pool holds the lock and creates nothing
 on that path. The module binds a committed canary plan to its frozen lineage,
 selects cases under the same contract a later registry migration verifies (a
-prior failed physical case and the first untouched synthetic case), renders
+prior failed physical case and the first untouched synthetic case) unless a
+plan explicitly opts into the deterministic measured-case reuse policy
+described below, renders
 the exact guarded Podman argv and records the launcher state that an admitted
 run returns. A canary receipt is execution evidence, not a
 ``px_candidate_pilots`` record: registry migration still requires the pilot
@@ -43,6 +45,12 @@ RAM_LIMIT = pilot.RAM_LIMIT
 # list; its schema is the only one allowed to omit lineage_identity_fields.
 LEGACY_SCHEMA = "ivanka.exploratory.frozen-unicycler-canary.v1"
 LEGACY_IDENTITY_FIELDS = ("spades_core_sha256", "cpp_functions_sha256")
+# The default is the replacement contract the registry migration verifies.
+# A plan may explicitly opt into deterministic reuse for a tool whose whole
+# synthetic cohort is already measured; the choice never consults an outcome.
+FIRST_UNTOUCHED = "first_untouched"
+CANONICAL_REUSE = "canonical_reuse"
+SYNTHETIC_SELECTIONS = (FIRST_UNTOUCHED, CANONICAL_REUSE)
 
 
 class CanaryError(ValueError):
@@ -95,6 +103,20 @@ def _identity_fields(plan):
     return tuple(fields)
 
 
+def synthetic_selection(plan):
+    """The plan's declared synthetic-case policy, defaulting to the contract.
+
+    ``first_untouched`` is the replacement contract a registry migration
+    verifies. ``canonical_reuse`` is an explicit, opt-in policy for a fully
+    measured tool: the first canonical synthetic case is reused, selected by
+    source-identity order alone, never by an outcome, score or truth.
+    """
+    value = plan.get("synthetic_case_selection", FIRST_UNTOUCHED)
+    _require(value in SYNTHETIC_SELECTIONS,
+             "canary synthetic case selection is not a known policy")
+    return value
+
+
 def load_plan(path, *, lineage_path):
     """Read one canary plan and bind every identity to its frozen lineage."""
     plan = json.loads(Path(path).read_text())
@@ -115,6 +137,7 @@ def load_plan(path, *, lineage_path):
              "canary must not consume truth or hidden evidence")
     _require(plan.get("canaries") == {"physical": 1, "synthetic": 1},
              "exactly one canary per cohort is the bounded plan")
+    synthetic_selection(plan)
     _require(plan.get("pilot_registry_names_this_image") is False,
              "a canary plan must record that the registry does not name it")
     _require(plan.get("max_sampled_process_tree_rss_bytes") == RAM_LIMIT,
@@ -178,19 +201,25 @@ def _bind_lineage(plan, lineage):
 
 
 def select_cases(source, *, root, tool, prior_image, source_commit,
-                 adapter_commit):
-    """Select the two canary cases under the replacement contract.
+                 adapter_commit, synthetic_selection=FIRST_UNTOUCHED):
+    """Select the two canary cases under the declared synthetic policy.
 
     The physical canary is the first canonical case with a verifiable *failed*
     receipt on the image, source and adapter being replaced, bound to that
-    case's exact read-pair hashes. The synthetic canary is the first canonical
-    case with no receipt and no attempt record at all, so the "first
-    untouched" claim is true when it is recorded.
+    case's exact read-pair hashes. Under the default replacement contract the
+    synthetic canary is the first canonical case with no receipt and no
+    attempt record at all, so the "first untouched" claim is true when it is
+    recorded. Under the explicit ``canonical_reuse`` policy the first
+    canonical synthetic case already measured for the tool is reused instead;
+    that policy exists only for a fully measured tool and records the prior
+    receipt rather than pretending the case is untouched.
 
     ``CohortSource`` stores cases in sorted source-identity order and assigns
     canonical one-based aliases in that same order, so iteration is never
     ordered by score, truth or prior outcome.
     """
+    _require(synthetic_selection in SYNTHETIC_SELECTIONS,
+             "canary synthetic case selection is not a known policy")
     selected = {}
     for cohort in COHORTS:
         cases = source.cases(cohort)
@@ -198,6 +227,8 @@ def select_cases(source, *, root, tool, prior_image, source_commit,
         if cohort == "physical":
             case = _prior_failure_case(cases, root, tool, prior_image,
                                        source_commit, adapter_commit)
+        elif synthetic_selection == CANONICAL_REUSE:
+            case, _prior = _measured_case(cases, root, tool)
         else:
             case = _untouched_case(cases, root, tool)
         _require(case.cohort == cohort and ALIAS.fullmatch(case.alias),
@@ -240,23 +271,107 @@ def _attempts(root, tool, case):
             receipts / "attempts" / stem)
 
 
+def _receipt_index(root):
+    """The canonical receipt index, required before a case is called untouched.
+
+    ``px_cohort_scheduler._load_index`` treats a missing index as an empty
+    history for historical pools. That is not safe for selection: when the
+    receipts tree is unavailable (a lost or binned store), every case would
+    look untouched and the recorded "first untouched" reason would be false.
+    """
+    path = sched.index_path(root)
+    try:
+        raw = path.read_bytes()
+    except OSError as exc:
+        raise CanaryError("PX receipt index is unavailable; cannot prove a "
+                          "case untouched") from exc
+    try:
+        data = json.loads(raw)
+    except ValueError as exc:
+        raise CanaryError("PX receipt index is invalid; cannot prove a case "
+                          "untouched") from exc
+    if (not isinstance(data, dict)
+            or data.get("schema") != sched.INDEX_SCHEMA
+            or not isinstance(data.get("entries"), dict)):
+        raise CanaryError("PX receipt index is invalid; cannot prove a case "
+                          "untouched")
+    return data["entries"]
+
+
 def _untouched_case(cases, root, tool):
+    entries = _receipt_index(root)
     for case in cases:
+        identifier = sched.receipt_id(dict(tool_id=tool, cohort=case.cohort,
+                                          alias=case.alias))
         receipt, attempts = _attempts(root, tool, case)
-        if (not receipt.exists() and not receipt.is_symlink()
+        if (identifier not in entries
+                and not receipt.exists() and not receipt.is_symlink()
                 and not any(attempts.parent.glob(
                     attempts.name + ".attempt-*.json"))):
             return case
     raise CanaryError("no untouched synthetic case for " + tool)
 
 
-def selection_evidence(selected, *, root, tool, prior_image):
+def _prior_measurement(root, tool, case, entries):
+    """The recorded prior measurement of one case, or None when unmeasured.
+
+    The canonical index is the history of record. When it names the case but
+    the receipt file is gone, the measurement is still real and its outcome is
+    honestly unavailable. When the receipt is readable it must match the index
+    digest, and its outcome and image are recorded for the reuse rationale.
+    """
+    identifier = sched.receipt_id(dict(tool_id=tool, cohort=case.cohort,
+                                      alias=case.alias))
+    receipt, attempts = _attempts(root, tool, case)
+    indexed = entries.get(identifier)
+    if indexed is None and not receipt.is_file():
+        return None
+    record = {
+        "prior_receipt_sha256": indexed,
+        "prior_receipt_outcome": None,
+        "prior_image_sha256": None,
+        "prior_attempts": sorted(path.name for path in attempts.parent.glob(
+            attempts.name + ".attempt-*.json")),
+    }
+    if receipt.is_file() and not receipt.is_symlink():
+        raw = receipt.read_bytes()
+        digest = hashlib.sha256(raw).hexdigest()
+        if indexed is not None:
+            _require(digest == indexed, "measured synthetic receipt changed")
+        record["prior_receipt_sha256"] = indexed or digest
+        data = json.loads(raw)
+        record["prior_receipt_outcome"] = data.get("outcome")
+        record["prior_image_sha256"] = data.get("image_sha256")
+    return record
+
+
+def _measured_case(cases, root, tool):
+    """The first canonical case already measured for the tool, with its prior.
+
+    Selection is by source-identity order alone: no outcome, score, truth or
+    attempt count participates. This is only reachable through an explicit
+    plan policy, never by default.
+    """
+    entries = _receipt_index(root)
+    for case in cases:
+        prior = _prior_measurement(root, tool, case, entries)
+        if prior is not None:
+            return case, prior
+    raise CanaryError("no measured synthetic case for " + tool)
+
+
+def selection_evidence(selected, *, root, tool, prior_image,
+                       synthetic_selection=FIRST_UNTOUCHED):
     """The recorded reason for each selected case, never inferred later.
 
     The physical receipt is verified again here instead of trusting the
     earlier selection: if a concurrent retry changed it, this fails closed
     rather than naming a receipt that no longer records the failed attempt.
     """
+    _require(synthetic_selection in SYNTHETIC_SELECTIONS,
+             "canary synthetic case selection is not a known policy")
+    entries = (_receipt_index(root)
+               if synthetic_selection == CANONICAL_REUSE else None)
     evidence = {}
     for cohort, case in selected.items():
         receipt, _ = _attempts(root, tool, case)
@@ -276,6 +391,12 @@ def selection_evidence(selected, *, root, tool, prior_image):
             record["selection"] = "prior_failed_physical"
             record["original_failed_receipt_sha256"] = sched.sha256_file(receipt)
             record["original_image_sha256"] = verified["image_sha256"]
+        elif synthetic_selection == CANONICAL_REUSE:
+            prior = _prior_measurement(root, tool, case, entries)
+            _require(prior is not None,
+                     "reused synthetic case is not measured")
+            record["selection"] = "reused_measured_synthetic"
+            record.update(prior)
         evidence[cohort] = record
     return evidence
 
@@ -399,6 +520,7 @@ def admission(plan, registry, baseline, source, results_root, *,
              "a canary plan must record that the registry does not name it")
     _bind_lineage(plan, json.loads(Path(lineage_path).read_text()))
     tool = tool_name(plan)
+    policy = synthetic_selection(plan)
     root = Path(json.loads(Path(baseline).read_text())["root"])
     prior_image, source_commit, adapter_commit = _prior_binding(
         registry, tool, canary_image=plan["final_image_sha256"])
@@ -406,9 +528,11 @@ def admission(plan, registry, baseline, source, results_root, *,
     cases = select_cases(source, root=root, tool=tool,
                          prior_image=prior_image,
                          source_commit=source_commit,
-                         adapter_commit=adapter_commit)
+                         adapter_commit=adapter_commit,
+                         synthetic_selection=policy)
     rationale = selection_evidence(cases, root=root, tool=tool,
-                                   prior_image=prior_image)
+                                   prior_image=prior_image,
+                                   synthetic_selection=policy)
     pending = []
     for cohort in COHORTS:
         if cohort == "synthetic":
@@ -416,11 +540,17 @@ def admission(plan, registry, baseline, source, results_root, *,
             # synthetic case chosen up front may be touched meanwhile.
             # Re-select immediately before the run: the recorded reason must
             # describe the case actually executed.
-            cases[cohort] = _untouched_case(source.cases(cohort), root, tool)
+            if policy == CANONICAL_REUSE:
+                cases[cohort], _prior = _measured_case(
+                    source.cases(cohort), root, tool)
+            else:
+                cases[cohort] = _untouched_case(
+                    source.cases(cohort), root, tool)
             rationale = dict(rationale)
             rationale[cohort] = selection_evidence(
                 {cohort: cases[cohort]}, root=root, tool=tool,
-                prior_image=prior_image)[cohort]
+                prior_image=prior_image,
+                synthetic_selection=policy)[cohort]
         results = Path(results_root) / ("results-" + cohort)
         results.mkdir(parents=True, exist_ok=True)
         argv = render(plan, cases[cohort], results,
@@ -579,17 +709,21 @@ def main(argv=None):
         identity = image_identity(plan, args.storage_conf)
     if args.command == "check":
         from .px_execution import load_cohort
+        policy = synthetic_selection(plan)
         prior_image, source_commit, adapter_commit = _prior_binding(
             args.registry, tool_name(plan),
             canary_image=plan["final_image_sha256"])
         cases = select_cases(load_cohort(), root=args.root,
                              tool=tool_name(plan), prior_image=prior_image,
                              source_commit=source_commit,
-                             adapter_commit=adapter_commit)
+                             adapter_commit=adapter_commit,
+                             synthetic_selection=policy)
         rationale = selection_evidence(cases, root=args.root,
                                        tool=tool_name(plan),
-                                       prior_image=prior_image)
+                                       prior_image=prior_image,
+                                       synthetic_selection=policy)
         report = {"tool": tool_name(plan), "image": identity,
+                  "synthetic_case_selection": policy,
                   "cases": {cohort: case.public()
                             for cohort, case in cases.items()},
                   "case_selection": rationale,

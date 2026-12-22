@@ -28,7 +28,7 @@ class PerformanceTags(unittest.TestCase):
                          tag_baseline=TaggedVersion("v2", "new-source", after))
         self.assertIn("PerformanceTag", GRAPH.query(tagged)["completed"])
         self.assertNotIn("Tag", report["nodes"])
-        self.assertNotIn("PerformanceTag", report["nodes"]["Release"]["ancestors"])
+        self.assertNotIn("PerformanceTag", report["nodes"]["Beta Release"]["ancestors"])
 
     def test_same_source_shortcut_requires_exact_live_image(self):
         current = make_panel()

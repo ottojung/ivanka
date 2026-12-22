@@ -9,7 +9,7 @@ import unittest
 from contextlib import redirect_stdout
 from pathlib import Path
 
-from assembler_bench import adapter_branch_refs
+from assembler_bench import adapter_branch_refs, exploratory_policy
 from exploratory_builds import audit_pinned_recipes, cli, plan
 
 
@@ -49,6 +49,8 @@ TADPOLE_DONOR_ATTESTATION = (_REPO / "docs" / "bench"
                              / "donor-attestation.json")
 UNICYCLER_CANARY_PLAN = (_REPO / "benchmarks" / "exploratory_builds"
                         / "frozen_unicycler_canary_plan.json")
+TADPOLE_CANARY_PLAN = (_REPO / "benchmarks" / "exploratory_builds"
+                       / "frozen_tadpole_canary_plan.json")
 UNICYCLER_CANARY_ADMISSION_REQUEST = (
     _REPO / "docs" / "bench" / "px-unicycler-canary-20261214"
     / "oci-canary-admission-request.json")
@@ -157,6 +159,18 @@ class TestFrozenBuildLineages(unittest.TestCase):
     def test_committed_plan_is_byte_identical_to_regeneration(self):
         self.assertEqual(plan.dumps(plan.generate()), plan.PLANS.read_text())
 
+    def test_committed_registry_is_ci_portable(self):
+        # The checked-in registry is the source-only template for GitHub CI;
+        # promoted image/pilot rows and their host-private receipts belong to
+        # the private runtime registry. This template must therefore validate
+        # where the host provenance root does not exist.
+        with tempfile.TemporaryDirectory() as directory:
+            checked = exploratory_policy.checked(
+                plan.REGISTRY, provenance_root=directory)
+        self.assertEqual(
+            {row["status"] for row in checked["candidates"]},
+            {"source-pinned"})
+
     def test_plan_tags_are_unique_and_never_reuse_a_measured_pilot(self):
         # The Unicycler pilot occupies the bare adapter-prefix tag, so the
         # upstream-donor rebuild must not move that tag to a different image.
@@ -247,6 +261,17 @@ class TestFrozenBuildLineages(unittest.TestCase):
                                      expected["commit"])
                     self.assertEqual(attested["donor_spades_core_sha256"],
                                      lineage["spades_core_sha256"])
+                elif tool == "tadpole":
+                    # Attested by the granted 2026-12-21 exclusive window:
+                    # opaque identities, never the historical pilot image.
+                    self.assertRegex(lineage["donor_image_id"],
+                                     r"\A[0-9a-f]{64}\Z")
+                    self.assertRegex(lineage["final_image_sha256"],
+                                     r"\A[0-9a-f]{64}\Z")
+                    self.assertNotEqual(lineage["donor_image_id"],
+                                        lineage["existing_image_evidence"]["image_sha256"])
+                    self.assertNotEqual(lineage["final_image_sha256"],
+                                        lineage["existing_image_evidence"]["image_sha256"])
                 else:
                     self.assertIsNone(lineage["donor_image_id"])
                     self.assertIsNone(lineage["final_image_sha256"])
@@ -318,8 +343,12 @@ class TestFrozenBuildLineages(unittest.TestCase):
         self.assertIn("find current -name '*.class' | sort", text)
         self.assertIn("test -d /opt/BBTools/resources", text)
         self.assertIn("test -d /opt/BBTools/networks", text)
-        self.assertIsNone(lineage["donor_image_id"])
-        self.assertIsNone(lineage["final_image_sha256"])
+        # The granted window attested both identities; the historical pilot
+        # image stays a different, immutable record.
+        self.assertRegex(lineage["donor_image_id"], r"\A[a-f0-9]{64}\Z")
+        self.assertRegex(lineage["final_image_sha256"], r"\A[a-f0-9]{64}\Z")
+        self.assertNotEqual(lineage["donor_image_id"],
+                            lineage["existing_image_evidence"]["image_sha256"])
         # A preparation artifact must not quietly become a build plan.
         self.assertNotIn("px-tadpole-donor", plan.PLANS.read_text())
 
@@ -343,9 +372,11 @@ class TestFrozenBuildLineages(unittest.TestCase):
         # it as donor would rebuild the wrong tool pair.
         self.assertNotEqual(donor["donor_image_id"],
                             lineage["existing_image_evidence"]["image_sha256"])
-        # A donor identity in the packet is not an attested final lineage.
-        self.assertIsNone(lineage["donor_image_id"])
-        self.assertIsNone(lineage["final_image_sha256"])
+        # The packet named the donor that was later lost; the lineage now
+        # carries the different identity attested by the granted window.
+        self.assertRegex(lineage["donor_image_id"], r"\A[a-f0-9]{64}\Z")
+        self.assertRegex(lineage["final_image_sha256"], r"\A[a-f0-9]{64}\Z")
+        self.assertNotEqual(lineage["donor_image_id"], donor["donor_image_id"])
         tokens = request["relocatable_tokens"]
         command = plan.render(
             self.document, "tadpole", None, None,
@@ -486,6 +517,24 @@ class TestFrozenBuildLineages(unittest.TestCase):
         self.assertIsNone(plan.FORBIDDEN.search(
             IDBA_ADMISSION_REQUEST.read_text()))
 
+    def test_idba_kmax_patch_serializations_are_reconciled(self):
+        # Three hashes name the same one-line change in different records:
+        # this packet's git-format patch, the overlay receipt's kmax512 entry
+        # and the frozen kMax512 receipt's source_patch_sha256. The first two
+        # are reproducible; the receipt value is historical provenance only.
+        patch = (IDBA_ADMISSION_REQUEST.parent
+                 / "idba-kmax512.patch").read_text()
+        hunk = patch[patch.index("@@"):]
+        # git diff appends the enclosing function name to the hunk header;
+        # GNU diff -u, which produced the overlay serialization, does not.
+        hunk = re.sub(r"^(@@ -\d+,\d+ \+\d+,\d+ @@).*$", r"\1", hunk,
+                      count=1, flags=re.MULTILINE)
+        labelled = ("--- a/src/sequence/short_sequence.h\n"
+                    "+++ b/src/sequence/short_sequence.h\n" + hunk)
+        self.assertEqual(
+            hashlib.sha256(labelled.encode()).hexdigest(),
+            "52673198e44b75bbe3c201d119b64ea9e8669f66e5410ae63d122c56f8afabd1")
+
     def test_ray_admission_request_binds_the_plan_and_donor(self):
         # The request is plan-only, but its exact argv and donor identity must
         # not drift from the committed plan.
@@ -596,8 +645,8 @@ class TestFrozenBuildLineages(unittest.TestCase):
     def test_tadpole_donor_attestation_binds_the_verified_image(self):
         # The donor was built and smoke-tested before the final adapter
         # image. Bind its recorded identity to the pinned inputs so an edit
-        # cannot claim a different tool distribution, and keep the unbuilt
-        # final image explicitly null rather than promoting the donor.
+        # cannot claim a different tool distribution; its own final-image
+        # field stays null because that record never attested one.
         lineage = json.loads(plan.FROZEN_LINEAGE["tadpole"].read_text())
         parent = json.loads(FROZEN_TEN_ATTESTATION.read_text())
         recipe = dict(DONOR_ARG.findall(TADPOLE_DONOR_RECIPE.read_text()))
@@ -627,10 +676,12 @@ class TestFrozenBuildLineages(unittest.TestCase):
         self.assertEqual(smoke["longest_contig_bp"], 585)
         self.assertRegex(smoke["output_sha256"], r"\A[0-9a-f]{64}\Z")
         self.assertIsNone(record["final_adapter_image"]["final_image_sha256"])
-        # The attestation is evidence about a donor, not a lineage claim
-        # about a final image that has not been built.
-        self.assertIsNone(lineage["donor_image_id"])
-        self.assertIsNone(lineage["final_image_sha256"])
+        # The historical donor attestation is not the lineage claim. The
+        # granted window attested both identities separately, and this older
+        # donor record is a different identity from the attested donor.
+        self.assertRegex(lineage["donor_image_id"], r"\A[0-9a-f]{64}\Z")
+        self.assertRegex(lineage["final_image_sha256"], r"\A[0-9a-f]{64}\Z")
+        self.assertNotEqual(lineage["donor_image_id"], record["donor_image_id"])
 
     def test_frozen_lineage_records_preserve_existing_image_evidence(self):
         for tool in EXPECTED:
@@ -653,7 +704,7 @@ class TestFrozenBuildLineages(unittest.TestCase):
                         with self.subTest(field=field):
                             self.assertRegex(evidence[field],
                                              r"\A[a-f0-9]{64}\Z")
-                if tool == "unicycler":
+                if tool in ("unicycler", "tadpole"):
                     # The attested build names a donor and a final image;
                     # the historical pilot evidence above stays untouched.
                     self.assertRegex(lineage["donor_image_id"],
@@ -692,6 +743,42 @@ class TestFrozenBuildLineages(unittest.TestCase):
         # Identifying the candidate image is not admission or measurement.
         self.assertFalse(canary["pilot_registry_names_this_image"])
         self.assertFalse(canary["qualifying"])
+
+    def test_tadpole_canary_plan_binds_the_attested_image(self):
+        # The granted window rebuilt the Tadpole images as new identities. The
+        # plan-only canary packet records exactly which image an admitted run
+        # would bind, so a stale tag or the measured pilot image cannot be
+        # substituted silently. It is not admission and selects no case yet.
+        canary = json.loads(TADPOLE_CANARY_PLAN.read_text())
+        lineage = json.loads(plan.FROZEN_LINEAGE["tadpole"].read_text())
+        attested = lineage["attested_build"]
+        self.assertEqual(canary["lineage_commit"], lineage["adapter_commit"])
+        self.assertEqual(canary["lineage_identity_fields"],
+                         ["tool_script_sha256"])
+        self.assertEqual(canary["image_tag"], attested["final_image_tag"])
+        self.assertEqual(canary["final_image_sha256"],
+                         lineage["final_image_sha256"])
+        self.assertEqual(canary["final_image_id"],
+                         attested["final_image_id"])
+        self.assertEqual(canary["donor_image_id"],
+                         lineage["donor_image_id"])
+        self.assertEqual(canary["donor_image_sha256"],
+                         attested["donor_image_sha256"])
+        self.assertEqual(canary["tool_script_sha256"],
+                         lineage["tool_script_sha256"])
+        # The packet is for the rebuilt image, never the measured pilot.
+        self.assertNotEqual(canary["final_image_sha256"],
+                            lineage["existing_image_evidence"]["image_sha256"])
+        self.assertNotEqual(canary["final_image_id"],
+                            lineage["existing_image_evidence"]["image_sha256"])
+        # Founder Intent 018: the canary is not an available-space gate.
+        self.assertEqual(canary["reserve_bytes"], 0)
+        self.assertNotIn("min_workspace_free_bytes", canary)
+        self.assertFalse(canary["pilot_registry_names_this_image"])
+        self.assertFalse(canary["qualifying"])
+        self.assertTrue(canary["hidden_evidence_free"])
+        self.assertEqual(canary["canaries"],
+                         {"physical": 1, "synthetic": 1})
 
     def test_unicycler_canary_admission_request_binds_the_attested_image(self):
         # The canary request is plan-only. Bind its image identities and exact
@@ -1214,6 +1301,22 @@ class TestPinnedRecipeAudit(unittest.TestCase):
         self.assertLessEqual(
             recorded,
             {name for name, _ in audit_pinned_recipes.AUDITED_SOURCES})
+
+
+class TestAdapterBranchRefs(unittest.TestCase):
+    def test_every_pin_resolves_and_every_observation_is_a_pin(self):
+        document = json.loads((_REPO / "benchmarks" / "assembler_bench"
+                               / "adapter_branch_refs.json").read_text())
+        for commit, pin in document["pins"].items():
+            self.assertRegex(commit, r"\A[0-9a-f]{40}\Z")
+            self.assertRegex(pin["branch"], r"\Abench/[A-Za-z0-9_./-]+\Z")
+            self.assertEqual(
+                adapter_branch_refs.branch_for(pin["id"], commit), pin["branch"])
+        for observation in document["additional_observations"]:
+            self.assertEqual(document["pins"].get(observation["commit"]), {
+                "branch": observation["branch"], "id": observation["id"]})
+            self.assertEqual(observation["method"],
+                             "git ls-remote --heads; exact adapter commit equality")
 
 
 if __name__ == "__main__":

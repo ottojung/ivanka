@@ -301,6 +301,38 @@ class FinalizationTests(unittest.TestCase):
         other = next(x for x in cohort["samples"] if x["alias"] == "PX-R005")
         self.assertEqual(other["seconds"], 105.0)
 
+    def _finalized_target(self):
+        _write_target_arms(self.work, self.source)
+        summary = self._finalize()
+        staged = Path(summary["staged_registry"])
+        data = exploratory_policy.checked(
+            staged, provenance_root=self.work / "receipts")
+        plan = {"active_registry": "registry.json", "tool_id": TARGET}
+        return plan, staged, data
+
+    def test_migration_refuses_a_benchmark_receipt_from_a_moved_index(self):
+        plan, staged, data = self._finalized_target()
+        # The exact finalization is current: it binds this registry and index.
+        migration.verify_additive(self.work, plan, staged, data)
+        index = self.work / "receipts" / "index.json"
+        document = json.loads(index.read_text())
+        # One later terminal receipt is enough: the published rows no longer
+        # describe the cohort, even though the old benchmark receipt parses.
+        document["entries"][f"{TARGET}-synthetic-PX-H001"] = "0" * 64
+        _write(index, document)
+        with self.assertRaisesRegex(migration.MigrationError,
+                                    "receipt index"):
+            migration.verify_additive(self.work, plan, staged, data)
+
+    def test_migration_refuses_a_benchmark_receipt_from_another_registry(self):
+        plan, staged, data = self._finalized_target()
+        document = json.loads(self.registry.read_text())
+        document["created_utc"] = "2026-11-22"
+        _write(self.registry, document)
+        with self.assertRaisesRegex(migration.MigrationError,
+                                    "active registry"):
+            migration.verify_additive(self.work, plan, staged, data)
+
     def test_publication_and_scheduler_failure_sets_agree(self):
         self.assertEqual(exploratory_publication.FAILURES,
                          sched.FAILURE_REASONS)

@@ -1,0 +1,9 @@
+# exact Apsp source build
+source_head=388937567005903d0432027e85a26f1d566fd9c3
+source_tree=459ecd50f83a9918e14c510449fd6c2f53f643bf
+gxx=g++ (GCC) 15.2.0
+kernel_headers=/gnu/store/hg77q7lzznsnpdh3nh24pcwgq0asd162-linux-libre-headers-6.12.17/include
++ g++ -fopenmp -ansi -pedantic -O3 -I/gnu/store/hg77q7lzznsnpdh3nh24pcwgq0asd162-linux-libre-headers-6.12.17/include -c Apsp.cpp Tools.cpp testutils.cpp Ctree.cpp
++ g++ -fopenmp -ansi -pedantic -O3 -I/gnu/store/hg77q7lzznsnpdh3nh24pcwgq0asd162-linux-libre-headers-6.12.17/include -o Apsp Apsp.o Tools.o testutils.o Ctree.o
++ set +x
+68d0493a3c533fa63c2b6d0a12a76d6c8b8c856688a50e0875b1fa5c64aff2cd  Apsp

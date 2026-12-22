@@ -68,7 +68,7 @@ flowchart TD
     CandidateSelection -. launch .-> P4
     CandidateSelection -. launch .-> QMETmax
     CandidateSelection -. launch .-> PerformanceTag
-    CandidateSelection -. launch .-> Release
+    CandidateSelection -. launch .-> BetaRelease
     P0 --> P2
     P1 --> P2
     Admission --> P2
@@ -78,11 +78,23 @@ flowchart TD
     DiagnosticValidation --> P4
     PX --> P5
     P4 --> QMETmax["QMET!"]
-    P3 --> Release
-    P4 --> Release
-    P5 --> Release
-    EvidenceAdapter --> Release
-    ReliabilityAudit --> Release
+    P3 --> BetaRelease["Beta Release"]
+    P4 --> BetaRelease
+    P5 --> BetaRelease
+    EvidenceAdapter --> BetaRelease
+    ReliabilityAudit --> BetaRelease
+    OutputLocking --> ModelCore
+    BlindTest --> ModelCore
+    RealisticCohort --> ModelCore
+    ModelCore --> ComplexityBounds
+    OutputLocking --> ProductionMilestones
+    BlindTest --> ProductionMilestones
+    RealisticCohort --> ProductionMilestones
+    ModelCore --> ProductionMilestones
+    ComplexityBounds --> ProductionMilestones
+    ProductionMilestones --> ProductionIntegration
+    ProductionIntegration --> ProductionRelease["Production Release"]
+    BetaRelease --> ProductionRelease
     TagBaseline
     GeneralizationAudit
     PerformanceTag
@@ -110,7 +122,15 @@ flowchart TD
 | ReliabilityAudit | Audit synthetic W>0.9, without silently altering admission |
 | P5 | Resolve every expected execution and measurement obligation, irrespective of numerical outcome; depends only on PX |
 | QMET! | Continuous optimization on matched panels; never done |
-| Release | Independently verify full current certificate and deployment readiness; joins the scientific and evidence-completion branches |
+| Beta Release | Independently verify full current certificate and deployment readiness; joins the scientific and evidence-completion branches (named Release until 2026-12-21) |
+| OutputLocking | Intent 027 milestone 1: lock the assembler's output so that any semantic change breaks a test, before any refactoring (fact `output_locking_complete`) |
+| BlindTest | Intent 027 milestone 2, in parallel: blind benchmark image, metrics-only contract and a scoring rule locked before the first blind run; the founder sets up the remote sandbox and secret FASTQs (fact `blind_test_ready`) |
+| RealisticCohort | Intent 027 milestone 3: realistic reads and coverage, including low depth (fact `realistic_cohort_complete`) |
+| ModelCore | Intent 027 milestone 4: graph or likelihood model in place of the count and ratio cutoffs; after OutputLocking, BlindTest and RealisticCohort (fact `model_core_complete`) |
+| ComplexityBounds | Intent 027 milestone 5: tight worst-case time and space bounds for the new core; after ModelCore (fact `complexity_bounds_complete`) |
+| ProductionMilestones | Done when all five milestone nodes of [Intent 027](../intents/027-production-readiness.md) are done |
+| ProductionIntegration | After ProductionMilestones, properly integrate their results into `workplan.py`, replacing Intent 027's fact placeholders with checks (fact `production_workplan_integrated`) |
+| Production Release | Outcome of ProductionIntegration, and Beta Release stays done: Ivanka replaces IVA in MiCall on real samples (fact `production_release_verified`) |
 | PerformanceTag | Tag a coherent measured source after a meaningful performance gain without a material regression or loss of an established qualification |
 | TagNoiseCalibration | Derive comparable repeated-measurement resource noise spans from retained evidence; do not launch unauthorized reruns |
 | PX | All ten additional assemblers and ordinary remap benchmark observations complete; otherwise continue |
@@ -128,11 +148,23 @@ rival recovery and retained-artifact backfills remain actionable.
 A numerical failure does not prevent P5 from completing:
 the check is resolution of evidence obligations, not numerical superiority
 or successful execution by every rival.
-Release joins P3, P4 and P5, together with the verified adapter and
+Beta Release joins P3, P4 and P5, together with the verified adapter and
 reliability audit. Candidate-specific launches, optimization and tagging
 use the shared campaign target. PX and standing operational duties
 have no prerequisite and cannot be blocked by scientific qualification. A standing false check explicitly requests agent
 inspection; it does not claim that the infrastructure is broken.
+
+## Production track
+
+[Intent 027](../intents/027-production-readiness.md) sets the goal after
+beta: Ivanka replaces IVA in MiCall on real samples. Each of its five
+milestones is a node (OutputLocking, BlindTest, RealisticCohort, ModelCore,
+ComplexityBounds) and ProductionMilestones joins them. ProductionIntegration depends on it and turns
+their results into checks in `workplan.py`. Production Release is the
+outcome of ProductionIntegration and also requires Beta Release to stay
+done. The milestone nodes, ProductionIntegration and Production Release
+are fact placeholders until that integration; none is a prerequisite of
+Beta Release.
 
 ## Work obligations versus qualifications
 
@@ -160,7 +192,7 @@ a verified `historical_unrecoverable` or `not_applicable` record
 with the relevant receipt, never by pretending a measurement exists.
 Candidate failures where any rival succeeds remain unresolved.
 Resolved unavailability does not count as a numeric observation or turn
-`Complete(Q)` true. Release requires P5 resolution, the scientific nodes,
+`Complete(Q)` true. Beta Release requires P5 resolution, the scientific nodes,
 and independently verified source/receipt evidence.
 
 The work graph separately checks that the candidate has attempted all

@@ -186,7 +186,7 @@ class WorkPlan(unittest.TestCase):
         self.assertEqual(state["nodes"]["P5"]["ancestors"], ["PX"])
         self.assertTrue(state["nodes"]["P5"]["done"])
         self.assertFalse(state["nodes"]["P2"]["done"])
-        self.assertFalse(state["nodes"]["Release"]["done"])
+        self.assertFalse(state["nodes"]["Beta Release"]["done"])
         arms = good_arms(covered_alignment=900)
         del arms["iva"]["metrics"]["retired_instructions"]
         p = panel(physical=("p",), synthetic=("s",),
@@ -246,10 +246,61 @@ class WorkPlan(unittest.TestCase):
         before = GRAPH.query(Context(good_panel(), facts))
         self.assertIn("GeneralizationAudit", before["ready"])
         self.assertEqual(before["nodes"]["GeneralizationAudit"]["depends_on"], [])
-        self.assertNotIn("GeneralizationAudit", before["nodes"]["Release"]["ancestors"])
+        self.assertNotIn("GeneralizationAudit", before["nodes"]["Beta Release"]["ancestors"])
         after = GRAPH.query(Context(good_panel(), frozenset(FACTS)))
         self.assertIn("GeneralizationAudit", after["completed"])
         self.assertIn("GeneralizationAudit", GRAPH.query(Context(good_panel(), facts))["ready"])
+
+    def test_production_track_follows_beta_release_independently(self):
+        milestones = ("OutputLocking", "BlindTest", "RealisticCohort", "ModelCore",
+                      "ComplexityBounds")
+        milestone_facts = {"output_locking_complete", "blind_test_ready",
+                           "realistic_cohort_complete", "model_core_complete",
+                           "complexity_bounds_complete"}
+        production = milestone_facts | {"production_workplan_integrated",
+                                        "production_release_verified"}
+        state = GRAPH.query(Context(good_panel(), frozenset(set(FACTS) - production)))
+        beta = state["nodes"]["Beta Release"]
+        self.assertTrue(beta["done"])
+        self.assertFalse(set(beta["ancestors"]) & {
+            *milestones, "ProductionMilestones", "ProductionIntegration",
+            "Production Release"})
+        # Milestones 1 to 3 start together; the core waits for all three and
+        # the bounds wait for the core (Intent 027's recorded order).
+        self.assertEqual(sorted(set(milestones) & set(state["ready"])),
+                         ["BlindTest", "OutputLocking", "RealisticCohort"])
+        self.assertEqual(state["nodes"]["ModelCore"]["blocked_by"],
+                         ["OutputLocking", "BlindTest", "RealisticCohort"])
+        self.assertEqual(state["nodes"]["ComplexityBounds"]["blocked_by"], ["ModelCore"])
+        self.assertEqual(state["nodes"]["ProductionMilestones"]["blocked_by"],
+                         list(milestones))
+        self.assertEqual(state["nodes"]["ProductionIntegration"]["blocked_by"],
+                         ["ProductionMilestones"])
+        locked = GRAPH.query(Context(good_panel(), frozenset(
+            set(FACTS) - (production - {"output_locking_complete"}))))
+        self.assertIn("OutputLocking", locked["completed"])
+        self.assertEqual(locked["nodes"]["ModelCore"]["blocked_by"],
+                         ["BlindTest", "RealisticCohort"])
+        joined = GRAPH.query(Context(good_panel(), frozenset(
+            set(FACTS) - {"production_workplan_integrated", "production_release_verified"})))
+        self.assertIn("ProductionMilestones", joined["completed"])
+        self.assertIn("ProductionIntegration", joined["ready"])
+        self.assertEqual(state["nodes"]["Production Release"]["depends_on"],
+                         ["ProductionIntegration", "Beta Release"])
+        self.assertIn("Production Release", state["blocked"])
+        self.assertNotIn("Release", state["nodes"])
+        integrated = GRAPH.query(Context(good_panel(), frozenset(
+            set(FACTS) - {"production_release_verified"})))
+        self.assertTrue(set(beta["ancestors"]) <
+                        set(integrated["nodes"]["Production Release"]["ancestors"]))
+        self.assertIn("Production Release", integrated["ready"])
+        no_beta = GRAPH.query(Context(good_panel(), frozenset(
+            set(FACTS) - {"current_full_certificate_verified"})))
+        self.assertFalse(no_beta["nodes"]["Production Release"]["done"])
+        self.assertEqual(no_beta["nodes"]["Production Release"]["blocked_by"],
+                         ["Beta Release"])
+        done = GRAPH.query(Context(good_panel(), frozenset(FACTS)))
+        self.assertIn("Production Release", done["completed"])
 
     def test_dag_rejects_cycles_unknown_dependencies_and_duplicates(self):
         yes = lambda _: result(True)

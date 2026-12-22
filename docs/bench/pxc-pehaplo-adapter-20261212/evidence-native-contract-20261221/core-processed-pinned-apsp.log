@@ -1,0 +1,51 @@
+These are your choices:
+File name:sequences.txt
+Output: All overlaps are shown 
+Sorting:  No Sorting
+Number of threads:4
+Minimum Match Length:180
+Distribution Method: Divide k strings equally between the processors
+----------------------
+Size of File:6793315
+Number of Strings: K 27065
+Size of strings:6766250
+Creating tree: 
+User Time for Constructing tree with no sorting required: 6.107 ms
+User Time for finding all pairs using brute force: 0.657846
+The nodes of the whole graph is: 27065; the edges of the whole graph is: 1378102.
+The nodes of the subgraph is: 27065; the edges of the subgraph is: 1378102.
+22302
+1
+2
+The nodes of the subgraph now is: 73; edges is: 95.
+The nodes of the subgraph after merge cliques is: 73; edges is: 95.
+0:01:43.762740
+The nodes of the subgraph after removing transitive edges is: 63; edges is: 67.
+Collapsed graph after deleting low overlap edges, nodes number: 54, edges number: 53.
+After binning, the number of nodes: 54, number of edges: 50.
+After binning, the number of nodes: 54, number of edges: 50.
+Loop: 2
+After binning, the number of nodes: 54, number of edges: 50.
+After removing tips and bubbles, nodes number: 23, number of edges: 19
+Begin a new start node: 1015|76
+1
+Begin a new start node: 6802
+2
+Begin a new start node: 18901|4897
+3
+Begin a new start node: 7183|348
+5
+Begin a new start node: 20459|1542
+6
+Begin a new start node: 9475|62
+12
+Begin a new start node: 14884
+13
+Begin a new start node: 25540|1
+14
+Begin a new start node: 7937|4516
+15
+Unassembled nodes! 1
+22028|1
+Loop: 1.
+Unassembled nodes! 0

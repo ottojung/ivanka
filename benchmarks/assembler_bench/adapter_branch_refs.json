@@ -16,6 +16,13 @@
       "id": "unicycler",
       "method": "git ls-remote --heads; exact adapter commit equality",
       "observed_utc": "2026-12-14T12:13:09Z"
+    },
+    {
+      "commit": "0929af1eeb297f30c9775d084dfc7e89abbd5598",
+      "branch": "bench/assembler-idba-ud-conservative-fix-Ko9Dluh1TsVNXWSNw5VuZp-20261129",
+      "id": "idba-ud",
+      "method": "git ls-remote --heads; exact adapter commit equality",
+      "observed_utc": "2026-12-21T13:52:00Z"
     }
   ],
   "pins": {
@@ -34,6 +41,10 @@
     "0919ffa97f609b6f0b650ce834f0fc79822f18e5": {
       "branch": "bench/frozen-8458f9e5-savage-20261123",
       "id": "savage-denovo"
+    },
+    "0929af1eeb297f30c9775d084dfc7e89abbd5598": {
+      "branch": "bench/assembler-idba-ud-conservative-fix-Ko9Dluh1TsVNXWSNw5VuZp-20261129",
+      "id": "idba-ud"
     },
     "0b8d9b3e6e509ce59fabf8a5f4cd44755482352c": {
       "branch": "bench/frozen-8458f9e5-soapdenovo2-readlength-20261123",

@@ -1,0 +1,279 @@
+{
+ "schema": "ivanka.px-b.tadpole-rebuild-request.v1",
+ "at_utc": "2026-12-21T13:30:24Z",
+ "issue": "OHrwMcIaEYpYiKgEcvVZra-bases",
+ "front": "PX-B nonqualifying assembler-bench adapter",
+ "requested_tool": "tadpole",
+ "kind": "exclusive-window-rebuild-request",
+ "state": "consumed 2026-12-21T15:02Z by window px-tadpole-rebuild-2cfb0336-20261221T1430Z; the pre-build fields below are preserved as granted and the outcome is recorded after registry_migration",
+ "admission_authority": "parent V9roZ0y80gjXs7WrOCgNbH-moral (exclusive global worker)",
+ "owner_agent": "agent-QKROolLMuHWxFYMZMr6vnv-disposed",
+ "host": "marceline-dev",
+ "grants_promotion": false,
+ "nonqualifying": true,
+ "supersedes": {
+  "path": "docs/bench/px-tadpole-donor-20261212/oci-admission-request.json",
+  "sha256": "fdafdadcf78f68d24eeba839bb8a18cd0ab5c3994324120bd77424662ff7f4bc",
+  "reason": "historical 2026-12-14 request; its render command names the donor identity that is now lost, so it must not be executed"
+ },
+ "verified_loss": {
+  "authority": "docs/bench/px-tadpole-donor-image-loss-20261221.md",
+  "verified_at_utc": "2026-12-21T13:30:24Z",
+  "storage_conf": "/workspace/ivanka-exploratory-ten-20261121/storage.conf",
+  "absent": [
+   {
+    "kind": "image-id",
+    "value": "2f20c908b01303adbded6cb605389e8bedb8aceca7dec3a5fb03e00698e5671d"
+   },
+   {
+    "kind": "manifest",
+    "value": "sha256:322049b56d9ea6fb0d7f2973916bb2e4c2c3abb011ebb9fdbfde5cfd84f07a61"
+   },
+   {
+    "kind": "tag",
+    "value": "localhost/ivanka-exploratory-tadpole-donor:bbtools-7eaa09de"
+   }
+  ],
+  "present_controls": [
+   {
+    "kind": "frozen-parent",
+    "value": "da795bbdbfbdd3c735c59d0ee008dae1781c68268b24298235e6b2cfe50a23ad"
+   },
+   {
+    "kind": "measured-pilot",
+    "value": "c736c0c3607002a0198db0bdd9eb36fe2ec7af0b450b4debd2380d3affc8b65e"
+   }
+  ],
+  "target_tag_absent": true,
+  "no_exact_restore": "the donor config embeds its creation timestamp and its JRE came from the frozen parent's Debian sources, so the recorded image ID cannot be reproduced; a rebuild is a new identity"
+ },
+ "source_identity": {
+  "tool_source_repo": "https://github.com/bbushnell/BBTools",
+  "tool_source_commit": "fb1a2727b7b4994ecae0ddc362d4ed8148307b20",
+  "tool_archive_sha256": "7eaa09de4cdab334fb7ed8d11c0ebb802cd5cab660a30bd48da0b94572b8a6fe",
+  "tool_script_sha256": "2653ea21505d735443b5456b51bc1bab05f75b872f560044f3e255b7299cbff1",
+  "committed_class_manifest_sha256": "1c7117859b6a08735f0bebfcdbc8ebfaa501d85941e2dfbd7bce533b484618db",
+  "adapter_repo": "https://github.com/ottojung/MiCall.git",
+  "adapter_branch": "bench/minimal-8458f9e5-tadpole-headers-20261124",
+  "adapter_commit": "3fd7f695c378875fd7b3b80ca263601a66476c2f",
+  "clinical_master": "8458f9e5d34c39a6694b1fb6a40e055d7ce89553",
+  "frozen_parent_image_id": "da795bbdbfbdd3c735c59d0ee008dae1781c68268b24298235e6b2cfe50a23ad",
+  "frozen_seven_manifest_sha256": "9db6e1b569b17aed8b7e96abea495b09374e609478834371e2943b16df36884f"
+ },
+ "current_tree_inputs": {
+  "ivanka_commit": "d8057010dfeb0bf9466ba261adb5c900db3d9452",
+  "files": {
+   "benchmarks/exploratory_builds/build_plans.json": "ffa4d5752803a041947893dfae2b6e7a7e85736ecb6a148705aefd9276704a4c",
+   "benchmarks/assembler_bench/exploratory_candidates.json": "9af4b9da3c24408a4cc0dca9c74d788dbbac822fcef75509da44e4f9377535b6",
+   "benchmarks/exploratory_builds/recipe_audit.json": "d291083ac59c094394c075e2dad9ba399c09cb7fdb1cfcbf113809cdc64516d4",
+   "benchmarks/exploratory_builds/frozen_tadpole_lineage.json": "409fe7a2d29eac13a057f0074c94ee947703fed2fbdab3f1de8517eb77de5aef",
+   "docs/bench/px-tadpole-donor-20261212/Containerfile.donor-bbtools": "c984485252ce271b616ef6352f3cb8d5e4836cc78a304c3ac43f4009e932cebe",
+   "docs/bench/px-tadpole-donor-20261212/donor-attestation.json": "d55d74b9204acacde6f3df7d864c3e9d9e0503185dd360a82a64bf234684f0dd",
+   "docs/bench/px-tadpole-donor-20261212/pilot-jre-identity.json": "dcd44941578c2c97190763f338af64e86c690a8d2b354f90aa2263a44c01f00c",
+   "benchmarks/exploratory_builds/fixtures/frozen-tadpole/test_benchmark_assembler.py": "8570b5edecb6c429f77afef0ae0f96145f2727201bbc7b7c2a2c82e25b915644"
+  }
+ },
+ "live_observations": {
+  "observed_at_utc": "2026-12-21T13:30:24Z",
+  "note": "live values; not pinned, re-read before a window",
+  "live_pilot_registry_sha256": "b585f4487de4021157d3ac5482ae5ee22a29b26d5a533bf58e60eecad99ab3e4",
+  "budget_baseline_sha256": "e482773a20157b8585783bd6c3a9f3c5f351470805474d94c361454e47e28698",
+  "root_stop": "absent",
+  "p1_boundary_claim": {
+   "present": true,
+   "schema": "ivanka.prelaunch-build-drain.v1",
+   "owner": "copy-b2a31385ab740845",
+   "created_utc": "2026-12-21T12:59:37Z",
+   "expires_utc": "2026-12-21T13:44:36Z"
+  },
+  "global_worker_lock_exclusive_probe": "FREE (a free probe is not a grant)",
+  "authorizations": 69,
+  "px_b_window_grant": "none",
+  "budget_active_job": null
+ },
+ "donor_rebuild": {
+  "tag": "localhost/ivanka-exploratory-tadpole-donor:rebuild-20261221-7eaa09de",
+  "recipe": "docs/bench/px-tadpole-donor-20261212/Containerfile.donor-bbtools",
+  "context_archive": "/workspace/ivanka-exploratory-ten-20261121/native/tadpole-image/BBTools.tar.gz",
+  "context_dir": "/tmp/opencode/<agent>-tadpole-donor-ctx",
+  "identity_is_new": true,
+  "command_template": [
+   "podman",
+   "--root",
+   "{STORE_ROOT}",
+   "--runroot",
+   "{RUN_ROOT}",
+   "build",
+   "--pull=never",
+   "--file",
+   "{DONOR_CONTEXT}/Containerfile",
+   "--tag",
+   "{DONOR_TAG}",
+   "{DONOR_CONTEXT}"
+  ],
+  "post_build_commands": [
+   [
+    "podman",
+    "--root",
+    "{STORE_ROOT}",
+    "--runroot",
+    "{RUN_ROOT}",
+    "image",
+    "inspect",
+    "--format",
+    "{{.Id}} {{.Digest}}",
+    "{DONOR_TAG}"
+   ],
+   [
+    "podman",
+    "--root",
+    "{STORE_ROOT}",
+    "--runroot",
+    "{RUN_ROOT}",
+    "run",
+    "--rm",
+    "--network=none",
+    "--memory=2000000000",
+    "{DONOR_TAG}",
+    "sh",
+    "-c",
+    "cat /opt/java-version.txt /opt/jre-packages.txt; sha256sum /opt/BBTools/tadpole.sh; test -d /opt/BBTools/resources; test -d /opt/BBTools/networks"
+   ]
+  ],
+  "record_after_build": [
+   "new donor image ID and manifest digest from podman image inspect",
+   "/opt/jre-packages.txt and /opt/java-version.txt sha256",
+   "comparison with pilot-jre-identity.json (a difference is a recorded deviation; the JRE major must stay 17)"
+  ]
+ },
+ "final_rebuild": {
+  "tool_id": "tadpole",
+  "target_tag": "localhost/ivanka-exploratory-tadpole:3fd7f695c378",
+  "adapter_commit": "3fd7f695c378875fd7b3b80ca263601a66476c2f",
+  "command_template": [
+   "python",
+   "-m",
+   "assembler_bench.exploratory_runtime.cli",
+   "--registry",
+   "{REGISTRY_PATH}",
+   "--baseline",
+   "/workspace/ivanka-exploratory-ten-20261121/budget-baseline.json",
+   "--tool",
+   "tadpole",
+   "--mode",
+   "build",
+   "--",
+   "podman",
+   "build",
+   "--pull=never",
+   "--file",
+   "{ADAPTER_CHECKOUT}/Containerfile.assembler-bench",
+   "--tag",
+   "localhost/ivanka-exploratory-tadpole:3fd7f695c378",
+   "--build-arg",
+   "ASSEMBLER_TOOL_IMAGE={DONOR_MANIFEST}",
+   "--build-arg",
+   "MICALL_BASE_COMMIT=8458f9e5d34c39a6694b1fb6a40e055d7ce89553",
+   "--build-arg",
+   "MICALL_SOURCE_COMMIT=3fd7f695c378875fd7b3b80ca263601a66476c2f",
+   "--build-arg",
+   "TOOL_IMAGE_ID={DONOR_IMAGE_ID}",
+   "--build-arg",
+   "BENCHMARK_ASSEMBLER_SHA256=906d9ccde8671a28593140ac65be38d88685458f54d9c78857ce58ccc30a34f3",
+   "--build-arg",
+   "BENCHMARK_TEST_SHA256=8570b5edecb6c429f77afef0ae0f96145f2727201bbc7b7c2a2c82e25b915644",
+   "--build-arg",
+   "CONTAINERFILE_SHA256=2b2bacd918f482b204cdb563e7f1c6120974f71fc37e9da5008072558bdbbe8e",
+   "--build-arg",
+   "DEPENDENCY_DONORS_SHA256=3103d0a5c7af4101076e9de731ae296adae39deb330015677db81fc5f33dc371",
+   "{ADAPTER_CHECKOUT}"
+  ],
+  "required_values_source": "only the donor just built; the lost identity is never a valid value",
+  "attest_after_build": [
+   "donor_image_id",
+   "final_image_sha256"
+  ],
+  "lineage_edit_requires_review": true
+ },
+ "canary_gate": {
+  "plan_only": true,
+  "executed": false,
+  "not_a_benchmark": true,
+  "qualifying": false,
+  "gated_on_parent_global_admission_receipt": true,
+  "canaries": {
+   "physical": 1,
+   "synthetic": 1
+  },
+  "input": {
+   "no_reference_or_truth_input": true,
+   "source": "frozen input manifest selected by the named slot coordinator; no generated, promoted or score-selected inputs"
+  },
+  "native_contract": {
+   "paired_fastq": true,
+   "output": "tadpole-contigs.fa",
+   "empty_fasta_is_legitimate_zero_contigs": true,
+   "nonzero_exit_propagates": true,
+   "missing_fasta_after_zero_exit_is_an_error": true,
+   "header_sanitization": "every '>' line becomes >contig_N; sequence bytes preserved",
+   "native_contract_test_names": {
+    "paired_fastq": "test_paired_fastq_is_reference_blind",
+    "zero_contigs": "test_zero_contig_empty_fasta_is_valid",
+    "missing_fasta": "test_missing_fasta_is_rejected",
+    "fixed_argv": "test_only_fixed_assembler_is_invoked",
+    "header_sanitization": "test_sanitize_headers_preserves_sequences"
+   }
+  },
+  "resource_bounds": {
+   "rss_bytes_max": 4000000000,
+   "wall_seconds_max": 2400
+  },
+  "required_native_flags": [
+   "--cidfile",
+   "--memory=4000000000",
+   "--network=none"
+  ],
+  "pilot_registry_names_this_image": false
+ },
+ "registry_migration": {
+  "separate_parent_owned_step": true,
+  "status": "blocked",
+  "blocker": "savage-denovo PX-R040 missing attempt-001 retry history blocks registry migration for every tool (V9ro handoff 2026-12-21T11:25Z); an owner policy decision is required",
+  "not_part_of_this_request": true
+ },
+ "outcome": {
+  "state": "executed",
+  "at_utc": "2026-12-21T15:05:00Z",
+  "window_id": "px-tadpole-rebuild-2cfb0336-20261221T1430Z",
+  "grant": "V9roZ0y80gjXs7WrOCgNbH-moral board [grant] 2026-12-21T14:34:49Z",
+  "attestation": "docs/bench/px-tadpole-donor-20261212/donor-rebuild-attestation-20261221.json",
+  "attestation_sha256": "358b068cda52d2162cc8068a531b94802f41a7bb70df263ad281d3fdfc57e5db",
+  "donor_image_id": "119081fe1f9fa184f194d39cc0290f79e49f28e5b9a3effd67ef32e2a31fd8fe",
+  "donor_manifest_digest": "sha256:46f6c9283b6cca59423467a1837c7507f52b65c1b8122543c8f8c593230be0b8",
+  "final_image_id": "cf915c1eebfb76496efc9a3c97146500e9dbc155d95d90f2f8e6880dc11a587e",
+  "final_image_sha256": "347c11da52052ac405c8eb8c449861c78b7898fd86a95434fc0aca9e05f0074a",
+  "final_tag": "localhost/ivanka-exploratory-tadpole:3fd7f695c378",
+  "canary": "not run: the canary gate stays plan-only until a separate PX-B admission receipt",
+  "registry_migration": "not done: separate parent-owned step",
+  "qualifying": false
+ },
+ "preconditions": [
+  "parent global admission receipt recorded for this issue/tool/request (arm-free window)",
+  "genuine arm-free boundary; supervisor stopped or dispatched under an armed watchdog",
+  ".global-worker.lock LOCK_EX held by exactly this build process (no second global worker)",
+  "lease.require_clear: no active lease/claim/owned container",
+  "canonical STOP absent; STOP.<token> sentinels reconciled; P1_BOUNDARY_CLAIM absent",
+  "WATCHDOG_ARMED unset for a standalone build (watchdog supports only pilot/copy_overlay)",
+  "budget-baseline.json active_job is null",
+  "the build runs against the source registry row status source-pinned (build-mode registry authority)",
+  "podman build --pull=never exits 0 and the new image is inspected; real I/O errors abort (Intent 018: no space gate)"
+ ],
+ "not_attempted_at_request_time": [
+  "OCI build",
+  "container run",
+  "canary execution",
+  "registry promotion",
+  "global worker lock acquisition",
+  "lineage write"
+ ]
+}

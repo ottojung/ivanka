@@ -417,9 +417,10 @@ is corrected.
 ### The monotone failure is a data property, not a checker defect
 
 Completed points, sorted by contigs: 20 -> 793,300,992 B; 50 -> 1,661,792,256;
-100 -> 2,901,581,824; 526 -> 2,613,616,640; exact 544 -> 6,451,040,256. Both
-100 -> 526 and 526 -> 544 refute contig-count monotonicity. No rule can make
-the data monotone; the design response is the input-hash grant precondition.
+100 -> 2,901,581,824; 526 -> 2,613,616,640; exact 544 -> 6,451,040,256. The
+100 -> 526 drop is the one inversion; 526 -> 544 rises again, so contig count
+does not determine the peak. No rule can make the data monotone; the design
+response is the input-hash grant precondition.
 The check is computed from the data (including the exact input and naming the
 excluded non-zero-exit point), never hard-coded.
 

@@ -59,12 +59,14 @@ def _query(root, identity, tag, repository):
 
 
 def stable(results):
-    """The result the certificate binds: every node but Release itself."""
-    return {**results, "nodes": {k: v for k, v in results["nodes"].items() if k != "Release"}}
+    """The result the certificate binds: every node but Beta Release itself."""
+    from benchmarks.workplan import BETA_RELEASE
+    return {**results, "nodes": {k: v for k, v in results["nodes"].items() if k != BETA_RELEASE}}
 
 
 def prerequisites(results):
-    return sorted(results["nodes"]["Release"]["ancestors"])
+    from benchmarks.workplan import BETA_RELEASE
+    return sorted(results["nodes"][BETA_RELEASE]["ancestors"])
 
 
 def check_runs(sha, *, fetch=None):

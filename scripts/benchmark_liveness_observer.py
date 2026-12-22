@@ -783,6 +783,32 @@ def carried_section(previous, name):
     return carried
 
 
+def recorded_index_high_water(prior):
+    """The largest PX index count this durable status has ever recorded.
+
+    ``index_high_water`` is the primary memory, but a status written before
+    that field existed still preserves historical counts in its progress-gap
+    rows (the count before a loss and the count after a recovery). Seed from
+    both so deploying the observer, or losing the status once, cannot forget
+    a regression that is still unrestored. Malformed values are ignored, not
+    coerced.
+    """
+    high = prior.get("index_high_water")
+    if type(high) is not int:
+        entries = prior.get("observed_index_entries")
+        high = entries if type(entries) is int else None
+    gaps = prior.get("progress_gaps")
+    if isinstance(gaps, list):
+        for gap in gaps:
+            if not isinstance(gap, dict):
+                continue
+            for key in ("entries_before", "entries_after"):
+                value = gap.get(key)
+                if type(value) is int and (high is None or value > high):
+                    high = value
+    return high
+
+
 def collect(index, publisher, worker, previous, now, *, boundary_root=None, boundary_probe=None,
             require_likelihood_coverage=False, require_support_coverage=False,
             storage_path=None, storage_probe=None, version_collection_path=None,
@@ -799,17 +825,29 @@ def collect(index, publisher, worker, previous, now, *, boundary_root=None, boun
         entries = document["entries"]
         digest = hashlib.sha256(raw).hexdigest()
         prior = prior_section(previous, "px")
-        changed = prior.get("index_sha256") != digest
+        prior_entries = prior.get("observed_index_entries")
+        prior_high = recorded_index_high_water(prior)
+        # The PX receipt index only grows by design (one entry per terminal
+        # arm). A removal is a failure, not progress: it must not close a
+        # stall gap or refresh the progress clock. Compare against the durable
+        # high-water so a partially restored index stays visibly regressed
+        # until it is fully restored, not just until the next successful read.
+        regressed_from = (prior_high if prior_high is not None
+                          and len(entries) < prior_high else None)
+        changed = prior.get("index_sha256") != digest and regressed_from is None
         gaps = progress_gaps(prior, now, changed, PX_STALE, "entries_before",
-                             prior.get("observed_index_entries"),
-                             "entries_after", len(entries))
+                             prior_entries, "entries_after", len(entries))
         cohorts = px_cohort_progress(document, prior_mapping(prior.get("cohorts")), now)
         observations["px"] = {
             "observed_index_entries": len(entries), "index_sha256": digest,
+            "index_high_water": (max(len(entries), prior_high)
+                                 if prior_high is not None else len(entries)),
             "last_change_epoch": now if changed else prior_epoch(prior, now),
             "progress_gaps": gaps,
             "last_gap_seconds": gaps[-1]["seconds"] if gaps else 0,
         }
+        if regressed_from is not None:
+            observations["px"]["receipt_index_regressed_from"] = regressed_from
         if cohorts is not None:
             observations["px"]["cohorts"] = cohorts
     except (OSError, ValueError, KeyError) as exc:
@@ -936,6 +974,8 @@ def collect(index, publisher, worker, previous, now, *, boundary_root=None, boun
         if age >= limit:
             warnings.append(kind + "_no_observed_progress")
     px = observations.get("px", {})
+    if px.get("receipt_index_regressed_from") is not None:
+        warnings.append("px_receipt_index_regressed")
     if px_supervisor_status_path is not None:
         try:
             supervisor = px_supervisor_observation(px_supervisor_status_path, now)

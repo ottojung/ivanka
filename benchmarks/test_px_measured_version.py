@@ -118,6 +118,62 @@ class MeasuredArchiveTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "snapshot changed"):
             history.check_snapshot(self.archive, marker)
 
+    def migrated_report(self):
+        """A migrated report: uncovered primary metric, covered diagnostic."""
+        row = {"alias": "R001", "score": {TOOL: 10000.0}, "seconds": {TOOL: None},
+               "failures": [], "outcome": "success",
+               "measurement_evidence": {TOOL: {"image_sha256": OLD}},
+               "diagnostics": {TOOL: dict(self.case["diagnostics"],
+                                          covered_alignment_score=self.case["score"],
+                                          uncovered_final_acgt_bases=123)},
+               "kmer_support_evidence": {TOOL: {"canonical": {}}},
+               "unmapped_to_covered_evidence": {TOOL: {"image_sha256": OLD}},
+               "truth_recovery": {TOOL: {"truth_0": 0.5}}}
+        return {"runs": [{"cohort": "real", "alignment_revision": "uncovered_whole_seed_max_v1",
+                          "samples": [row]}]}
+
+    def test_migrated_report_compares_preserved_covered_reading(self):
+        self.setup_measured()
+        self.measured_replace()
+        item = {"id": TOOL, "image_sha256": OLD, "source_commit": SOURCE,
+                "adapter_commit": ADAPTER, "cases": [copy.deepcopy(self.case)],
+                "status": "measured"}
+        report = self.migrated_report()
+        public.archive_failed_cases(self.root, report, item, NEW)
+        self.assertEqual(item["cases"], [])
+        self.assertEqual(item["previous_versions"][0]["cases"], [self.case])
+        row = report["runs"][0]["samples"][0]
+        self.assertIsNone(row["score"][TOOL])
+        for name in ("diagnostics", "kmer_support_evidence",
+                     "unmapped_to_covered_evidence", "truth_recovery"):
+            self.assertNotIn(TOOL, row[name])
+
+    def test_migrated_report_covered_reading_must_match_archive(self):
+        self.setup_measured()
+        self.measured_replace()
+        item = {"id": TOOL, "image_sha256": OLD, "cases": [copy.deepcopy(self.case)]}
+        report = self.migrated_report()
+        report["runs"][0]["samples"][0]["diagnostics"][TOOL][
+            "covered_alignment_score"] = 101
+        with self.assertRaisesRegex(ValueError, "historical report cell"):
+            public.archive_failed_cases(self.root, report, item, NEW)
+        self.assertEqual(item["cases"], [self.case])
+
+    def test_migrated_report_must_keep_every_archived_diagnostic(self):
+        self.setup_measured()
+        self.measured_replace()
+        item = {"id": TOOL, "image_sha256": OLD, "cases": [copy.deepcopy(self.case)]}
+        for change in ("drop", "change"):
+            report = self.migrated_report()
+            diagnostics = report["runs"][0]["samples"][0]["diagnostics"][TOOL]
+            if change == "drop":
+                diagnostics.pop("kernel_peak_memory_mib")
+            else:
+                diagnostics["kernel_peak_memory_mib"] = 11
+            with self.assertRaisesRegex(ValueError, "historical report diagnostics"):
+                public.archive_failed_cases(self.root, report, item, NEW)
+            self.assertEqual(item["cases"], [self.case])
+
 
 # Do not duplicate the legacy suite through importing its base class.
 del ArchiveTests

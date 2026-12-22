@@ -69,6 +69,18 @@ class ReferenceIsolationTests(unittest.TestCase):
             "Dockerfile", "COPY benchmarks/patch_micall_for_ivanka.py /tmp/patch.py"
         ), [])
 
+    def test_blind_scorer_exemption_is_limited_to_its_recipe_and_files(self):
+        recipe = "benchmarks/blind/Containerfile"
+        scorer = "COPY benchmarks/reference_panel.py /opt/ivanka-blind/"
+        self.assertEqual(image_recipe_errors(recipe, scorer), [])
+        self.assertTrue(image_recipe_errors("benchmarks/Dockerfile.other", scorer))
+        self.assertTrue(image_recipe_errors(
+            recipe, "COPY benchmarks/reference_panel.py /usr/local/bin/"))
+        self.assertTrue(image_recipe_errors(
+            recipe, "COPY benchmarks/reference_catalog.py /opt/ivanka-blind/"))
+        self.assertTrue(image_script_errors(
+            "benchmarks/Dockerfile.other", "COPY benchmarks/blind/run.py /opt/x/"))
+
     def test_default_adapter_requires_review_before_automatically_forwarding_seeds(self):
         source = (ROOT / "benchmarks/patch_micall_for_ivanka.py").read_text()
         modified = source.replace(

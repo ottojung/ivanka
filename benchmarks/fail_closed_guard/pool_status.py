@@ -113,7 +113,8 @@ def read(root, *, snapshot=proc.snapshot):
     report["budget"] = {"sha256": digest, "core_slots": budget.core_slots,
                         "background_slots": budget.background_slots,
                         "threads": budget.threads,
-                        "arm_memory_bytes": budget.arm_memory_bytes}
+                        "arm_memory_bytes": budget.arm_memory_bytes,
+                        "admission_memory_bytes": budget.admission_memory_bytes}
     try:
         directory = resource_pool._directory(root)
         if directory.is_symlink() or not directory.is_dir():

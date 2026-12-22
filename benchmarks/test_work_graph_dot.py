@@ -40,13 +40,13 @@ class WorkGraphDotTests(unittest.TestCase):
 
     def test_unverified_report_cannot_look_like_release_proof(self):
         data = example()
-        data["results"]["nodes"]["Release"] = data["results"]["nodes"]["A"]
+        data["results"]["nodes"]["Beta Release"] = data["results"]["nodes"]["A"]
         for authentication in (None, "not_performed_by_this_evaluator"):
             with self.subTest(authentication=authentication):
                 data["evidence_authentication"] = authentication
                 dot = render(data)
                 self.assertIn("Evidence not authenticated — not release proof", dot)
-                self.assertIn('Release\\nCompleted', dot)
+                self.assertIn('Beta Release\\nCompleted', dot)
         self.assertNotIn("Evidence not authenticated", render(example()))
 
     def test_unknown_names_are_rejected(self):

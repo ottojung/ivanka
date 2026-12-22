@@ -1,0 +1,33 @@
+{
+ "adapter_branch": "bench/minimal-8458f9e5-unicycler-20261123",
+ "adapter_commit": "5ad7874fe193043fa378063efc123018bff546da",
+ "at_utc": "2026-12-22T17:09:05Z",
+ "benchmark": false,
+ "cpp_functions_sha256": "293f840641afaf17ef8b73858ecc7418553c453958bfece305f658223f2dc668",
+ "donor_recipe_sha256": "6f6c74af1334f7cad201ae0f7903194820759a966bfc825db4fec35d8a4e995c",
+ "frozen_parent_digest": "sha256:52e6bed1b52e2cb4c21cdde850b86e82caa96f05b82271978e9cae34305d5eff",
+ "frozen_parent_image": "da795bbdbfbdd3c735c59d0ee008dae1781c68268b24298235e6b2cfe50a23ad",
+ "frozen_seven_manifest_sha256": "9db6e1b569b17aed8b7e96abea495b09374e609478834371e2943b16df36884f",
+ "frozen_upstream_master": "8458f9e5d34c39a6694b1fb6a40e055d7ce89553",
+ "image_created": "2026-12-22 17:09:04.593823862 +0000 UTC",
+ "image_sha256": "4e919a9073f06476045c800a978b3dfcdceeab34ed9d0001b4a19f4d7b2e35ec",
+ "image_tag": "localhost/ivanka-exploratory-unicycler-donor:rebuild-20261222-896694ce",
+ "manifest_digest": "sha256:7ec66971d71fedd923a6a9563aefaa8f92e08e4fcf7bbf6f6df4724cb85e374c",
+ "pilot": false,
+ "promotion": "image-pinned only; nonqualifying",
+ "qualifying": false,
+ "schema": "ivanka.exploratory.image.receipt.v1",
+ "seven_way_psi_release_inclusion": false,
+ "spades_archive_sha256": "9848b69a3a6bab4621eb82b71cac6ed96b111c4109c754e283596e9fa3184b1b",
+ "spades_core_sha256": "c3cb44dbff142b52ea96ed8e476a66bdae2b7dbffd3bd312a49efc03d3d26e45",
+ "spades_py_sha256": "6662687222f6d9a345a167fb4107a10e60ca4b06f28cbc93d2362dcc676acbfa",
+ "spades_source_commit": "896694ce5c7a9050a6ffa9fccc950a4cd9f04363",
+ "tool_id": "unicycler",
+ "two_pass": {
+  "pass1_image_id": "9566d4b7e56553aad8a5b1494ed44916c59e723ce91efc0a46901df0871bda35",
+  "pass1_manifest": "sha256:fa0f9e610aed9379a9cca74a7265c8b25ea031f972289da14bf66d0e2582ada3",
+  "pass2_spades_core_ok": true
+ },
+ "unicycler_archive_sha256": "62cb582468f18b3597e818990f4a6d15e58d3115300695eb92f776b5f549512e",
+ "unicycler_source_commit": "1429301eb24df9162f3c9386e8522f942594ae42"
+}

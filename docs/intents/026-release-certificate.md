@@ -6,7 +6,8 @@ Founder instruction, December 19, 2026 UTC:
 
 The work graph ends in two fact nodes whose checks were never written down:
 `EvidenceAdapter` (fact `authenticated_adapter_ready`) and `Release` (fact
-`current_full_certificate_verified`). This intent defines both, so that an
+`current_full_certificate_verified`). `Release` is named `Beta Release`
+since Intent 027. This intent defines both, so that an
 agent can establish them from public and shared evidence alone, like every
 other node ([work plan](../bench/ordered-work-20261121.md), Intent 023). It
 adds no qualification, threshold or numerical objective, and it changes no
@@ -46,8 +47,8 @@ annotated version tag to everything the release claims:
 - the signed benchmark snapshot and `main` head the query read;
 - the SHA-256 of the evidence bundle, taken over its records without the
   release fact itself, so that adding the fact does not change it;
-- the SHA-256 of the full work-graph result, without the `Release` node;
-- the names of every node `Release` depends on, directly or through
+- the SHA-256 of the full work-graph result, without the `Beta Release` node;
+- the names of every node `Beta Release` depends on, directly or through
   ancestors, each of which is done in that result;
 - the GitHub check runs on the tag target, all completed and none failed
   (deployment readiness: the tagged tree builds and passes its tests).
@@ -58,7 +59,7 @@ certificate only when all of the above hold; it fails closed otherwise.
 requires every field to be equal. The verification report is the evidence of
 the fact record `current_full_certificate_verified`. A later snapshot, a new
 evidence record or a moved tag makes the old certificate fail verification,
-and `Release` reopens, as every node in the graph reopens on new evidence.
+and `Beta Release` reopens, as every node in the graph reopens on new evidence.
 
 ## What does not change
 

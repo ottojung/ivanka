@@ -1,0 +1,25 @@
+{
+ "note": "PROPOSED ONLY - not applied. The parent owns registry migration; this window was prohibited from changing any registry row. The receipt must first be installed under the live provenance root /workspace/ivanka-exploratory-ten-20261121/receipts/ with the filename in image_evidence.path.",
+ "transition": "idba-ud: source-pinned -> image-pinned",
+ "not_claimed": [
+  "pilot",
+  "benchmarked"
+ ],
+ "row": {
+  "id": "idba-ud",
+  "status": "image-pinned",
+  "image_sha256": "897e3dd6d718af9f427b2c77579874dffe349cf33e6d0bec45871a63effa28a2",
+  "image_evidence": {
+   "path": "/workspace/ivanka-exploratory-ten-20261121/receipts/image-idba-ud-final-897e3dd6d718.receipt.json",
+   "sha256": "4b101ce424a979972b7dc2c21beb07796e3448f75683c0a954234695e1660571"
+  }
+ },
+ "bindings_checked": {
+  "tool_id": "idba-ud",
+  "source_commit": "a1bafe6b012912cd9a76926ec75a98aee6213af6",
+  "adapter_commit": "ea51b5030edf6a6c89c36ffa3d48fac15b2cb1c9",
+  "native_binary_sha256": "cf59219b9b27631acb21679cf830d26d4861f7b67eba7c8c0370b6877885d725",
+  "qualifying": false
+ },
+ "install_step": "install -m 0644 image-idba-ud-final-897e3dd6d718.receipt.json /workspace/ivanka-exploratory-ten-20261121/receipts/image-idba-ud-final-897e3dd6d718.receipt.json (parent-owned; not done by this window)"
+}

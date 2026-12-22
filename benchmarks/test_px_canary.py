@@ -57,12 +57,25 @@ def write_receipt_index(root, entries=None):
 class TestCanaryPlan(unittest.TestCase):
     def setUp(self):
         self.plan = px_canary.load_plan(CANARY, lineage_path=LINEAGE)
+        # Most tests exercise the default replacement contract, so they use
+        # the packet without its committed synthetic-selection opt-in. The
+        # committed policy itself is asserted by
+        # test_real_plan_opts_into_canonical_reuse.
+        self.plan.pop("synthetic_case_selection", None)
         self.tmp = tempfile.TemporaryDirectory()
         self.addCleanup(self.tmp.cleanup)
         self.cases = {
             "physical": FakeCase("PX-R001", "physical", self.tmp.name),
             "synthetic": FakeCase("PX-H001", "synthetic", self.tmp.name),
         }
+
+    def test_real_plan_opts_into_canonical_reuse(self):
+        # Every synthetic case is already measured for Unicycler, so the
+        # committed packet explicitly reuses the first canonical one instead
+        # of pretending an untouched case exists.
+        committed = px_canary.load_plan(CANARY, lineage_path=LINEAGE)
+        self.assertEqual(px_canary.synthetic_selection(committed),
+                         px_canary.CANONICAL_REUSE)
 
     def test_real_plan_binds_the_frozen_lineage(self):
         self.assertEqual(px_canary.tool_name(self.plan), "unicycler")

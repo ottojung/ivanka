@@ -5,14 +5,14 @@ mod anchor;
 mod cost;
 mod em;
 mod gaps;
-mod hook;
+mod indel;
+mod io;
 mod place;
-mod sample;
 mod select;
 #[cfg(test)]
 mod tests;
 
-pub(crate) use hook::after_write;
+pub(crate) use io::after_write;
 pub(crate) use select::choose;
 
 /// Report the score of the emitted set and of the set the model would pick
@@ -24,7 +24,7 @@ pub(crate) fn report(label: &str, emitted: &[Vec<u8>], pool: &[Vec<u8>], seqs: &
             all.push(seq.clone());
         }
     }
-    let pairs = sample::pairs(seqs);
+    let pairs = io::pairs(seqs);
     let table = place::table(&all, &pairs);
     let emitted_set: Vec<usize> = (0..emitted.len()).collect();
     let base = select::score(&all, &table, &emitted_set, pairs.len());

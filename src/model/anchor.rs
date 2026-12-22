@@ -13,15 +13,21 @@ pub(super) type Index<'a> = HashMap<&'a [u8], Vec<(usize, usize)>>;
 /// bases off the contig end emitted as noise; noise when it does not anchor.
 pub(super) fn best(index: &Index, c: usize, seq: &[u8], read: &[u8]) -> (f64, Option<usize>) {
     let mut best = (noise(read) - POSITIONS, None);
+    let mut offsets: Vec<usize> = Vec::new();
     for i in (0..read.len().saturating_sub(A - 1)).step_by(A) {
         for &(hit, pos) in index.get(&read[i..i + A]).map(Vec::as_slice).unwrap_or(&[]) {
-            if hit != c || pos < i {
-                continue;
+            if hit == c && pos >= i && !offsets.contains(&(pos - i)) {
+                offsets.push(pos - i);
             }
-            let value = emit(seq, read, pos - i) - POSITIONS;
-            if value > best.0 {
-                best = (value, Some(pos - i));
-            }
+        }
+    }
+    for (k, &left) in offsets.iter().enumerate() {
+        let mut value = emit(seq, read, left);
+        for &right in offsets[k + 1..].iter().filter(|r| r.abs_diff(left) <= 30) {
+            value = value.max(super::indel::split(seq, read, left, right));
+        }
+        if value - POSITIONS > best.0 {
+            best = (value - POSITIONS, Some(left));
         }
     }
     best
@@ -38,13 +44,16 @@ pub(super) fn noise(read: &[u8]) -> f64 {
 /// Ungapped emission of `read` from `seq` starting at `start`; bases past
 /// the contig end are noise.
 pub(super) fn emit(seq: &[u8], read: &[u8], start: usize) -> f64 {
-    let (hit, miss) = ((1.0 - ERROR).ln(), (ERROR / 3.0).ln());
     read.iter()
         .enumerate()
-        .map(|(j, &b)| match seq.get(start + j) {
-            Some(&s) if s == b => hit,
-            Some(_) => miss,
-            None => 0.25f64.ln(),
-        })
+        .map(|(j, &b)| emit_base(seq.get(start + j), b))
         .sum()
+}
+
+pub(super) fn emit_base(contig: Option<&u8>, base: u8) -> f64 {
+    match contig {
+        Some(&s) if s == base => (1.0 - ERROR).ln(),
+        Some(_) => (ERROR / 3.0).ln(),
+        None => 0.25f64.ln(),
+    }
 }

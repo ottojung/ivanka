@@ -1,4 +1,4 @@
-use super::{place, sample, select};
+use super::{io, place, select};
 
 fn genome(len: usize, seed: u64) -> Vec<u8> {
     let mut x = seed;
@@ -36,7 +36,7 @@ fn reads(seq: &[u8], count: usize, offset: usize) -> Vec<Vec<u8>> {
 }
 
 fn pick(contigs: &[Vec<u8>], seqs: &[Vec<u8>]) -> Vec<usize> {
-    let pairs = sample::pairs(seqs);
+    let pairs = io::pairs(seqs);
     let table = place::table(contigs, &pairs);
     select::choose(contigs, &table, pairs.len()).0
 }

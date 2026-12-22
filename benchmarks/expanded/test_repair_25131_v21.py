@@ -3,7 +3,7 @@ import unittest
 
 from .verify_repair_25131_v21 import (AMPLIFIED_MOLECULES, canonical,
                                       canonical_multiset, decide,
-                                      map_to_truth)
+                                      journal_problems, map_to_truth)
 
 
 def contig(independent=True, truth_support=1.0):
@@ -66,6 +66,29 @@ class MappingTests(unittest.TestCase):
         truth = "ACGT" * 100
         sequence = "G" * 200
         self.assertIsNone(map_to_truth(sequence, truth))
+
+
+class JournalTests(unittest.TestCase):
+    def events(self, names):
+        return [(f"2026-12-22T00:{i:02d}:00+00:00", name)
+                for i, name in enumerate(names)]
+
+    def test_one_cycle_is_ordered(self):
+        self.assertEqual(journal_problems(self.events(
+            ["cases-sealed", "arms-started", "arms-completed",
+             "seal-verified", "truth-opened", "scored"])), [])
+
+    def test_relaunch_after_scoring_failure_is_ordered(self):
+        names = ["cases-sealed", "arms-started", "arms-completed",
+                 "seal-verified", "truth-opened",
+                 "cases-sealed", "arms-started", "arms-completed",
+                 "seal-verified", "truth-opened", "scored"]
+        self.assertEqual(journal_problems(self.events(names)), [])
+
+    def test_truth_before_seal_is_flagged(self):
+        names = ["cases-sealed", "arms-started", "truth-opened",
+                 "seal-verified", "scored"]
+        self.assertTrue(journal_problems(self.events(names)))
 
 
 class DecisionTests(unittest.TestCase):

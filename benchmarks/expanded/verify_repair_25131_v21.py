@@ -321,24 +321,29 @@ def journal_events(out_dir):
 def journal_problems(events):
     problems = []
     names = [event for _, event in events]
-    if "cases-sealed" not in names:
-        problems.append("journal: no cases-sealed")
-    if "arms-started" not in names:
-        problems.append("journal: no arms-started")
-    if "seal-verified" not in names:
-        problems.append("journal: no seal-verified")
-    if "truth-opened" not in names:
-        problems.append("journal: no truth-opened")
+    indices = {name: [i for i, event in enumerate(names) if event == name]
+               for name in ("cases-sealed", "arms-started", "arms-completed",
+                            "seal-verified", "truth-opened", "scored")}
+    for name in ("cases-sealed", "arms-started", "seal-verified",
+                 "truth-opened", "scored"):
+        if not indices[name]:
+            problems.append(f"journal: no {name}")
     if problems:
         return problems
-    first_arm = names.index("arms-started")
-    if "cases-sealed" not in names[:first_arm]:
+    if not any(i < min(indices["arms-started"])
+               for i in indices["cases-sealed"]):
         problems.append("journal: arms started before cases were sealed")
-    last_arm = max(i for i, name in enumerate(names) if name == "arms-started")
-    last_seal = max(i for i, name in enumerate(names) if name == "seal-verified")
-    truth = names.index("truth-opened")
-    if not (last_arm < last_seal < truth):
-        problems.append("journal: seal not verified between arms and truth")
+    # A relaunch (for example after an interpreter/dependency failure)
+    # appends another cycle. Each truth-opened must follow a seal-verified
+    # that follows the arms, and the final cycle must end in scored.
+    for truth in indices["truth-opened"]:
+        arm = max((i for i in indices["arms-started"] if i < truth), default=None)
+        seal = max((i for i in indices["seal-verified"] if i < truth), default=None)
+        if arm is None or seal is None or not (arm < seal < truth):
+            problems.append("journal: seal not verified between arms and truth")
+            break
+    if not (max(indices["truth-opened"]) < max(indices["scored"])):
+        problems.append("journal: summary scored before truth was opened")
     return problems
 
 

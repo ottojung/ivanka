@@ -3,6 +3,7 @@ use super::{
     independent::{cost_rows, masks, relaxed_masks, wide_masks, CostRow},
     index, rc, rolling_canonical_kmers, scoring, Entry, Reads, K,
 };
+mod attr;
 mod collinear;
 mod pair;
 mod residual_graph;

@@ -13,6 +13,7 @@ pub(super) fn choose(seqs: &[Vec<u8>], eligible: &[bool], masks: &[u16]) -> Opti
         *hist.entry(m).or_insert(0usize) += 1;
     }
     let hist: Vec<_> = hist.into_iter().collect();
+    super::attr::state(&seqs, total, placed, baseline, &hist);
     let mut best = None;
     for a in 0..seqs.len() {
         for b in a + 1..seqs.len() {
@@ -27,8 +28,7 @@ pub(super) fn choose(seqs: &[Vec<u8>], eligible: &[bool], masks: &[u16]) -> Opti
             let novel = support::novel(&fit, total, baseline, a == 0);
             let split =
                 fit.lost * 100 <= baseline * 5 && support::split(&seqs[0], &seqs[a], &seqs[b]);
-            let lost_replacement =
-                cfg!(feature = "haplotype-owner-loss-free") && a != 0 && fit.lost > 0;
+            let lost_replacement = super::attr::replacement(a, b, &fit, baseline, split);
             if (!novel && !split) || lost_replacement {
                 continue;
             }

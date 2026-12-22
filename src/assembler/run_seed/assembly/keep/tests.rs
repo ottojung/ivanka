@@ -22,6 +22,17 @@ fn defer_keeps_the_best_seed_per_contig() {
 }
 
 #[test]
+fn distinct_length_rejects_only_the_truncation_band() {
+    assert!(distinct_length(9632, 9650));
+    assert!(distinct_length(9632, 9616));
+    assert!(distinct_length(1000, 950));
+    assert!(distinct_length(1000, 899));
+    assert!(!distinct_length(18550, 17430));
+    assert!(!distinct_length(1000, 900));
+    assert!(!distinct_length(1000, 949));
+}
+
+#[test]
 fn near_copy_requires_most_kmers() {
     let mut walked = Walked::default();
     let contig = b"ACGT".repeat(200);

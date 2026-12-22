@@ -1,0 +1,30 @@
+# Paths the Ivanka benchmark services on marceline-dev need, and how to rebuild each one.
+# Columns (tab-separated): path, kind, source, options...
+# backup : copy from the read-only backup (/workspace-old/mount-backup + path, or the source column)
+# git : fresh checkout of that commit of github.com/ottojung/ivanka
+# git-main : checkout of origin/main (for services that update themselves)
+# Options: pin=REL:SHA256[,REL:SHA256] (must match after restoring), min_free_gb=N (wait for space).
+# Inventory of Dec 22 2026: services' run scripts and the campaign scripts' inputs.
+/workspace/micall-frozen-seven-20261117/service-runtime/version-collector-source	git-main	-
+/workspace/micall-frozen-seven-20261117/service-runtime/publisher-source	git	2cf3394395004966c23d2949136be73679f0c879
+/workspace/micall-frozen-seven-20261117/service-runtime/resource-source-f06da0e6	git	f06da0e6fb151f092c8f0b8d9d70615a0cd2d0e3
+/workspace/micall-frozen-seven-20261117/service-runtime/liveness-source-564f6f31-20261222	git	564f6f313ce1f1588f6d4eb748f8009b02426951
+/workspace/micall-frozen-seven-20261117/service-runtime/read-metrics-source-2ebfb90581e0addf2b4b75b34d2458a2b9dd8aa3	git	2ebfb90581e0addf2b4b75b34d2458a2b9dd8aa3
+/workspace/micall-frozen-seven-20261117/comparators-balanced-source	git	5a57093bc1366107de7198392a0643a88819ce34
+/workspace/micall-frozen-seven-20261117/comparators-real-source	backup	-
+/workspace/micall-frozen-seven-20261117/ivanka	backup	-
+/workspace/micall-frozen-seven-20261117/exact-sidecar-v6-20261120	backup	-
+/workspace/micall-frozen-seven-20261117/phase-resources	backup	-
+/workspace/ivanka-synthetic-v4-20261117	git	64d16a0b2b253e197b5cbb0470c6308d2d08f30a
+/workspace/ivanka-six-comparators-first-20261118	git	52e1df7e16952d57e8711a99b7af39963633431b
+/workspace/ivanka-physical-priority-20261117	git	7cda943735a85755a7b9f679d655f86516d07450
+/workspace/ivanka-synthetic-admission-fallback-20261120	git	2e777f8d069bda0246966f2e9c7b450a40dfa53e
+/workspace/ivanka-benchmark-memory-guard-20261119	git	a731b560fd050c1c1381b24143beba24f7b09e7a
+/workspace/ivanka-observer-zero-resident-fix-20261118	git	bfda83dd0abe9aff4dbfc051b6473f9e7a45a626
+/workspace/ivanka-abundance-final-likelihood-cache-20261208	backup	-
+/workspace/ivanka-weighted-evidence-20261203	backup	-	pin=all.json:029482af417aafa9dc1c20bd718fb88417208715ce303e3fb595989d27ed13aa
+/workspace/ivanka-calibration-execution-v2-20261202T0150Z.json	backup	-
+/workspace/p0-observed-fragments-physical198-20261130T2124Z	backup	-
+/workspace/ivanka-claude-20261212/calib024	backup	-
+/workspace/ivanka-claude-20261212/harness-cf9-next	backup	-
+/workspace/ivanka-podman-overlay-20261103	backup	-	min_free_gb=25

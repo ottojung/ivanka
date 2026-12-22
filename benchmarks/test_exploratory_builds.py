@@ -41,6 +41,8 @@ IDBA_ADMISSION_REQUEST = (_REPO / "docs" / "bench" / "px-experimental-recipes"
 RAY_ADMISSION_REQUEST = (_REPO / "docs" / "bench" / "px-experimental-recipes"
                          / "ray-frozen-8458f9e5"
                          / "oci-admission-request.json")
+RAY_RECIPE = (_REPO / "docs" / "bench" / "px-experimental-recipes"
+              / "ray-rayplatform-c8d9fe2.json")
 SKESA_ADMISSION_REQUEST = (_REPO / "docs" / "bench" / "px-experimental-recipes"
                            / "skesa-frozen-8458f9e5"
                            / "oci-admission-request.json")
@@ -535,43 +537,82 @@ class TestFrozenBuildLineages(unittest.TestCase):
             hashlib.sha256(labelled.encode()).hexdigest(),
             "52673198e44b75bbe3c201d119b64ea9e8669f66e5410ae63d122c56f8afabd1")
 
+    def test_ray_admission_request_requires_a_zlib_capable_donor(self):
+        # The historical Ray ELF has no libz/gz* symbols: a donor image that
+        # carries it cannot consume the cohort's gzipped FASTQ. Naming it as
+        # the expected in-image binary would admit a known-broken build.
+        request = json.loads(RAY_ADMISSION_REQUEST.read_text())
+        lineage = json.loads(plan.FROZEN_LINEAGE["ray"].read_text())
+        historical = lineage["existing_image_evidence"]["native_binary_sha256"]
+        self.assertEqual(
+            historical,
+            "3e93abc529fc9120cfbf97459049b8d0ac6794bc60918862cf61a85d1b5fbd86")
+        required = request["expected_receipt"]["required_fields"]
+        self.assertNotEqual(required["native_binary_sha256"], historical)
+        self.assertIn("never predeclared", required["native_binary_sha256"])
+        donor = request["donor_reconstruction"]
+        self.assertEqual(donor["historical_no_zlib_elf_sha256"], historical)
+        self.assertFalse(donor["historical_elf_admissible"])
+
     def test_ray_admission_request_binds_the_plan_and_donor(self):
-        # The request is plan-only, but its exact argv and donor identity must
-        # not drift from the committed plan.
+        # The request is plan-only, but its rendered argv template, source
+        # pins and adapter hashes must not drift from the committed plan.
         request = json.loads(RAY_ADMISSION_REQUEST.read_text())
         row = self.rows["ray"]
         lineage = json.loads(plan.FROZEN_LINEAGE["ray"].read_text())
+        recipe = json.loads(RAY_RECIPE.read_text())
         self.assertEqual(request["requested_tool"], "ray")
         self.assertFalse(request["attempted"])
         self.assertEqual(request["host"], "marceline-dev")
         self.assertTrue(request["nonqualifying"])
         self.assertFalse(request["grants_promotion"])
-        donor = request["digest_inputs"]
-        self.assertRegex(donor["donor_image_digest"],
-                         r"\Asha256:[a-f0-9]{64}\Z")
-        self.assertRegex(donor["donor_image_id"], r"\A[a-f0-9]{64}\Z")
-        self.assertEqual(donor["target_tag"], row["image_tag"])
-        # The only local donor is the existing frozen image. Naming it in a
-        # packet must not turn it into an attested final lineage.
-        self.assertEqual(donor["donor_image_id"],
-                         lineage["existing_image_evidence"]["image_sha256"])
-        self.assertFalse(donor["existing_pilot_image_is_committed_recipe"])
+        source = request["source_build"]
+        self.assertEqual(source["tool_source_commit"],
+                         lineage["tool_source_commit"])
+        self.assertEqual(source["sibling_source_commit"],
+                         lineage["sibling_source_commit"])
+        self.assertEqual(source["make_variables"],
+                         recipe["build_verification"]["make_variables"])
+        self.assertEqual(source["make_variables"], {"HAVE_LIBZ": "y"})
+        self.assertTrue(recipe["build_verification"]["require_zlib"])
+        self.assertIsNone(source["elf_sha256"])
+        self.assertTrue(any("nonzero" in item
+                            for item in source["gzip_read_probe"]["require"]))
+        donor = request["donor_reconstruction"]
+        self.assertEqual(donor["base_image"], recipe["frozen_parent"])
+        self.assertEqual(
+            donor["base_manifest_digest"],
+            "sha256:52e6bed1b52e2cb4c21cdde850b86e82caa96f05b82271978e9cae34305d5eff")
+        self.assertIsNone(donor["donor_image_id"])
+        self.assertIsNone(donor["donor_manifest_digest"])
         self.assertIsNone(lineage["donor_image_id"])
         self.assertIsNone(lineage["final_image_sha256"])
-        tokens = request["relocatable_tokens"]
+        build = request["adapter_build"]
+        self.assertEqual(build["adapter_commit"], row["adapter_commit"])
+        self.assertEqual(build["target_tag"], row["image_tag"])
+        self.assertEqual(build["staged_file_sha256"],
+                         lineage["staged_file_sha256"])
+        self.assertIsNone(build["tool_image_id"])
+        self.assertIsNone(build["tool_binary_sha256"])
+        self.assertIsNone(build["final_image_sha256"])
+        required = request["expected_receipt"]["required_fields"]
+        self.assertEqual(required["adapter_commit"], row["adapter_commit"])
+        self.assertEqual(required["source_commit"], row["tool_source_commit"])
+        self.assertIs(required["pilot"], False)
+        self.assertIs(required["benchmark"], False)
+        placeholders = request["render"]["placeholder_values"]
         command = plan.render(
-            self.document, "ray", None, donor["native_binary_sha256"],
-            tokens["adapter_checkout"], tokens["registry"],
-            {"ASSEMBLER_TOOL_IMAGE": donor["donor_image_digest"],
-             "TOOL_IMAGE_ID": donor["donor_image_id"]})
-        self.assertEqual(request["render"]["resolved_command"], command)
-        self.assertIn("TOOL_BINARY_SHA256=" + donor["native_binary_sha256"],
-                      command)
+            self.document, "ray", None, placeholders["TOOL_BINARY_SHA256"],
+            placeholders["ADAPTER_CHECKOUT"], placeholders["REGISTRY_PATH"],
+            {"ASSEMBLER_TOOL_IMAGE": placeholders["ASSEMBLER_TOOL_IMAGE"],
+             "TOOL_IMAGE_ID": placeholders["TOOL_IMAGE_ID"]})
+        self.assertEqual(request["render"]["template_command"], command)
         canary = request["minimal_physical_canary"]
         self.assertTrue(canary["plan_only"])
         self.assertFalse(canary["executed"])
         self.assertFalse(canary["qualifying"])
         self.assertTrue(canary["gated_on_parent_global_admission_receipt"])
+        self.assertTrue(canary["gzip_read_probe"]["required"])
         policy = json.loads(plan.REGISTRY.read_text())["policy"]
         self.assertEqual(canary["resource_bounds"]["rss_bytes_max"],
                          policy["max_sampled_process_tree_rss_bytes"])

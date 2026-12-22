@@ -1,80 +1,73 @@
 {
+ "adapter_build": {
+  "adapter_branch": "bench/assembler-ray-frozen-8458f9e5",
+  "adapter_commit": "9e02a9205fc338e1be4f0cd4a8dd4a13b406ae88",
+  "adapter_parent": "8458f9e5d34c39a6694b1fb6a40e055d7ce89553",
+  "containerfile_sha256": "0b659e0d725dbd022cdfc49539d2a0a4355c9aec9db2eaa34d7be4c9e76a0934",
+  "final_image_sha256": null,
+  "final_manifest_digest": null,
+  "staged_file_sha256": {
+   "Containerfile.assembler-bench": "0b659e0d725dbd022cdfc49539d2a0a4355c9aec9db2eaa34d7be4c9e76a0934",
+   "README.md": "0611ecf93aac375266b5da5f22ddd4356c7d26480cbef28d96564b01afeaf059",
+   "benchmark_assembler.py": "482428df56171ce545dd18c1c03147bc8b67fe26f84d4c9689cdb07b70f62e7e",
+   "denovo.py": "21fb9779eaf0b87b5d630339a6e9f655cc502238ad3722eec28d667b2833c6f5",
+   "test_benchmark_assembler.py": "100dc6c737cc89d846a1c822d05c14b2b6b4e45e496ec61be134779d08628ae7"
+  },
+  "target_tag": "localhost/ivanka-exploratory-ray:9e02a9205fc3",
+  "target_tag_absence_check": "read-only podman check immediately before the build; the tag was absent in the 2026-12-14 packet and no image may be assumed from it",
+  "tool_binary_sha256": null,
+  "tool_image_id": null
+ },
  "admission_authority": "parent V9roZ0y80gjXs7WrOCgNbH-moral (exclusive global worker)",
  "admission_snapshot": {
-  "arm_free_boundary": false,
-  "at_utc": "2026-12-14T13:25Z",
+  "arm_free_boundary": "snapshot only, not a grant: root STOP absent, P1_BOUNDARY_CLAIM absent, pool admission_ready true with 0 claims and 0 unclaimed active leases, .global-worker.lock inode 6343237 had no /proc/locks holder, watchdog pid 255663 alive, budget-baseline active_job null",
+  "at_utc": "2026-12-22T20:05Z",
   "budget_active_job": null,
-  "build_mode_watchdog": "unsupported while armed",
+  "budget_baseline_sha256": "8e88d2e46a187d7f31a25691bec56f5ef96dd315a94b637fb64d779e7e7423a1",
   "canonical_stop": "absent",
-  "global_worker_lock": ".global-worker.lock inode 6343237 is FLOCK ADVISORY READ held by the live PX supervisor (no LOCK_EX probe or acquisition was made by this packet)",
-  "lock_holders": "pid 2371771 (python3 -m assembler_bench.px_execution --supervise --armed --parallel); five READ lock records in /proc/locks",
+  "dedicated_store": "binned by Janise; the verified 14 GiB snapshot is /workspace/.janise-bin/5af8ef2cfd840de5/item/store and contains the frozen parent and the historical Ray donor. The live store must be restored before establishment.",
+  "global_worker_lock": ".global-worker.lock inode 6343237; no LOCK_EX acquisition or probe was made by this packet",
+  "live_pilot_registry_sha256": "b585f4487de4021157d3ac5482ae5ee22a29b26d5a533bf58e60eecad99ab3e4",
+  "note": "a free probe is not a window; no lock was taken",
   "p1_boundary_claim": "absent",
-  "stop_sentinels": "70 non-canonical STOP* entries present and unreconciled",
+  "parallel_pool": "read-only fail_closed_guard.pool_status.read: admission_ready true, blocking [], 0 claims, 0 unclaimed active leases",
   "watchdog_armed": true,
-  "watchdog_pid": 1477,
+  "watchdog_pid": 255663,
   "watchdog_supported_modes": [
    "pilot",
    "copy_overlay"
-  ],
-  "running_px_containers_at_snapshot": [
-   "px-penguin-8818cd3e2f883d13 (localhost/ivanka-exploratory-penguin:frozen-8458f9e5-8e7c55a3)",
-   "px-savage-denovo-0d3904753816ebd7 (localhost/ivanka-exploratory-savage-denovo:0919ffa9-stream-orientation-converter-splitter-adaptive-20261201)"
-  ],
-  "running_px_containers_note": "the exact container set changes as arms finish; the stable facts are the shared READ lock held by the live supervisor and the armed watchdog"
+  ]
  },
- "at_utc": "2026-12-14T13:25Z",
+ "at_utc": "2026-12-22T20:12Z",
  "attempted": false,
- "digest_inputs": {
-  "adapter_benchmark_assembler_sha256": "482428df56171ce545dd18c1c03147bc8b67fe26f84d4c9689cdb07b70f62e7e",
-  "adapter_branch": "bench/assembler-ray-frozen-8458f9e5",
-  "adapter_commit": "9e02a9205fc338e1be4f0cd4a8dd4a13b406ae88",
-  "adapter_containerfile_sha256": "0b659e0d725dbd022cdfc49539d2a0a4355c9aec9db2eaa34d7be4c9e76a0934",
-  "adapter_denovo_sha256": "21fb9779eaf0b87b5d630339a6e9f655cc502238ad3722eec28d667b2833c6f5",
-  "adapter_parent": "8458f9e5d34c39a6694b1fb6a40e055d7ce89553",
-  "adapter_test_sha256": "100dc6c737cc89d846a1c822d05c14b2b6b4e45e496ec61be134779d08628ae7",
-  "budget_baseline_path": "/workspace/ivanka-exploratory-ten-20261121/budget-baseline.json",
-  "budget_baseline_sha256": "e482773a20157b8585783bd6c3a9f3c5f351470805474d94c361454e47e28698",
-  "build_plans_sha256": "ffa4d5752803a041947893dfae2b6e7a7e85736ecb6a148705aefd9276704a4c",
-  "donor_build_log_path": "/workspace/ivanka-exploratory-ten-20261121/run-ray-1795546123734249374.log",
-  "donor_build_log_sha256": "3486d69fdc205a674b823627f07289171f5e52ae6b50819fd3ea4371cefa44e2",
-  "donor_image_digest": "sha256:ef26acf7212682124adde73329a4395aedf7e7a4d4a06e94a48307a59a353aad",
-  "donor_image_id": "ef26acf7212682124adde73329a4395aedf7e7a4d4a06e94a48307a59a353aad",
-  "donor_image_lookup_check": "podman --root /workspace/ivanka-exploratory-podman-20261121/store --runroot /workspace/ivanka-exploratory-podman-20261121/run image exists sha256:<donor id> = true (read-only, 2026-12-14)",
-  "donor_image_manifest_digest": "sha256:369ff76387362a18c85f26a07b31723f583efd7a9997fba877b7054670824823",
-  "donor_image_receipt_path": "/workspace/ivanka-exploratory-ten-20261121/receipts/image-ray-frozen-8458f9e5-9e02a920.json",
-  "donor_image_receipt_sha256": "a4c139b5d462edd822e0346104b5cc53e6453882d41b819371f9514a19213574",
-  "donor_image_tag": "localhost/ivanka-exploratory-ray:frozen-8458f9e5",
-  "donor_mpi": "OpenMPI 4.1.4 (Debian 4.1.4-3+b1) installed in the donor image layer; mpiexec present; Ray NEEDED libmpi_cxx.so.40 and libmpi.so.40",
-  "existing_pilot_image_is_committed_recipe": false,
-  "existing_pilot_image_sha256": "ef26acf7212682124adde73329a4395aedf7e7a4d4a06e94a48307a59a353aad",
-  "frozen_parent_image": "da795bbdbfbdd3c735c59d0ee008dae1781c68268b24298235e6b2cfe50a23ad",
-  "frozen_ray_lineage_sha256": "ec2e366b8c5a5d0b49bd16c0936ec052c513d97d69943f5f881eb04aeb459645",
-  "frozen_seven_manifest_sha256": "9db6e1b569b17aed8b7e96abea495b09374e609478834371e2943b16df36884f",
-  "ivanka_commit": "63d3982f548673481e0c0af141ea4f5276d7c151",
-  "live_pilot_registry_sha256": "57091afdad30603a71997846bdc9f72eccf9866a8a4c935cd6985c94fbc4b639",
-  "micall_base_commit": "8458f9e5d34c39a6694b1fb6a40e055d7ce89553",
-  "native_binary_path": "/workspace/ivanka-exploratory-ten-20261121/native/ray-image/Ray",
-  "native_binary_sha256": "3e93abc529fc9120cfbf97459049b8d0ac6794bc60918862cf61a85d1b5fbd86",
-  "pilot_receipt_path": "/workspace/ivanka-exploratory-ten-20261121/receipts/pilot-ray-paired-canonical-20261124.json",
-  "pilot_receipt_sha256": "1c8d41e529da25bb3ab6eb2ae50829f8884977a37e9bde5ca3ead8798ae1559a",
-  "px_frozen_ten_attestation_sha256": "bd4c0a14ca9d67ef73768b4823bcd4ff7fe2eb0a02188ffdd27fa5e6aab56d76",
-  "recipe_audit_sha256": "d291083ac59c094394c075e2dad9ba399c09cb7fdb1cfcbf113809cdc64516d4",
-  "registry_sha256": "9af4b9da3c24408a4cc0dca9c74d788dbbac822fcef75509da44e4f9377535b6",
-  "sibling_source_commit": "c8d9fe2e1347be299f2e74dd8a0fc278b5a02e16",
-  "sibling_source_repo": "https://github.com/sebhtml/RayPlatform",
-  "source_commit": "621dfe8454dc96d49f405e413cb759d3f48790b2",
-  "source_license": "GPL-3.0 (Ray application); LGPL-3.0 (RayPlatform)",
-  "source_license_path": "LICENSE.txt",
-  "source_license_sha256": "fc24be5a854af6d2669d9db7f02fdbaf1bab72d16089362fa39f3169666e4956",
-  "source_repo": "https://github.com/sebhtml/ray",
-  "target_tag": "localhost/ivanka-exploratory-ray:9e02a9205fc3",
-  "target_tag_absence_check": "podman --root /workspace/ivanka-exploratory-podman-20261121/store --runroot /workspace/ivanka-exploratory-podman-20261121/run image exists localhost/ivanka-exploratory-ray:9e02a9205fc3 = false (read-only, 2026-12-14); parent must re-check immediately before build"
+ "donor_reconstruction": {
+  "base_image": "da795bbdbfbdd3c735c59d0ee008dae1781c68268b24298235e6b2cfe50a23ad",
+  "base_image_evidence": "manifest re-hashed from the Janise snapshot /workspace/.janise-bin/5af8ef2cfd840de5/item/store at preparation; the live dedicated store is binned, so establishment requires the restored store",
+  "base_manifest_digest": "sha256:52e6bed1b52e2cb4c21cdde850b86e82caa96f05b82271978e9cae34305d5eff",
+  "donor_image_id": null,
+  "donor_manifest_digest": null,
+  "historical_donor_image_id": "ef26acf7212682124adde73329a4395aedf7e7a4d4a06e94a48307a59a353aad",
+  "historical_donor_manifest_digest": "sha256:369ff76387362a18c85f26a07b31723f583efd7a9997fba877b7054670824823",
+  "historical_donor_receipt_sha256": "a4c139b5d462edd822e0346104b5cc53e6453882d41b819371f9514a19213574",
+  "historical_elf_admissible": false,
+  "historical_elf_reason": "the preserved ELF at the frozen-ten attestation contains no libz soname and no gzopen/gzread/inflate strings (re-checked read-only) and needs OpenMPI 4 libmpi_cxx.so.40; a donor carrying it cannot consume gzipped cohort FASTQ",
+  "historical_no_zlib_elf_sha256": "3e93abc529fc9120cfbf97459049b8d0ac6794bc60918862cf61a85d1b5fbd86",
+  "historical_pilot_receipt_sha256": "1c8d41e529da25bb3ab6eb2ae50829f8884977a37e9bde5ca3ead8798ae1559a",
+  "identity_recording_rule": "recorded at build; never predeclared",
+  "steps": [
+   "verify the frozen parent by image ID and manifest digest",
+   "verify the source-built zlib-enabled Ray ELF and its build log by SHA-256 and size",
+   "create the donor image FROM the frozen parent, installing the exact MPI runtime the ELF needs in the same guarded build job",
+   "COPY the attested ELF and verify its SHA-256 in-image",
+   "record the real donor image ID and manifest digest; never predeclare them"
+  ]
  },
  "expected_receipt": {
   "acceptance": [
    "verify_image_receipt() field checks pass",
-   "in-image /usr/local/bin/Ray equals 3e93abc529fc9120cfbf97459049b8d0ac6794bc60918862cf61a85d1b5fbd86",
-   "in-image mpiexec exists and Ray runs under it (the donor layer supplies OpenMPI 4.1.4)",
+   "in-image /usr/local/bin/Ray equals the attested zlib-enabled donor ELF",
+   "in-image gzip read probe loads nonzero reads and writes a completed Contigs.fasta",
+   "in-image Ray and mpiexec resolve every shared library (ldd clean)",
    "registry promotion is a separate parent-owned step"
   ],
   "recommended_fields": {
@@ -82,7 +75,6 @@
    "adapter_commands_sha256": "482428df56171ce545dd18c1c03147bc8b67fe26f84d4c9689cdb07b70f62e7e",
    "denovo_bridge_sha256": "21fb9779eaf0b87b5d630339a6e9f655cc502238ad3722eec28d667b2833c6f5",
    "frozen_parent_image": "da795bbdbfbdd3c735c59d0ee008dae1781c68268b24298235e6b2cfe50a23ad",
-   "frozen_seven_manifest_sha256": "9db6e1b569b17aed8b7e96abea495b09374e609478834371e2943b16df36884f",
    "frozen_upstream_master": "8458f9e5d34c39a6694b1fb6a40e055d7ce89553",
    "image_tag": "localhost/ivanka-exploratory-ray:9e02a9205fc3",
    "promotion": "image-pinned only; nonqualifying",
@@ -94,7 +86,7 @@
    "adapter_commit": "9e02a9205fc338e1be4f0cd4a8dd4a13b406ae88",
    "benchmark": false,
    "image_sha256": "<actual new podman image Id; never predeclared>",
-   "native_binary_sha256": "3e93abc529fc9120cfbf97459049b8d0ac6794bc60918862cf61a85d1b5fbd86",
+   "native_binary_sha256": "<the attested zlib-enabled Ray ELF; never predeclared>",
    "pilot": false,
    "source_commit": "621dfe8454dc96d49f405e413cb759d3f48790b2",
    "tool_id": "ray"
@@ -105,6 +97,7 @@
  "grants_promotion": false,
  "host": "marceline-dev",
  "issue": "ufDFoYy9z1HfmToVwZNCyg-quickly",
+ "ivanka_commit": "cf24baf2d8043632914c1241f4fec29c4c842a0e",
  "minimal_physical_canary": {
   "adapter_e2e_command_sketch": [
    "# inside the built image; /canary-out/work is an empty writable dir",
@@ -125,31 +118,42 @@
    "  -v <canary-dir>:/canary:ro -v <canary-out>:/canary-out:rw \\",
    "  --entrypoint /bin/sh localhost/ivanka-exploratory-ray:9e02a9205fc3 -c \\",
    "  'set -eu;",
-   "   test $(sha256sum /usr/local/bin/Ray | cut -d\" \" -f1) = 3e93abc529fc9120cfbf97459049b8d0ac6794bc60918862cf61a85d1b5fbd86;",
+   "   test $(sha256sum /usr/local/bin/Ray | cut -d\" \" -f1) = <attested zlib-enabled ELF>;",
    "   command -v mpiexec'"
   ],
   "determinism": {
    "adapter_argv": "mpiexec -n 2 Ray -k31 -p R1 R2 -o <outdir>",
    "consequence": "the canary asserts rc 0 and a non-empty Contigs.fasta, not a byte hash: 2-rank Ray output is not byte-stable",
    "finding": "Ray output under 2 MPI ranks is run-to-run nondeterministic",
-   "source": "issue ufDFoYy9z1HfmToVwZNCyg-quickly: 2026-12-11T17:46Z T02uMJp handoff (1-rank native==donor byte-identical 39b9dcba, 4120 contigs) and 2026-12-12T00:31Z qxcHA5oG handoff (2-rank donor rc 0 with contig counts 4122/4123 and 4123/4115)"
+   "source": "issue ufDFoYy9z1HfmToVwZNCyg-quickly: 2026-12-11T17:46Z T02uMJp handoff and 2026-12-12T00:31Z qxcHA5oG handoff"
   },
   "executed": false,
   "expected": {
    "adapter_e2e": "rc 0 and a non-empty Contigs.fasta (no byte hash asserted: 2-rank nondeterminism)",
-   "direct_tool_check": "not asserted on the bare host: the preserved donor ELF needs libmpi_cxx.so.40 from the donor's OpenMPI 4.1.4 layer, while the host Guix OpenMPI is 5.0.10 and has no Ray-compatible C++ binding runtime; a host-native Ray would have to be rebuilt from source",
-   "in_image_binary_sha256": "3e93abc529fc9120cfbf97459049b8d0ac6794bc60918862cf61a85d1b5fbd86"
+   "direct_tool_check": "the gzip read probe above",
+   "in_image_binary_sha256": "<the attested zlib-enabled ELF; never the historical 3e93abc5>"
   },
   "gate": [
-   "parent admission receipt for the canary is recorded on the board",
+   "parent admission receipt for this canary is recorded on the board",
    "exclusive .global-worker.lock held by exactly the canary process",
    "lease.require_clear; no canonical STOP; no P1_BOUNDARY_CLAIM; WATCHDOG_ARMED unset",
    "budget-baseline.json active_job is null"
   ],
   "gated_on_parent_global_admission_receipt": true,
+  "gzip_read_probe": {
+   "command_sketch": [
+    "gzip -c /canary/R1.fastq > /canary-out/R1.fastq.gz",
+    "gzip -c /canary/R2.fastq > /canary-out/R2.fastq.gz",
+    "mpiexec -n 2 Ray -k31 -p /canary-out/R1.fastq.gz /canary-out/R2.fastq.gz -o /canary-out/ray-gz"
+   ],
+   "expected": "nonzero sequence reads in the Ray log and a completed Contigs.fasta; a no-zlib binary logs zero reads and panics with no k-mers",
+   "input": "the same 2,000-pair subset written as gzipped FASTQ",
+   "no_byte_equality_claim": "2-rank Ray output is not byte-stable; only read consumption and completion are asserted",
+   "required": true
+  },
   "input": {
    "interleaved_both_mates_sha256": "99c95ea18579a4c30315701a2797476f6896ffd52677e3ae79bd228141c82ef5",
-   "note": "R1/R2 hashes independently re-derived here from the original gzipped Illumina files and equal the subset recorded in the merged Minia and IDBA-UD packets",
+   "note": "R1/R2 hashes independently re-derived from the original gzipped Illumina files and equal the subset recorded in the merged Minia and IDBA-UD packets",
    "pairs": 2000,
    "r1_sha256": "69cf30fcbab8522c3bbc13c7daa6f8722c43819fb505c55988d775d75e68c009",
    "r2_sha256": "970b3263eda634a95f7c694a37ea035c0a7ee4637431c4eae096833e4a680d47",
@@ -170,12 +174,14 @@
  "not_attempted": [
   "OCI build",
   "container run in the dedicated store",
+  "native Ray compile",
+  "gzip read probe",
   "registry promotion",
   "global worker lock probe or acquisition",
   "canary execution",
   "MiCall edit"
  ],
- "owner_agent": "agent-kr3KsgLgbPvFaIh2jLDxAn-never",
+ "owner_agent": "agent-ynEIkO3hvMnrhdBLflQMsM-oasis",
  "preconditions": [
   "parent global admission receipt recorded for this issue/tool/request (arm-free window)",
   "genuine arm-free boundary; supervisor stopped",
@@ -185,28 +191,29 @@
   "WATCHDOG_ARMED unset (require_supported_mode('build'); the watchdog supports only pilot/copy_overlay)",
   "budget-baseline.json active_job is null",
   "registry row status is source-pinned (main checkout registry, not the live pilot registry)",
+  "dedicated image store restored and the frozen parent present by ID and manifest digest",
+  "the source-built Ray ELF's ldd output is satisfied by the donor image runtime",
   "podman build --pull=never exits 0 and the new image is inspected"
  ],
  "registry_advancement": {
   "allowed": false,
-  "reason": "exploratory_policy.checked() accepts image-pinned/pilot only with a source-bound image receipt whose image_sha256, adapter_commit and source_commit match the row. No image built from the committed Containerfile.assembler-bench exists: the live pilot image ef26acf7 was built from a different recipe (FROM localhost/micall:minimal-8458f9e5-ivanka-20261117, apt-get openmpi-bin libopenmpi3, COPY Ray; run-ray-1795546123734249374.log), and frozen_ray_lineage records exact_committed_recipe_match=false. Copying the live pilot receipt into the source registry would encode a false claim that the committed recipe produced it, so no registry entry is proposed."
- },
- "relocatable_tokens": {
-  "adapter_checkout": "/workspace/kr3KsgLgbPvFaIh2jLDxAn-never-ufDF-20261214/micall-ray",
-  "registry": "/workspace/kr3KsgLgbPvFaIh2jLDxAn-never-ufDF-20261214/ivanka/benchmarks/assembler_bench/exploratory_candidates.json",
-  "rule": "Only these paths may be relocated; every digest-bearing token must stay byte-identical."
+  "reason": "exploratory_policy.checked() accepts image-pinned/pilot only with a source-bound image receipt whose image_sha256, adapter_commit and source_commit match the row. No image built from the committed Containerfile.assembler-bench exists: the live pilot image ef26acf7 was built from a different recipe (FROM localhost/micall:minimal-8458f9e5-ivanka-20261117, apt-get openmpi-bin libopenmpi3, COPY Ray; run-ray-1795546123734249374.log) and carries the no-zlib Ray ELF. Copying the live pilot receipt into the source registry would encode a false claim that the committed recipe produced it, so no registry entry is proposed."
  },
  "render": {
-  "prepare_preflight": {
-   "live_registry_status_pilot": "REFUSED (not an admissible bounded nonqualifying job)",
-   "source_registry_status_source_pinned": "PASS"
+  "note": "the template command is a render check only; the placeholder digests are not identities and must never be used for a build",
+  "placeholder_values": {
+   "ADAPTER_CHECKOUT": "/adapter",
+   "ASSEMBLER_TOOL_IMAGE": "sha256:1111111111111111111111111111111111111111111111111111111111111111",
+   "REGISTRY_PATH": "/registry/benchmarks/assembler_bench/exploratory_candidates.json",
+   "TOOL_BINARY_SHA256": "3333333333333333333333333333333333333333333333333333333333333333",
+   "TOOL_IMAGE_ID": "2222222222222222222222222222222222222222222222222222222222222222"
   },
-  "resolved_command": [
+  "template_command": [
    "python",
    "-m",
    "assembler_bench.exploratory_runtime.cli",
    "--registry",
-   "/workspace/kr3KsgLgbPvFaIh2jLDxAn-never-ufDF-20261214/ivanka/benchmarks/assembler_bench/exploratory_candidates.json",
+   "/registry/benchmarks/assembler_bench/exploratory_candidates.json",
    "--baseline",
    "/workspace/ivanka-exploratory-ten-20261121/budget-baseline.json",
    "--tool",
@@ -218,17 +225,17 @@
    "build",
    "--pull=never",
    "--file",
-   "/workspace/kr3KsgLgbPvFaIh2jLDxAn-never-ufDF-20261214/micall-ray/Containerfile.assembler-bench",
+   "/adapter/Containerfile.assembler-bench",
    "--tag",
    "localhost/ivanka-exploratory-ray:9e02a9205fc3",
    "--build-arg",
-   "ASSEMBLER_TOOL_IMAGE=sha256:ef26acf7212682124adde73329a4395aedf7e7a4d4a06e94a48307a59a353aad",
+   "ASSEMBLER_TOOL_IMAGE=sha256:1111111111111111111111111111111111111111111111111111111111111111",
    "--build-arg",
    "MICALL_BASE_COMMIT=8458f9e5d34c39a6694b1fb6a40e055d7ce89553",
    "--build-arg",
    "MICALL_SOURCE_COMMIT=9e02a9205fc338e1be4f0cd4a8dd4a13b406ae88",
    "--build-arg",
-   "TOOL_IMAGE_ID=ef26acf7212682124adde73329a4395aedf7e7a4d4a06e94a48307a59a353aad",
+   "TOOL_IMAGE_ID=2222222222222222222222222222222222222222222222222222222222222222",
    "--build-arg",
    "MICALL_ADAPTER_SHA256=482428df56171ce545dd18c1c03147bc8b67fe26f84d4c9689cdb07b70f62e7e",
    "--build-arg",
@@ -236,14 +243,39 @@
    "--build-arg",
    "CONTAINERFILE_SHA256=0b659e0d725dbd022cdfc49539d2a0a4355c9aec9db2eaa34d7be4c9e76a0934",
    "--build-arg",
-   "TOOL_BINARY_SHA256=3e93abc529fc9120cfbf97459049b8d0ac6794bc60918862cf61a85d1b5fbd86",
-   "/workspace/kr3KsgLgbPvFaIh2jLDxAn-never-ufDF-20261214/micall-ray"
+   "TOOL_BINARY_SHA256=3333333333333333333333333333333333333333333333333333333333333333",
+   "/adapter"
   ]
  },
  "requested_tool": "ray",
- "schema": "ivanka.px-a.oci-build-admission-request.v2",
- "unused_build_args": {
-  "CONTAINERFILE_SHA256": "0b659e0d725dbd022cdfc49539d2a0a4355c9aec9db2eaa34d7be4c9e76a0934",
-  "note": "recipe_audit records this in the rendered argv, but the pinned Containerfile.assembler-bench declares no CONTAINERFILE_SHA256 ARG and consumes no such value. It is provenance, not an enforced hash guard; podman reports it as an unused build arg. The enforced in-recipe guards are MICALL_ADAPTER_SHA256, MICALL_DENOVO_SHA256 and TOOL_BINARY_SHA256."
+ "schema": "ivanka.px-a.oci-build-admission-request.v3",
+ "source_build": {
+  "build_command": "make -j2 MPICXX=mpicxx HAVE_LIBZ=y",
+  "elf_sha256": null,
+  "elf_sha256_rule": "recorded from the zlib-enabled build; never predeclared or copied from the historical attestation",
+  "gzip_read_probe": {
+   "command": "mpiexec -n 2 Ray -k31 -p R1.fastq.gz R2.fastq.gz -o ray-probe",
+   "evidence": "docs/bench/px-a-idba-minia-ray-source-build-native-contract-20261221.md section 8.2",
+   "known_no_zlib_failure": "logs zero sequence reads and then panics with no k-mers",
+   "require": [
+    "a nonzero Ray sequence-read count in the log",
+    "a completed Contigs.fasta from the gzip input",
+    "the gz and plain runs of the same pair agree on contig content at one rank"
+   ]
+  },
+  "make_variables": {
+   "HAVE_LIBZ": "y"
+  },
+  "mpi_runtime_rule": "the build environment's OpenMPI ABI must equal the donor image runtime; prove with ldd on the built ELF and again in the donor image",
+  "sibling_source_commit": "c8d9fe2e1347be299f2e74dd8a0fc278b5a02e16",
+  "sibling_source_repo": "https://github.com/sebhtml/RayPlatform",
+  "tool_source_commit": "621dfe8454dc96d49f405e413cb759d3f48790b2",
+  "tool_source_repo": "https://github.com/sebhtml/ray",
+  "zlib_required": true
+ },
+ "supersedes": {
+  "old_packet_sha256": "18d8accee1d66a8a64d99ea120736af5727295a2874749b8675a1d50de06ea14",
+  "path": "docs/bench/px-experimental-recipes/ray-frozen-8458f9e5/oci-admission-request.json",
+  "reason": "the 2026-12-14 packet named the existing no-zlib donor image and expected in-image Ray 3e93abc5; the merged zlib contract requires a HAVE_LIBZ=y source build and a gzip read probe, and the historical ELF cannot read gzipped cohort FASTQ"
  }
 }

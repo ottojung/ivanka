@@ -81,9 +81,9 @@ EXPECTED = {
         },
     },
     "minia": {
-        "branch": "bench/assembler-minia-frozen-8458f9e5",
-        "commit": "ff75f0f2dca4b8b26dd8520638e4981d02484fbe",
-        "parent": CLINICAL_MASTER,
+        "branch": "bench/assembler-minia-content-multiset-zKKK-20261221",
+        "commit": "3e151b0c663e51142c0eb5042bfe9173d9af6b20",
+        "parent": "ff75f0f2dca4b8b26dd8520638e4981d02484fbe",
         "hash_args": {
             "MICALL_ADAPTER_SHA256": "benchmark_assembler.py",
             "MICALL_DENOVO_SHA256": "denovo.py",

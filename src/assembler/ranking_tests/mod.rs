@@ -7,6 +7,7 @@ mod alternatives;
 mod cap;
 mod coverage;
 mod end_snv;
+mod end_snv_boundaries;
 mod end_snv_negatives;
 #[cfg(feature = "u-shadow-experiment")]
 mod pair_shadow;

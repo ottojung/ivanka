@@ -145,8 +145,10 @@ per arm with the open runner's exact command under the open fail-closed
 guard (`p1_harness.run_prospective` with its own watchdog: the 4 GB
 whole-tree limit, the wall limit, peak RAM only from a completed whole-tree
 sample) and the open instruction counters, one arm at a time. Grants follow
-Intent 025: a measured outcome or an assembler failure stands, a harness
-fault is reissued, at most five grants, then the arm is
+Intent 025, classified as `p1_sanctioned_retry` does: a measured outcome or
+an assembler failure stands; a harness fault counts for nothing and stops
+the whole run (rule 7), and running the same command again resumes with
+that arm's next grant; after five harness faults the arm is
 `infrastructure_unavailable`:
 
     python -m benchmarks.blind.hidden_run SAMPLES RUN \
@@ -166,7 +168,9 @@ The exporter retries the exact likelihood once at the larger budget, as the
 open diagnostics do, and records a metric it cannot compute as missing
 evidence. `verdicts.json` holds the work graph's own physical gates (P0, P2,
 P3, P4 and P5: candidate runs, candidate metrics wherever rivals have them,
-the diagnostic panel, evidence completeness) beside the catalogue's
+the diagnostic panel, evidence completeness, with the resolutions the open
+procedure grants: an assembler failure as irreducible, a likelihood refused
+at both budgets as not applicable) beside the catalogue's
 qualifications. OUT also gets `panel.json`, `missing.json` and
 `provenance.json` (commit, images, aligner and exact-coverage pins), numbers
 and digests only; these are what leave the sandbox.

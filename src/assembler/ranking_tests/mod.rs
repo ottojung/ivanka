@@ -1,7 +1,10 @@
 use super::ranking::{select_supported_contigs, select_supported_contigs_with_kmers};
 #[cfg(feature = "u-shadow-experiment")]
 pub(super) use super::reads::rc;
-use super::{ranking, reads::K};
+use super::{
+    ranking,
+    reads::{FastMap, K},
+};
 
 mod alternatives;
 mod cap;
@@ -11,11 +14,7 @@ mod end_snv_negatives;
 #[cfg(feature = "u-shadow-experiment")]
 mod pair_shadow;
 
-type Pair = (
-    Vec<Vec<u8>>,
-    Vec<usize>,
-    std::collections::HashMap<u64, u32>,
-);
+type Pair = (Vec<Vec<u8>>, Vec<usize>, FastMap<u64, u32>);
 
 fn path(seed: u64, len: usize) -> Vec<u8> {
     let mut x = seed;
@@ -29,7 +28,7 @@ fn path(seed: u64, len: usize) -> Vec<u8> {
         .collect()
 }
 
-fn sampled(seq: &[u8]) -> std::collections::HashMap<u64, u32> {
+fn sampled(seq: &[u8]) -> FastMap<u64, u32> {
     seq.windows(K)
         .filter_map(super::ranking::canonical_kmer)
         .map(|k| (k, 10))

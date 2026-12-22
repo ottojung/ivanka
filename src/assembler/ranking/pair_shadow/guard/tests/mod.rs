@@ -37,7 +37,7 @@ fn kmers(seq: &[u8]) -> HashSet<u64> {
     rolling_canonical_kmers(seq).collect()
 }
 
-fn sampled(seq: &[u8]) -> std::collections::HashMap<u64, u32> {
+fn sampled(seq: &[u8]) -> Vec<(u64, u32)> {
     rolling_canonical_kmers(seq).map(|k| (k, 10)).collect()
 }
 

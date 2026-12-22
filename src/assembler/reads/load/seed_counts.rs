@@ -1,4 +1,4 @@
-use super::{base, HashMap, SeedCounts, K, SOLID};
+use super::{base, FastMap, SeedCounts, K, SOLID};
 mod sketch;
 mod solid;
 mod thin;
@@ -26,7 +26,7 @@ fn visit(read: &[u8], mut emit: impl FnMut(u64)) {
     }
 }
 
-pub(crate) fn count_sampled_seed_kmers(read: &[u8], counts: &mut HashMap<u64, u32>) {
+pub(crate) fn count_sampled_seed_kmers(read: &[u8], counts: &mut FastMap<u64, u32>) {
     visit(read, |k| *counts.entry(k).or_insert(0) += 1);
 }
 

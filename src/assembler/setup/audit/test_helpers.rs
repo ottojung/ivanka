@@ -1,4 +1,5 @@
-use std::collections::{HashMap, HashSet};
+use super::FastMap;
+use std::collections::HashSet;
 pub(super) fn kmer(seq: &[u8]) -> Option<u64> {
     let mut x = 0u64;
     for &b in seq {
@@ -13,7 +14,7 @@ pub(super) fn kmer(seq: &[u8]) -> Option<u64> {
     }
     Some(x)
 }
-pub(super) fn example() -> (Vec<u8>, Vec<u8>, HashMap<u64, u32>) {
+pub(super) fn example() -> (Vec<u8>, Vec<u8>, FastMap<u64, u32>) {
     let mut seed = 0x9e3779b97f4a7c15u64;
     let original = (0..300)
         .map(|_| {

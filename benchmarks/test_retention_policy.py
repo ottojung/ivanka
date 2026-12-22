@@ -255,6 +255,52 @@ class VisualRetirementTests(unittest.TestCase):
             self.assertTrue(nested.exists())
             self.assertTrue((arm / "linked-dir").is_symlink())
 
+    def test_visual_named_directory_symlink_is_unlinked_without_following(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            base = Path(tmp).resolve()
+            arm = base / "arm"
+            nested = arm / "diagnostics" / "deep"
+            nested.mkdir(parents=True)
+            outside = base / "outside"
+            outside.mkdir()
+            (outside / "evidence.pdf").write_bytes(b"outside evidence\n")
+            pages = nested / "pages.pdf"
+            pages.symlink_to(outside, target_is_directory=True)
+            plain_dir_link = arm / "linked-dir"
+            plain_dir_link.symlink_to(outside, target_is_directory=True)
+            report = r.remove_visuals(arm)
+            self.assertEqual(report["removed_image_symlinks"], 1)
+            self.assertFalse(os.path.lexists(pages))
+            # A non-visual directory symlink is still not traversed or removed.
+            self.assertTrue(plain_dir_link.is_symlink())
+            # The emptied nested chain is pruned, but the arm itself survives.
+            self.assertFalse((arm / "diagnostics").exists())
+            self.assertTrue(arm.is_dir())
+            self.assertEqual((outside / "evidence.pdf").read_bytes(),
+                             b"outside evidence\n")
+            replay = r.remove_visuals(arm)
+            self.assertEqual(replay["removed_image_symlinks"], 0)
+            self.assertEqual(replay["removed_image_directories"], 0)
+
+    def test_scratch_reclaim_unlinks_visual_directory_symlink(self):
+        from benchmarks.assembler_bench import px_retention as px
+        with tempfile.TemporaryDirectory() as tmp:
+            base = Path(tmp).resolve()
+            arm = base / "arm"
+            scratch = arm / "scratch"
+            scratch.mkdir(parents=True)
+            (scratch / "reads.fastq").write_text("@r\nA\n+\n#\n")
+            outside = base / "outside"
+            outside.mkdir()
+            (outside / "evidence.pdf").write_bytes(b"outside evidence\n")
+            link = arm / "plots.pdf"
+            link.symlink_to(outside, target_is_directory=True)
+            px._remove(scratch)
+            self.assertFalse(scratch.exists())
+            self.assertFalse(os.path.lexists(link))
+            self.assertEqual((outside / "evidence.pdf").read_bytes(),
+                             b"outside evidence\n")
+
     def test_terminal_retire_preserves_visuals_until_sealed_binding_matches(self):
         with tempfile.TemporaryDirectory() as tmp:
             arm = Path(tmp).resolve() / "arm"

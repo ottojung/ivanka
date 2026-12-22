@@ -7,7 +7,8 @@ the current admission snapshot and one minimal physical canary plan. It is
 not a cohort measurement and grants no authority to promote an image.
 
 - Machine-readable request:
-  [`oci-admission-request.json`](oci-admission-request.json).
+  [`oci-admission-request.json`](oci-admission-request.json), sha256
+  `76fde9afc51ade9edaa18b3dcdde7bbe1eba13fea7d4330be1ea9b4262adeceb`.
 - This packet supersedes the 2026-12-14 request, whose JSON was
   `18d8accee1d66a8a64d99ea120736af5727295a2874749b8675a1d50de06ea14`.
   The reason is a real contradiction, not a refresh: that packet named the
@@ -137,8 +138,9 @@ PX-A grant for Ray exists.
   GREEN after this revision.
 - `PYTHONPATH=benchmarks python -m exploratory_builds.cli validate`: PASS,
   10 nonqualifying build plans.
-- `PYTHONPATH=benchmarks python -m px_experimental_recipes`: the Ray recipe
-  check requires `HAVE_LIBZ=y` and the gzip read probe.
+- `PYTHONPATH=benchmarks python -c "import px_experimental_recipes as m;
+  [m.checked(f) for f in m.FILES]"`: the Ray recipe check requires
+  `HAVE_LIBZ=y` and the gzip read probe.
 
 No OCI build, container run, benchmark arm, registry/receipt/grant/STOP/lease/
 claim/checkpoint write, MiCall edit or shared-checkout edit is made by this

@@ -5,7 +5,8 @@ with the open benchmark's own functions (the six diagnostics of
 `work_candidate_synthetic_diagnostics.calculate` and the rival weight input
 of `weighted_alignment.read_evidence`), builds the qualification panel and
 evaluates the catalogue on it. The hidden samples form their own panel, as
-physical rows; the open cohorts are not pooled in.
+physical rows; the open cohorts are not pooled in. The maybe-normalized
+alignment score is not written: the catalogue derives it (0 on physical rows).
 
     PX_EXACT_COVERAGE_MODULE=... python -m benchmarks.blind.hidden_export RUN_DIR OUT_DIR \
         --aligner minimap2 --aligner-sha256 SHA --aligner-version VERSION
@@ -78,7 +79,6 @@ def diagnostics(folder, reads, aligner, scratch):
     if clip["status"] == "measured":
         v = clip["counts"]
         out["soft_clip_count"] = Fraction(1000 * v["soft_clipped_bases"], v["read_bases"])
-    out["maybe_normalized_alignment"] = 0  # declared constant on physical rows
     return out, sha
 
 
@@ -88,7 +88,7 @@ def arm_metrics(sample_dir, arm, aligner, scratch):
         return {"status": "failed", "metrics": {}}
     reads = [sample_dir / "case" / "reads" / f"R{i}.fastq.gz" for i in (1, 2)]
     metrics, sha = diagnostics(sample_dir / arm, reads, aligner, scratch)
-    metrics["covered_alignment"] = case["score"]
+    metrics["covered_alignment"] = Fraction(case["score"])
     if case.get("peak_rss_bytes"):
         metrics["peak_ram"] = case["peak_rss_bytes"]
     user = (case.get("kernel") or {}).get("kernel_instructions_user")

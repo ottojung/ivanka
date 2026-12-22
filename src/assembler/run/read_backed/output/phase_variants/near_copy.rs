@@ -1,3 +1,8 @@
+//! Append the novel family under the near-copy rule.
+
+#[cfg(feature = "component-near-copy-budget-experiment")]
+use super::budget;
+#[cfg(not(feature = "component-near-copy-budget-experiment"))]
 use super::gate;
 
 /// Append the novel family under the near-copy rule.
@@ -12,8 +17,19 @@ pub(super) fn append(contigs: &mut Vec<(String, Vec<u8>)>, variants: Vec<Vec<u8>
 
 /// Append the novel family, letting a component-attested entry bypass the
 /// near-copy rule. The boolean is direct original-pair evidence, while the
-/// k-mer test is only a proxy for "already represented"; with the experiment
-/// off every boolean is false and this is exactly `append`.
+/// k-mer test is only a proxy for "already represented".
+#[cfg(feature = "component-near-copy-budget-experiment")]
+pub(super) fn append_attested(
+    contigs: &mut Vec<(String, Vec<u8>)>,
+    variants: Vec<(Vec<u8>, bool)>,
+    cap: usize,
+) {
+    budget::append(contigs, variants, cap);
+}
+
+/// With the experiment off every boolean is false and this is exactly
+/// `append`.
+#[cfg(not(feature = "component-near-copy-budget-experiment"))]
 pub(super) fn append_attested(
     contigs: &mut Vec<(String, Vec<u8>)>,
     variants: Vec<(Vec<u8>, bool)>,

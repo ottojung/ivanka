@@ -1,3 +1,5 @@
+#[cfg(feature = "component-near-copy-budget-experiment")]
+mod budget;
 mod gate;
 #[cfg(feature = "haplotype-cluster-experiment")]
 mod haplotype;

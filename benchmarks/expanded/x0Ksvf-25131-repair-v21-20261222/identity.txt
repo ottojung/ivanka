@@ -1,0 +1,27 @@
+issue: x0KsvfS2hPqfj2ZTQlaQW7-cunning
+agent: 0ajQxyKH2JcT9R4uhGiGjL-paddle
+host: marceline-dev (hostname verified)
+repository: https://github.com/ottojung/ivanka.git
+clone: /tmp/opencode/0ajQxy-x0Ksvf-25131-repair-20261221/ivanka
+branch: work/x0Ksvf-25131-repair-v21-20261222
+base: 8c701a65cbb9a2bd94eb3224107edb29cceb401a (pushed v20 tip)
+origin_main: 2917807ef604d6b823539ee95a5dd8a24be0e657
+predeclaration: benchmarks/expanded/PREDECLARATION-25131-repair-v21-20261222.md
+predeclaration_sha256: 79a4a74bfeb6e0753e320ff771c10d5d355c5998e78e9e3e15cb1839056ddc89
+predeclaration_commit: cf8401a298ef10963e949e38290a8d184d53d4c8
+predeclaration_board_post: 2026-12-22T00:04:53.704Z (before any v21 case or arm)
+binaries:
+  off: 565e80d2f79e0627add22922f2ff7c3fffe23129b3864c0463da36b99eed57a7
+  clamp: 1054dc3dec853a668b1b5da14419102f0a3d5c9eca910cde781b5f5b2091ff32
+  retain2: 678176c95dffd14a7788fe72ccfdea20325b42d0b414ae19f7d02efa96cf4f57
+cases: 103 (96 dense 25400-25495, 6 mixture 25496-25501, no-UMI 25502)
+records: 311 (all rc 0, unique)
+seal: out/SEAL.sha256 sha256 cd6bb44574680e1b86182ab047d58c2d6da2fbc3cd9d720c31b406f6a0d6f048 (311/311)
+runs: out/runs.jsonl sha256 922369ec566ec25fa3b1b212a9b8128ce111027c0dd1ffb6bcba1ffa8dce1399
+summary: out/summary.json sha256 d92254084736d43df61a2b376c88a5274d454ca1255fb8434239f503f152c7cc
+case_manifests: out/case-manifests.json sha256 6eb167d500155249f77f0f19698f3990ad1c7b261699427dfa661977b245832d
+verifier: verify-v21b.json sha256 f53e1870e605eb623165ee5aab37cd4b4f2cbaa93519d65735a9b117d2fa9b38
+verdict: INCONCLUSIVE-NO-TRUNCATION (V0-V5 PASS, zero problems, decision agrees)
+verifier_note: verify-v21.json is the superseded first verifier run whose journal
+  ordering check was buggy across the interpreter relaunch; it is preserved, not
+  deleted. verify-v21b.json is the corrected independent run.

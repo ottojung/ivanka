@@ -1,0 +1,160 @@
+{
+  "appended": {
+    "greedy_reached": 3107,
+    "greedy_tiling_molecules": 12,
+    "max_molecule_reads": 97,
+    "max_molecule_share": 0.007896450667535006,
+    "mean_molecule_depth": 14.405698778833107,
+    "min_molecule_depth": 4,
+    "positions_below_3": 0,
+    "span": [
+      159,
+      3107
+    ],
+    "supporting_molecules": 160,
+    "top_molecules": [
+      {
+        "fragment_insert": 270,
+        "fragment_start": 628,
+        "molecule": 76,
+        "reads": 97,
+        "umi": "AAGACCGCGGCG"
+      },
+      {
+        "fragment_insert": 270,
+        "fragment_start": 481,
+        "molecule": 79,
+        "reads": 97,
+        "umi": "GGCGTACGTATC"
+      },
+      {
+        "fragment_insert": 270,
+        "fragment_start": 949,
+        "molecule": 495,
+        "reads": 97,
+        "umi": "AAGGGTGACCCA"
+      },
+      {
+        "fragment_insert": 270,
+        "fragment_start": 458,
+        "molecule": 73,
+        "reads": 95,
+        "umi": "GGAGGCCAGCCC"
+      },
+      {
+        "fragment_insert": 270,
+        "fragment_start": 1639,
+        "molecule": 127,
+        "reads": 95,
+        "umi": "TGACGAAGATCT"
+      },
+      {
+        "fragment_insert": 270,
+        "fragment_start": 1873,
+        "molecule": 327,
+        "reads": 95,
+        "umi": "TGGAACCCACCA"
+      },
+      {
+        "fragment_insert": 270,
+        "fragment_start": 1184,
+        "molecule": 292,
+        "reads": 92,
+        "umi": "CGCCGCTTATAC"
+      },
+      {
+        "fragment_insert": 270,
+        "fragment_start": 1783,
+        "molecule": 10,
+        "reads": 91,
+        "umi": "ATCCACCTTGAC"
+      },
+      {
+        "fragment_insert": 270,
+        "fragment_start": 199,
+        "molecule": 74,
+        "reads": 91,
+        "umi": "TTCAAAAGATGA"
+      },
+      {
+        "fragment_insert": 270,
+        "fragment_start": 2511,
+        "molecule": 34,
+        "reads": 90,
+        "umi": "GAGAGCGAAAAT"
+      }
+    ],
+    "total_reads": 12284
+  },
+  "arms": {
+    "clamp": {
+      "contig_count": 1,
+      "contigs": [
+        {
+          "len": 6576,
+          "truth_span": [
+            3080,
+            9656
+          ]
+        }
+      ],
+      "max_contig_len": 6576,
+      "truth31_union_recovery": 0.6791160908807967
+    },
+    "off": {
+      "contig_count": 1,
+      "contigs": [
+        {
+          "len": 9565,
+          "truth_span": [
+            1508,
+            9680
+          ]
+        }
+      ],
+      "max_contig_len": 9565,
+      "truth31_union_recovery": 0.9476086730988692
+    },
+    "on64": {
+      "contig_count": 1,
+      "contigs": [
+        {
+          "len": 10148,
+          "truth_span": [
+            5,
+            9680
+          ]
+        }
+      ],
+      "max_contig_len": 10148,
+      "truth31_union_recovery": 0.9994812739910779
+    },
+    "retain2": {
+      "contig_count": 2,
+      "contigs": [
+        {
+          "len": 6576,
+          "truth_span": [
+            3080,
+            9656
+          ]
+        },
+        {
+          "len": 2948,
+          "truth_span": [
+            159,
+            3107
+          ]
+        }
+      ],
+      "max_contig_len": 6576,
+      "truth31_union_recovery": 0.9818445896877269
+    }
+  },
+  "case": "pcr_jackpot-jackpot-m520-s25131",
+  "fragment_insert_lengths": [
+    270
+  ],
+  "molecule_count": 520,
+  "truth_length": 9680
+}

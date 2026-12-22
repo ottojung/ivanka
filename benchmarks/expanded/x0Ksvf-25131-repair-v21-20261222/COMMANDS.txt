@@ -1,0 +1,57 @@
+# v21 commands (recorded, not exhaustive of shell plumbing)
+
+hostname
+git fetch origin main
+git clone https://github.com/ottojung/ivanka.git ivanka
+git fetch origin work/x0Ksvf-canonical-wiring-v20-20261221
+git checkout -b work/x0Ksvf-25131-repair-v21-20261222 FETCH_HEAD
+
+# predeclaration (committed and pushed BEFORE any v21 case or arm)
+sha256sum benchmarks/expanded/PREDECLARATION-25131-repair-v21-20261222.md
+git commit -S -m "Predeclare 25131 repair generalization v21"
+git push -u origin work/x0Ksvf-25131-repair-v21-20261222
+antonina board comment --id x0KsvfS2hPqfj2ZTQlaQW7-cunning --author agent-0ajQxyKH2JcT9R4uhGiGjL-paddle --body "<predeclaration summary>"
+
+# sealed context verified read-only before the predeclaration
+cd /tmp/opencode/DvxkOU-x0Ksvf-canonical-wiring-v20-20261221 evidence
+sha256sum -c SHA256SUMS
+sha256sum bin/ivanka-{off,clamp,retain2}
+
+# read-only 25131 attribution (sealed v18/v19 FASTA, no assembler)
+PYTHONPATH=/home/lubko/.local/agent-v20-packages:benchmarks \
+  /home/lubko/.local/bin/python3.12 -m benchmarks.expanded.analyze_25131_v21 \
+  --v18-root /tmp/opencode/6Mdm95-x0Ksvf-reject-clamp-v18-20261221/evidence \
+  --v19-root /tmp/opencode/ZeDoX-x0Ksvf-pcr-jackpot-20261221/evidence \
+  --case /tmp/opencode/6Mdm95-x0Ksvf-reject-clamp-v18-20261221/data/pcr_jackpot-jackpot-m520-s25131 \
+  --out ../evidence/25131-analysis/analysis.json
+
+# 103 cases and exactly 311 declared arms (4 concurrent, no retry)
+PYTHONPATH=/home/lubko/.local/agent-v20-packages:benchmarks \
+  python3 -m benchmarks.expanded.repair_25131_v21 \
+  --data-root ../data --out ../evidence/out \
+  --off-bin ../evidence/bin/ivanka-off \
+  --clamp-bin ../evidence/bin/ivanka-clamp \
+  --retain2-bin ../evidence/bin/ivanka-retain2 --workers 4
+
+# the first scoring attempt under Python 3.11 failed on the pinned
+# Biopython/NumPy dependency AFTER the seal; the identical runner was
+# relaunched under Python 3.12, skipped all 311 digest-verified records,
+# reran no arm and scored rc 0.
+PYTHONPATH=/home/lubko/.local/agent-v20-packages:benchmarks \
+  /home/lubko/.local/bin/python3.12 -m benchmarks.expanded.repair_25131_v21 \
+  --data-root ../data --out ../evidence/out \
+  --off-bin ../evidence/bin/ivanka-off \
+  --clamp-bin ../evidence/bin/ivanka-clamp \
+  --retain2-bin ../evidence/bin/ivanka-retain2 --workers 4
+
+# independent verifier (does not import the runner)
+PYTHONPATH=/home/lubko/.local/agent-v20-packages:benchmarks \
+  /home/lubko/.local/bin/python3.12 -m benchmarks.expanded.verify_repair_25131_v21 \
+  --data-root ../data --out ../evidence/out --bin-dir ../evidence/bin \
+  --report ../evidence/verify-v21b.json
+
+# focused tests and project validation
+PYTHONPATH=/home/lubko/.local/agent-v20-packages:benchmarks \
+  /home/lubko/.local/bin/python3.12 -m unittest benchmarks.expanded.test_repair_25131_v21
+cargo test --locked --bin ivanka
+cargo fmt --all -- --check

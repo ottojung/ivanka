@@ -18,6 +18,7 @@
     "physical": 1,
     "synthetic": 1
   },
+  "synthetic_case_selection": "canonical_reuse",
   "case_source": "frozen input manifest selected by the named slot coordinator; no generated, promoted or score-selected inputs",
   "forbidden_podman_flags": ["-m", "--memory", "--memory-swap", "--net", "--network", "--cgroups", "--cgroupns", "--privileged"],
   "forbidden_cidfile_prefix": "--cidfile",

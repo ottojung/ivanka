@@ -118,9 +118,10 @@ missing, or any manifest's `score_model_revision` is not 2.
 
 Outcome mapping, fixed before any new arm:
 
-1. If exactly one arm is gain-owner and safe, it is the candidate for a
-   fresh GO experiment on independent cases; this document does not enable
-   it.
+1. If one or more arms are gain-owner and safe, the candidate is the one
+   with the largest sum of positive target deltas (ties: larger `Rescue_X`,
+   then the smaller feature set). It is the candidate for a fresh GO
+   experiment on independent cases; this document does not enable it.
 2. If every gain-owner is also harm-owner, the bundle is not separable and
    the next question is a redesign that retains the established owner.
 3. If no arm has `Rescue_X >= 2`, the rescues require a combination; the

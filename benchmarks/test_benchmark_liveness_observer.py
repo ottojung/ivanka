@@ -162,6 +162,37 @@ class ObserverTests(unittest.TestCase):
             self.assertTrue(invalid["px"]["unavailable"])
             self.assertEqual(invalid["px"]["cohorts"]["physical"]["high_water"], 2)
 
+    def test_receipt_index_regression_survives_a_status_without_high_water(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            index, publisher, worker = (root / name for name in ("index", "pub", "worker"))
+            doc = {"entries": {"a": "digest", "b": "other"}}
+            index.write_text(json.dumps(doc))
+            publisher.write_text("VERIFIED_BENCHMARK_DATA_BRANCH " + "a" * 40
+                                 + "\nNEUTRAL_DATA_BRANCH_VERIFIED 2026-12-04T00:00:00Z\n")
+            worker.write_text('READ_METRICS_QUEUE_PROGRESS {"queued": 0, '
+                              '"pending_compute": 0, "cached_awaiting_publication": 0}\n')
+            # A status written before index_high_water existed already records
+            # the loss in its gap history: the index was 4 and fell to 2. The
+            # regression is still unrestored, so a fresh deployment must not
+            # forget it just because the old status has no high-water field.
+            prior = {"px": {"observed_index_entries": 2,
+                            "progress_gaps": [
+                                {"entries_before": True, "entries_after": "5"},
+                                {"entries_before": 4, "entries_after": 2,
+                                 "seconds": 30, "started_epoch": 1,
+                                 "ended_epoch": 31}]}}
+            regressed = observer.collect(index, publisher, worker, prior, 32)
+            self.assertIn("px_receipt_index_regressed", regressed["warnings"])
+            self.assertEqual(regressed["px"]["receipt_index_regressed_from"], 4)
+            self.assertEqual(regressed["px"]["index_high_water"], 4)
+            doc["entries"]["c"] = "third"
+            doc["entries"]["d"] = "fourth"
+            index.write_text(json.dumps(doc))
+            restored = observer.collect(index, publisher, worker, regressed, 33)
+            self.assertNotIn("px_receipt_index_regressed", restored["warnings"])
+            self.assertEqual(restored["px"]["index_high_water"], 4)
+
     def test_px_supervisor_backlog_explains_an_unchanged_index(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)

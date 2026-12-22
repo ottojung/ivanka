@@ -1,0 +1,201 @@
+{
+  "checks": {
+    "V5a": true,
+    "V5b": true,
+    "V5c": true,
+    "binaries": true,
+    "clamp_wiring": true,
+    "controls": true,
+    "determinism": true,
+    "ladder_free_integrity": true,
+    "manifests": true,
+    "noumi": true,
+    "predeclaration": true,
+    "records_complete": true,
+    "recovery": true,
+    "seal": true
+  },
+  "controls": {
+    "clonal": "AMPLIFICATION",
+    "independent": "INDEPENDENT"
+  },
+  "decision_agrees": true,
+  "eligible_seeds": [
+    25900,
+    25901,
+    25902,
+    25903,
+    25904,
+    25905,
+    25906,
+    25907,
+    25908,
+    25909,
+    25910,
+    25911,
+    25912,
+    25913,
+    25916,
+    25918,
+    25919,
+    25920,
+    25921,
+    25922,
+    25923,
+    25924
+  ],
+  "ineligible_seeds": [
+    25914,
+    25915
+  ],
+  "median_T_off": 0.8390236671687004,
+  "predeclaration_sha256": "5cd583ed50f5f2afac8f4f1f5c98d2e9cf5215f5fa3a0ccdfa18076c0f80b002",
+  "problems": [],
+  "summary": {
+    "A_max": 0.6423076923076924,
+    "A_max_free": 0.6423076923076924,
+    "K": 23,
+    "PA_max": 0.026846716501888915,
+    "PA_max_free": 0.026846716501888915,
+    "boundary_hits": [
+      {
+        "abundance": 0.5596153846153846,
+        "end": 9552,
+        "kind": "FREE",
+        "n": 291,
+        "pair_abundance": 0.023390402700747527,
+        "seed": 25912,
+        "start": 3728
+      },
+      {
+        "abundance": 0.6423076923076924,
+        "end": 9646,
+        "kind": "FREE",
+        "n": 334,
+        "pair_abundance": 0.026846716501888915,
+        "seed": 25918,
+        "start": 2974
+      },
+      {
+        "abundance": 0.21153846153846154,
+        "end": 9598,
+        "kind": "FREE",
+        "n": 110,
+        "pair_abundance": 0.008841732979664015,
+        "seed": 25920,
+        "start": 7273
+      },
+      {
+        "abundance": 0.23076923076923078,
+        "end": 2469,
+        "kind": "FREE",
+        "n": 120,
+        "pair_abundance": 0.009645526886906198,
+        "seed": 25922,
+        "start": 22
+      },
+      {
+        "abundance": 0.33653846153846156,
+        "end": 9608,
+        "kind": "FREE",
+        "n": 175,
+        "pair_abundance": 0.014066393376738205,
+        "seed": 25922,
+        "start": 6087
+      },
+      {
+        "abundance": 0.375,
+        "end": 9620,
+        "kind": "FREE",
+        "n": 195,
+        "pair_abundance": 0.01567398119122257,
+        "seed": 25923,
+        "start": 5919
+      },
+      {
+        "abundance": 0.16346153846153846,
+        "end": 9662,
+        "kind": "FREE",
+        "n": 85,
+        "pair_abundance": 0.006832248211558556,
+        "seed": 25924,
+        "start": 7723
+      }
+    ],
+    "free": {
+      "A_max": 0.6423076923076924,
+      "K": 12,
+      "PA_max": 0.026846716501888915,
+      "kA": 0,
+      "kA_bad": 0,
+      "kI": 9,
+      "kIL": 0,
+      "kL": 0,
+      "kPureI": 12,
+      "kSP": 3,
+      "kX": 0,
+      "k_molecule_only": 12,
+      "k_off_only": 0
+    },
+    "kA": 1,
+    "kA_bad": 0,
+    "kI": 9,
+    "kIL": 0,
+    "kI_free": 9,
+    "kL": 5,
+    "kPureI": 18,
+    "kSP": 7,
+    "kX": 6,
+    "k_molecule_only": 23,
+    "k_off_only": 0,
+    "standard": {
+      "A_max": 0.0,
+      "K": 11,
+      "PA_max": 0.0,
+      "kA": 1,
+      "kA_bad": 0,
+      "kI": 0,
+      "kIL": 0,
+      "kL": 5,
+      "kPureI": 6,
+      "kSP": 4,
+      "kX": 6,
+      "k_molecule_only": 11,
+      "k_off_only": 0
+    },
+    "zone": {
+      "A_max": 0.0,
+      "K": 0,
+      "PA_max": 0.0,
+      "kA": 0,
+      "kA_bad": 0,
+      "kI": 0,
+      "kIL": 0,
+      "kL": 0,
+      "kPureI": 0,
+      "kSP": 0,
+      "kX": 0,
+      "k_molecule_only": 0,
+      "k_off_only": 0
+    }
+  },
+  "validity": {
+    "V0_binaries": true,
+    "V1_records": true,
+    "V2_determinism": true,
+    "V3_noumi_identity": true,
+    "V4_controls": true,
+    "V5a_eligible_count": true,
+    "V5b_stratified": true,
+    "V5c_median": true,
+    "V6_v23_recovery": true,
+    "V7_case_manifests": true,
+    "V8_clamp_wiring": true,
+    "V9_ladder_free_integrity": true
+  },
+  "verdict": "SPARSE-FIXED/BOUNDARY-CHALLENGED",
+  "verdict_flags": [
+    "SPARSE-FIXED",
+    "BOUNDARY-CHALLENGED"
+  ]
+}

@@ -130,12 +130,22 @@ class ObserverTests(unittest.TestCase):
             self.assertEqual(synthetic["last_receipt_change_epoch"], 3602)
             self.assertIn("px_synthetic_no_new_indexed_arm", retry["warnings"])
             # An index regression followed by restoration is not new coverage.
+            # It is also not progress: the stall clock keeps its last real
+            # advance and the loss is surfaced instead of closing a gap.
+            clock = retry["px"]["last_change_epoch"]
             del doc["entries"]["ray-physical-PX-R002"]
             write_index()
             regressed = observer.collect(index, publisher, worker, retry, 3603)
+            self.assertIn("px_receipt_index_regressed", regressed["warnings"])
+            self.assertEqual(regressed["px"]["receipt_index_regressed_from"], 3)
+            self.assertEqual(regressed["px"]["last_change_epoch"], clock)
+            self.assertEqual(regressed["px"]["progress_gaps"],
+                             retry["px"]["progress_gaps"])
             doc["entries"]["ray-physical-PX-R002"] = "c" * 64
             write_index()
             restored = observer.collect(index, publisher, worker, regressed, 3604)
+            self.assertNotIn("px_receipt_index_regressed", restored["warnings"])
+            self.assertNotIn("receipt_index_regressed_from", restored["px"])
             self.assertEqual(restored["px"]["cohorts"]["physical"]["last_new_arm_epoch"], 3601)
             # A malformed cohort alias is not counted or silently accepted.
             doc["entries"]["ray-synthetic-PX-R003"] = "e" * 64

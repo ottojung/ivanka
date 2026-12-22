@@ -799,10 +799,16 @@ def collect(index, publisher, worker, previous, now, *, boundary_root=None, boun
         entries = document["entries"]
         digest = hashlib.sha256(raw).hexdigest()
         prior = prior_section(previous, "px")
-        changed = prior.get("index_sha256") != digest
+        prior_entries = prior.get("observed_index_entries")
+        # The PX receipt index only grows by design (one entry per terminal
+        # arm). A removal is a failure, not progress: it must not close a
+        # stall gap or refresh the progress clock. Keep the prior clock and
+        # expose the regression so a shrunken index is never mistaken for a
+        # resumed publication.
+        regressed = type(prior_entries) is int and len(entries) < prior_entries
+        changed = prior.get("index_sha256") != digest and not regressed
         gaps = progress_gaps(prior, now, changed, PX_STALE, "entries_before",
-                             prior.get("observed_index_entries"),
-                             "entries_after", len(entries))
+                             prior_entries, "entries_after", len(entries))
         cohorts = px_cohort_progress(document, prior_mapping(prior.get("cohorts")), now)
         observations["px"] = {
             "observed_index_entries": len(entries), "index_sha256": digest,
@@ -810,6 +816,8 @@ def collect(index, publisher, worker, previous, now, *, boundary_root=None, boun
             "progress_gaps": gaps,
             "last_gap_seconds": gaps[-1]["seconds"] if gaps else 0,
         }
+        if regressed:
+            observations["px"]["receipt_index_regressed_from"] = prior_entries
         if cohorts is not None:
             observations["px"]["cohorts"] = cohorts
     except (OSError, ValueError, KeyError) as exc:
@@ -936,6 +944,8 @@ def collect(index, publisher, worker, previous, now, *, boundary_root=None, boun
         if age >= limit:
             warnings.append(kind + "_no_observed_progress")
     px = observations.get("px", {})
+    if px.get("receipt_index_regressed_from") is not None:
+        warnings.append("px_receipt_index_regressed")
     if px_supervisor_status_path is not None:
         try:
             supervisor = px_supervisor_observation(px_supervisor_status_path, now)

@@ -458,6 +458,148 @@ class TestCanaryPlan(unittest.TestCase):
                     px_canary._untouched_case([case], root, "unicycler")
                 record.unlink()
 
+    def _measure(self, root, tool, case, *, outcome="success",
+                 image="b" * 64):
+        """Publish one real prior receipt and index it canonically."""
+        receipt = (Path(root) / "receipts"
+                   / ("%s-%s-%s.json" % (tool, case.cohort, case.alias)))
+        receipt.parent.mkdir(parents=True, exist_ok=True)
+        receipt.write_text(json.dumps({"outcome": outcome,
+                                       "image_sha256": image}))
+        digest = px_canary._sha256(receipt)
+        index = Path(root) / "receipts" / "index.json"
+        data = json.loads(index.read_text())
+        data["entries"][px_canary.sched.receipt_id(
+            dict(tool_id=tool, cohort=case.cohort, alias=case.alias))] = digest
+        index.write_text(json.dumps(data))
+        return receipt, digest
+
+    def test_synthetic_selection_policy_is_validated(self):
+        self.assertEqual(px_canary.synthetic_selection(self.plan),
+                         px_canary.FIRST_UNTOUCHED)
+        document = copy.deepcopy(self.plan)
+        document["synthetic_case_selection"] = px_canary.CANONICAL_REUSE
+        with tempfile.NamedTemporaryFile("w", suffix=".json") as handle:
+            json.dump(document, handle)
+            handle.flush()
+            loaded = px_canary.load_plan(handle.name, lineage_path=LINEAGE)
+        self.assertEqual(px_canary.synthetic_selection(loaded),
+                         px_canary.CANONICAL_REUSE)
+        document["synthetic_case_selection"] = "reuse-anything"
+        with tempfile.NamedTemporaryFile("w", suffix=".json") as handle:
+            json.dump(document, handle)
+            handle.flush()
+            with self.assertRaisesRegex(px_canary.CanaryError,
+                                        "not a known policy"):
+                px_canary.load_plan(handle.name, lineage_path=LINEAGE)
+
+    def test_canonical_reuse_is_ordered_by_source_identity_not_outcome(self):
+        root = Path(self.tmp.name) / "reuse-pool"
+        (root / "receipts" / "attempts").mkdir(parents=True)
+        write_receipt_index(root)
+        first = FakeCase("PX-H001", "synthetic", self.tmp.name)
+        second = FakeCase("PX-H002", "synthetic", self.tmp.name)
+        _receipt, second_digest = self._measure(root, "unicycler", second)
+        self.assertEqual(
+            px_canary._measured_case([first, second], root,
+                                     "unicycler")[0].alias, "PX-H002")
+        _receipt, first_digest = self._measure(root, "unicycler", first,
+                                              outcome="failure")
+        case, prior = px_canary._measured_case([first, second], root,
+                                               "unicycler")
+        # PX-H001 is chosen although PX-H002 succeeded: outcome is not a key.
+        self.assertEqual(case.alias, "PX-H001")
+        self.assertEqual(prior["prior_receipt_sha256"], first_digest)
+        self.assertEqual(prior["prior_receipt_outcome"], "failure")
+
+    def test_canonical_reuse_refuses_a_pool_with_no_measurement(self):
+        root = Path(self.tmp.name) / "unmeasured-pool"
+        (root / "receipts" / "attempts").mkdir(parents=True)
+        write_receipt_index(root)
+        with self.assertRaisesRegex(px_canary.CanaryError,
+                                    "no measured synthetic case"):
+            px_canary._measured_case(
+                [FakeCase("PX-H001", "synthetic", self.tmp.name)], root,
+                "unicycler")
+
+    def test_canonical_reuse_evidence_records_the_prior_receipt(self):
+        root = Path(self.tmp.name) / "reuse-evidence-pool"
+        (root / "receipts" / "attempts").mkdir(parents=True)
+        write_receipt_index(root)
+        case = FakeCase("PX-H001", "synthetic", self.tmp.name)
+        _receipt, digest = self._measure(root, "unicycler", case,
+                                         outcome="success", image="b" * 64)
+        evidence = px_canary.selection_evidence(
+            {"synthetic": case}, root=root, tool="unicycler",
+            prior_image="a" * 64,
+            synthetic_selection=px_canary.CANONICAL_REUSE)["synthetic"]
+        self.assertEqual(evidence["selection"], "reused_measured_synthetic")
+        self.assertEqual(evidence["prior_receipt_sha256"], digest)
+        self.assertEqual(evidence["prior_receipt_outcome"], "success")
+        self.assertEqual(evidence["prior_image_sha256"], "b" * 64)
+        self.assertIsNone(evidence["original_failed_receipt_sha256"])
+        self.assertIsNone(evidence["original_image_sha256"])
+
+    def test_admission_records_reused_measured_synthetic(self):
+        root = Path(self.tmp.name) / "reuse-admission-pool"
+        (root / "receipts" / "attempts").mkdir(parents=True)
+        write_receipt_index(root)
+        synthetic = self.cases["synthetic"]
+        prior_receipt, prior_digest = self._measure(
+            root, "unicycler", synthetic, outcome="success")
+        physical = self.cases["physical"]
+        physical_receipt = (root / "receipts"
+                            / "unicycler-physical-PX-R001.json")
+        physical_receipt.write_text('{"prior": "failed physical"}')
+        plan = copy.deepcopy(self.plan)
+        plan["synthetic_case_selection"] = px_canary.CANONICAL_REUSE
+        baseline = Path(self.tmp.name) / "reuse-baseline.json"
+        baseline.write_text(json.dumps({"root": str(root)}))
+        results = Path(self.tmp.name) / "reuse-results"
+        seen = []
+
+        def operate(_registry, _baseline, tool, mode, argv, _reserve):
+            seen.append((tool, mode, list(argv)))
+            return {"status": "finished"}
+
+        def verify(_root, arm):
+            case = {"PX-R001": physical,
+                    "PX-H001": synthetic}[arm["alias"]]
+            return {"outcome": "failure", "image_sha256": "a" * 64,
+                    "source_commit": "c" * 40, "adapter_commit": "d" * 40,
+                    "input_sha256": case.input_hashes()}
+
+        with mock.patch.object(px_canary, "_prior_binding",
+                               return_value=("a" * 64, "c" * 40, "d" * 40)), \
+                mock.patch.object(px_canary, "_arm",
+                                  side_effect=lambda _r, _t, case: {
+                                      "alias": case.alias}), \
+                mock.patch.object(px_canary.sched, "verify_receipt",
+                                  side_effect=verify):
+            receipts = px_canary.admission(
+                plan, "registry", baseline,
+                FakeSource({"physical": [physical],
+                            "synthetic": [synthetic]}), results,
+                lineage_path=LINEAGE, operate=operate,
+                container_names={"physical": "px-p",
+                                 "synthetic": "px-s"})
+        self.assertEqual(len(seen), 2)
+        record = json.loads((results / "results-synthetic"
+                             / "canary-receipt.json").read_text())
+        self.assertEqual(receipts["synthetic"]["selection"],
+                         "reused_measured_synthetic")
+        self.assertEqual(record["selection"], "reused_measured_synthetic")
+        self.assertEqual(record["selection_evidence"]["prior_receipt_sha256"],
+                         prior_digest)
+        self.assertEqual(record["selection_evidence"]["prior_receipt_outcome"],
+                         "success")
+        # Reuse reads the prior case; it never rewrites its receipt or index.
+        self.assertEqual(px_canary._sha256(prior_receipt), prior_digest)
+        index = json.loads((root / "receipts" / "index.json").read_text())
+        self.assertEqual(index["entries"][px_canary.sched.receipt_id(
+            dict(tool_id="unicycler", cohort="synthetic",
+                 alias=synthetic.alias))], prior_digest)
+
     def test_render_is_the_guarded_foreground_command(self):
         argv = px_canary.render(self.plan, self.cases["physical"],
                                 self.tmp.name,

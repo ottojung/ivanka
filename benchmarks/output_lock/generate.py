@@ -27,6 +27,11 @@ EXTRA = (("ultradeep", 0, 30000),)
 MIXTURES = ("minority_5pct", "minority_30pct", "complex_mixture", "equal_strains",
             "hcv_hiv_15pct", "hcv_hiv_30pct", "hcv_v3_15pct", "hcv_v3_30pct")
 MIXTURE_SEEDS = range(2, 22)
+# The whole 464-case synthetic benchmark cohort (cohort.json: 16 seeds per
+# family, 10,000 normal pairs). The generator rebuilds it byte for byte, and it
+# is the only generated set where 13 of the special-case stages change output.
+COHORT_SEEDS = range(16)
+COHORT_PAIRS = 10000
 # Cases also stored as plain FASTQ to lock the uncompressed reader.
 PLAIN = ("clonal-s000-p02000", "minority_30pct-s000-p02000", "low_depth-s000-p02000")
 
@@ -77,6 +82,7 @@ def generate(out, jobs=None):
     out.mkdir(parents=True)
     specs = [(f, s, p) for f in ACTIVE_FAMILIES for s in SEEDS for p in PAIRS] + list(EXTRA)
     specs += [(f, s, 2000) for f in MIXTURES if f in ACTIVE_FAMILIES for s in MIXTURE_SEEDS]
+    specs += [(f, s, COHORT_PAIRS) for f in ACTIVE_FAMILIES for s in COHORT_SEEDS]
     with ProcessPoolExecutor(jobs or os.cpu_count() or 1) as pool:
         names = list(pool.map(_one, specs, [out] * len(specs)))
         real = [x for x in realistic_cohort.specs() if x.depth <= REALISTIC_MAX_DEPTH]

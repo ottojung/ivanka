@@ -20,6 +20,11 @@ eleven designs at 5x to 300x); the 1000x and 3000x cases are left out to
 keep the job short. The eight mixture families (minority 5% and 30%,
 complex mixture, equal strains, and the HCV-HIV and HCV-V3 mixtures at 15%
 and 30%) get 20 more seeds at 2,000 pairs (see "How strong the lock is").
+Last, it writes the whole 464-case synthetic benchmark cohort (16 seeds of
+every family at 10,000 normal pairs). The generator rebuilds it byte for
+byte: all 928 read files match the digests in the cohort's `cohort.json` on
+the benchmark host. It is the one generated set on which special-case
+stages change the output (see "Which stages the corpus reaches").
 
 `lock.py` runs a release `ivanka` binary on every case with no options (the
 way MiCall runs it), on the plain copies, and with eight option sets on the
@@ -27,7 +32,7 @@ way MiCall runs it), on the plain copies, and with eight option sets on the
 `--mas-anchor`, `--mas-anchor`, `--max-contigs 1` and `3`, and
 `--max-pairs 400` and `120`. `manifest.tsv` records the SHA-256 of every
 input file, and the exit code and the SHA-256 of every output file of all
-928 runs. A changed input digest means the generator changed, and the check
+1,392 runs. A changed input digest means the generator changed, and the check
 stops before comparing outputs.
 
 ```sh
@@ -46,6 +51,24 @@ digests only, never reads or sequences.
 python -m benchmarks.output_lock.host --binary target/release/ivanka \
   --physical-spec PHYSICAL_SPEC.json --synthetic-cohort COHORT_DIR
 ```
+
+## Which stages the corpus reaches
+
+Ivanka prints an `IVANKA_*` line on standard error each time a stage makes a
+decision. Counting those lines, with the beta.1 build run as MiCall runs it,
+shows which stages can change the output on which inputs:
+
+| Inputs | Cases | Stages that fire |
+| --- | --- | --- |
+| 198 physical samples | 198 | only the core path: quality, seed budget, read-backed selection, residual pass, independent-contig support |
+| 464-case benchmark cohort | 464 | the core path and 18 other stages; nine of them fire on no other input: tandem split, tandem drop, collinear split, collapsed-repeat split, mosaic split, reservoir pair and three primary-choice rules (contained, discordant breadth, complete pair) |
+| Earlier corpus and seeded retest (250 to 4,000 pairs) | 1,853 | the core path and 11 other stages |
+
+Nine stages never fire on any of these inputs: late alternate, late append,
+shadow, residual-fragment emission, fusion repeat, fusion split, collinear
+refine, rescue append and phase variant. The native-fragment stages fire
+only with `--seeds`, which MiCall does not pass. No special-case stage
+fires on a physical sample.
 
 ## How strong the lock is
 

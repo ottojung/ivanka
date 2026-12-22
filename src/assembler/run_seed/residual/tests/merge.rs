@@ -1,5 +1,6 @@
 use super::helpers::{haplotype, pair, reads};
-use super::novel;
+use super::{novel, redundant};
+use std::collections::HashSet;
 
 #[test]
 fn merge_keeps_only_novel_sequence() {
@@ -24,4 +25,28 @@ fn merge_keeps_only_novel_sequence() {
     assert_eq!(distinct, 1);
     assert_eq!(contigs.len(), 3);
     assert_eq!(support, vec![10, 8, 7]);
+}
+
+#[test]
+fn union_coverage_is_not_redundancy_but_one_path_is() {
+    // Two half-overlapping paths cover the candidate together, yet neither
+    // represents more than the predeclared single-path share.
+    let keys: HashSet<u64> = (0..100).collect();
+    let halves = [HashSet::from_iter(0..60), HashSet::from_iter(40..100)];
+    assert!(!redundant(&keys, &halves));
+    let one = [HashSet::from_iter(0..60), HashSet::from_iter(0..96)];
+    assert!(redundant(&keys, &one));
+}
+
+#[test]
+fn two_true_diverse_haplotypes_are_not_redundant() {
+    let key = |s: &[u8]| -> HashSet<u64> {
+        s.windows(8)
+            .map(|w| u64::from_be_bytes(w.try_into().unwrap()))
+            .collect()
+    };
+    assert!(!redundant(
+        &key(&haplotype(5, 800)),
+        &[key(&haplotype(6, 800))]
+    ));
 }

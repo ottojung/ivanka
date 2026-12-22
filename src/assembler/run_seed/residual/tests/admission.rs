@@ -1,18 +1,5 @@
 use super::helpers::{haplotype, pair, reads};
 use super::novel;
-use super::redundant;
-use std::collections::HashSet;
-
-#[test]
-fn union_coverage_is_not_redundancy_but_one_path_is() {
-    // Two half-overlapping paths cover the candidate together, yet neither
-    // represents more than the predeclared single-path share.
-    let keys: HashSet<u64> = (0..100).collect();
-    let halves = [HashSet::from_iter(0..60), HashSet::from_iter(40..100)];
-    assert!(!redundant(&keys, &halves));
-    let one = [HashSet::from_iter(0..60), HashSet::from_iter(0..96)];
-    assert!(redundant(&keys, &one));
-}
 
 #[test]
 fn residual_admits_one_best_supported_phase_distinct_path() {
@@ -48,17 +35,4 @@ fn residual_never_replaces_or_duplicates_an_existing_contig() {
     );
     assert_eq!(added, 0);
     assert_eq!((contigs, support), (vec![first], vec![10]));
-}
-
-#[test]
-fn two_true_diverse_haplotypes_are_not_redundant() {
-    let key = |s: &[u8]| -> HashSet<u64> {
-        s.windows(8)
-            .map(|w| u64::from_be_bytes(w.try_into().unwrap()))
-            .collect()
-    };
-    assert!(!redundant(
-        &key(&haplotype(5, 800)),
-        &[key(&haplotype(6, 800))]
-    ));
 }

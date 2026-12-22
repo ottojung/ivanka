@@ -3,9 +3,9 @@
   "scope": "source-only; no OCI build, no pilot, no live slot, no frozen-data write",
   "adapter_repo": "https://github.com/ottojung/MiCall.git",
   "clinical_master": "8458f9e5d34c39a6694b1fb6a40e055d7ce89553",
-  "adapter_branch": "bench/assembler-minia-frozen-8458f9e5",
-  "adapter_commit": "ff75f0f2dca4b8b26dd8520638e4981d02484fbe",
-  "adapter_parent": "8458f9e5d34c39a6694b1fb6a40e055d7ce89553",
+  "adapter_branch": "bench/assembler-minia-content-multiset-zKKK-20261221",
+  "adapter_commit": "3e151b0c663e51142c0eb5042bfe9173d9af6b20",
+  "adapter_parent": "ff75f0f2dca4b8b26dd8520638e4981d02484fbe",
   "recipe": "Containerfile.assembler-bench",
   "tool_source_repo": "https://github.com/GATB/minia",
   "tool_source_commit": "7b7239c69ecc63534a20fc0d0c2de30f0f67e31c",
@@ -16,10 +16,10 @@
   "final_image_sha256": null,
   "staged_file_sha256": {
     "Containerfile.assembler-bench": "022e39303cbb45f98143fd198708daa6afda38cb690eb697f69d8a63772ba42c",
-    "DEPENDENCY-DONORS.md": "f7f5b2f7a4c4b6dad347ed15f7f5d66ea70556d9524a36c92b0906653dfb0ce1",
-    "benchmark_assembler.py": "bb6c492f43d6e6a1ac182efdc3c255a98505eeac6273d9a7af6ca7b54ba7fee2",
+    "DEPENDENCY-DONORS.md": "20ed2169dc8924fce7d317114e247f422cddb8e786651dd968d2b876393ca060",
+    "benchmark_assembler.py": "60ae12808063682356e6989031aee9ff32cfb89cf5074bc397a4ada8a9d911e5",
     "denovo.py": "bc89e6f1e6241df7b328e973292961104065f9349c07b5665758f58f6501ef41",
-    "test_benchmark_assembler.py": "d65048eb061650a10a79966c5945b41aa4dfb1aa331e02bbb787e195c53d39bb"
+    "test_benchmark_assembler.py": "c6419666373e1cea67ed0c072e15b66501ca4b59f3764b3c4d7b18447e4e1703"
   },
   "existing_image_evidence": {
     "image_sha256": "d218919d19ac1e053e15905a222a1f05ae085d6f7e0e0e620817bd06913df08e",
@@ -35,5 +35,12 @@
     "common_baseline": "eeca0381808a6e9ba5ef791c80238a0e2940abb0",
     "recipe": "Dockerfile.assembler-bench",
     "status": "distinct-donor-lineage-not-the-frozen-comparison"
+  },
+  "adapter_repair_lineage": {
+    "frozen_pin": "ff75f0f2dca4b8b26dd8520638e4981d02484fbe",
+    "content_multiset_head": "3e151b0c663e51142c0eb5042bfe9173d9af6b20",
+    "merge_base_with_clinical_master": "8458f9e5d34c39a6694b1fb6a40e055d7ce89553",
+    "scope": "nonqualifying PX source record; the content-multiset head is a descendant of the frozen adapter, not a replacement of the frozen-ten attestation",
+    "promotion": "blocked: the live registry minia row is pilot/image-bound to adapter ff75f0f2 (image d218919d), so a pin advance without a new image receipt fails closed in exploratory_policy.checked(); consuming this pin in an image, pilot or registry row needs coordinator admission and a worker lock"
   }
 }

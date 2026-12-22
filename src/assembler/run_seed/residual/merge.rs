@@ -4,7 +4,7 @@ use std::collections::HashSet;
 /// A residual contig must contribute at least this many 31-mers absent from
 /// every existing contig. Two hundred bases of novel sequence separates a
 /// real extension or haplotype from duplicate noise.
-const MIN_NOVEL_KMERS: usize = 200;
+pub(super) const MIN_NOVEL_KMERS: usize = 200;
 
 /// Append fresh contigs that add novel sequence, never replacing existing
 /// ones. Canonical 31-mers make the novelty test orientation-independent.

@@ -1,9 +1,10 @@
-use super::{FastMap, Index};
+use super::code_hash::CodeMap;
+use super::Index;
 
 /// Combined unique-k-mer index over a group of contigs. `heads` maps a k-mer
 /// to a slice of `flat`, whose entries pack `(contig index, position)`.
 pub(super) struct Combined {
-    heads: FastMap<u64, u64>,
+    heads: CodeMap<u64, u64>,
     flat: Vec<u32>,
 }
 
@@ -17,7 +18,7 @@ impl Combined {
             }
         }
         entries.sort_unstable();
-        let mut heads = FastMap::default();
+        let mut heads = CodeMap::default();
         let mut flat = Vec::with_capacity(entries.len());
         let mut start = 0;
         while start < entries.len() {
@@ -36,6 +37,7 @@ impl Combined {
     }
 
     /// Every `(contig, position)` occurrence of one k-mer.
+    #[inline]
     pub(super) fn get(&self, k: u64) -> &[u32] {
         let Some(&head) = self.heads.get(&k) else {
             return &[];

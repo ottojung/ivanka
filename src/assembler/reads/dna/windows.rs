@@ -8,18 +8,13 @@ pub(crate) fn rolling_codes(seq: &[u8]) -> impl Iterator<Item = (usize, u64)> + 
     let mask = (1u64 << (2 * super::K)) - 1;
     let (mut code, mut valid) = (0u64, 0usize);
     seq.iter().enumerate().filter_map(move |(i, &base)| {
-        let digit = match base {
-            b'A' => 0u64,
-            b'C' => 1,
-            b'G' => 2,
-            b'T' => 3,
-            _ => {
-                code = 0;
-                valid = 0;
-                return None;
-            }
-        };
-        code = ((code << 2) & mask) | digit;
+        let digit = super::encoding::base(base);
+        if digit > 3 {
+            code = 0;
+            valid = 0;
+            return None;
+        }
+        code = ((code << 2) & mask) | u64::from(digit);
         valid += 1;
         (valid >= super::K).then(|| (i + 1 - super::K, code))
     })

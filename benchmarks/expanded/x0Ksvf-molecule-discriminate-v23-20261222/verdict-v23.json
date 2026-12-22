@@ -1,0 +1,75 @@
+{
+  "controls": {
+    "clonal": {
+      "category": "AMPLIFICATION",
+      "expected": "AMPLIFICATION",
+      "greedy_tiling": 1,
+      "max_molecule_reads": 40000,
+      "max_molecule_share": 1.0,
+      "min_molecule_depth": 1,
+      "molecules": 1,
+      "span": [
+        8773,
+        9043
+      ],
+      "tiling_reaches": true,
+      "total_reads": 40000
+    },
+    "independent": {
+      "category": "INDEPENDENT",
+      "expected": "INDEPENDENT",
+      "greedy_tiling": 39,
+      "max_molecule_reads": 1,
+      "max_molecule_share": 0.0019230769230769232,
+      "min_molecule_depth": 1,
+      "molecules": 520,
+      "span": [
+        0,
+        9674
+      ],
+      "tiling_reaches": true,
+      "total_reads": 520
+    }
+  },
+  "predeclaration_sha256": "c058d482bcf1659bde9d875b27f6aa394ae9aff64dbc9b0df440d9ce7c154d1d",
+  "recovered_spans": {
+    "clamp": [
+      1268,
+      9678
+    ],
+    "off": [
+      5,
+      9686
+    ]
+  },
+  "target": {
+    "category": "INDEPENDENT",
+    "greedy_tiling": 6,
+    "max_molecule_reads": 96,
+    "max_molecule_share": 0.0247805885389778,
+    "min_molecule_depth": 1,
+    "molecules": 51,
+    "span": [
+      5,
+      1268
+    ],
+    "tiling_reaches": true,
+    "total_reads": 3874
+  },
+  "target_native": {
+    "category": "INDEPENDENT",
+    "identities": 975,
+    "max_identities": 29,
+    "max_identity_share": 0.029743589743589743,
+    "molecules": 51
+  },
+  "validity": {
+    "V0_recovered_case_digests": true,
+    "V1_recovered_fasta_digests": true,
+    "V2_control_manifests": true,
+    "V3_native_line": true,
+    "V4_controls_discriminate": true,
+    "V5_three_arms": true
+  },
+  "verdict": "TARGET-INDEPENDENT"
+}

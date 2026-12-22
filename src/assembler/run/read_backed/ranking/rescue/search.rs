@@ -1,6 +1,5 @@
 use super::support;
 use std::cmp::Reverse;
-use std::collections::BTreeMap;
 
 pub(super) fn choose(seqs: &[Vec<u8>], eligible: &[bool], masks: &[u16]) -> Option<(usize, usize)> {
     let total = masks.len();
@@ -9,11 +8,7 @@ pub(super) fn choose(seqs: &[Vec<u8>], eligible: &[bool], masks: &[u16]) -> Opti
         return None;
     }
     let baseline = masks.iter().filter(|&&m| m & 1 != 0).count();
-    let mut hist = BTreeMap::new();
-    for &m in masks {
-        *hist.entry(m).or_insert(0usize) += 1;
-    }
-    let hist: Vec<_> = hist.into_iter().collect();
+    let hist = support::histogram(masks);
     #[cfg(feature = "haplotype-owner-exchange")]
     let owners = super::owner::Owners::new(seqs);
     let mut best = None;
@@ -38,14 +33,18 @@ pub(super) fn choose(seqs: &[Vec<u8>], eligible: &[bool], masks: &[u16]) -> Opti
             if (!novel && !split) || lost_replacement {
                 continue;
             }
-            let key = (fit.union, fit.smaller, Reverse((x + y, a, b)));
+            #[cfg(feature = "haplotype-owner-margin")]
+            let margin = owners.margin(a, b);
+            #[cfg(not(feature = "haplotype-owner-margin"))]
+            let margin = 0i64;
+            let key = (margin, fit.union, fit.smaller, Reverse((x + y, a, b)));
             best = best.max(Some(key));
         }
     }
-    best.map(|(_, _, Reverse((_, a, b)))| (a, b))
+    best.map(|(_, _, _, Reverse((_, a, b)))| (a, b))
 }
 
 #[cfg(test)]
 mod tests;
 #[cfg(all(test, feature = "haplotype-owner-exchange"))]
-mod tests_exchange;
+mod tests_owner;

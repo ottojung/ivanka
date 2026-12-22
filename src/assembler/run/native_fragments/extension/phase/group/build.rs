@@ -27,7 +27,8 @@ impl Combined {
                 flat.push(entries[end].1);
                 end += 1;
             }
-            // GROUP_KMERS keeps both the start and the run length below 2^16.
+            // The run length is at most the contig count, far below 2^16;
+            // the start uses the high bits and may exceed 2^16.
             heads.insert(k, ((start as u64) << 16) | (end - start) as u64);
             start = end;
         }

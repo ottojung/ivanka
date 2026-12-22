@@ -1,4 +1,5 @@
 mod build;
+mod code_hash;
 mod scan;
 #[cfg(test)]
 mod tests;
@@ -6,7 +7,7 @@ mod votes;
 
 use super::map::{Index, Pair, MAX_GAP, MIN_ANCHOR};
 use super::split;
-use super::{rolling_canonical_kmers, FastMap, Reads};
+use super::{rolling_canonical_kmers, Reads};
 
 /// Bound on combined contig k-mers per read scan. A performance bound only:
 /// grouping cannot change any contig's mapped pairs.

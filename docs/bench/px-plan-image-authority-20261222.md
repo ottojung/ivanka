@@ -114,7 +114,7 @@ run, registry/receipt/grant/STOP/lease/checkpoint write was made.
   regeneration at `ffa4d575...`.
 - Live registry `checked()`: PASS at `b585f448...`.
 - Native preservation `sha256sum -c`: 13/13 OK.
-- MiCall master and all four relevant branch heads equal the recorded pins.
+- MiCall master and all five relevant pins (three SKESA, two IDBA-UD) equal the recorded branch heads.
 
 All ten PX arms remain NONQUALIFYING; no gate, threshold, roster or scoring
 rule changed.

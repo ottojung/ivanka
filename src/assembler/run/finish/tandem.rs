@@ -5,6 +5,7 @@
 //! another written contig is dropped. Reference-blind: only Ivanka's own
 //! output is consulted.
 mod band;
+mod bridge;
 mod detect;
 mod fasta;
 mod pair;
@@ -13,13 +14,20 @@ pub(super) use fasta::{read, write};
 #[cfg(all(test, feature = "tandem-homolog-split-experiment"))]
 mod pair_tests;
 #[cfg(all(test, feature = "tandem-homolog-split-experiment"))]
+mod split_tests;
+#[cfg(all(test, feature = "tandem-homolog-split-experiment"))]
 mod tests;
-use super::{rolling_canonical_kmers, FastMap};
+use super::{encode, rc, rolling_canonical_kmers, FastMap, Reads, K};
 
 /// Rewrite the FASTA at `path`; return the number of contigs it now holds.
-pub(super) fn split(path: &str, written: usize) -> std::io::Result<usize> {
+pub(super) fn split(
+    path: &str,
+    written: usize,
+    reads: &Reads,
+    max: usize,
+) -> std::io::Result<usize> {
     if !cfg!(feature = "tandem-homolog-split-experiment") {
-        return Ok(written);
+        return bridge::run(path, written, reads, max);
     }
     let records = fasta::read(path)?;
     let mut out: Vec<(String, Vec<u8>, bool)> = Vec::new();
@@ -29,11 +37,9 @@ pub(super) fn split(path: &str, written: usize) -> std::io::Result<usize> {
             out.push((id, seq, false));
             continue;
         };
+        let (len, first_end, second_start) = (seq.len(), t.first_end, t.second_start);
         eprintln!(
-            "IVANKA_TANDEM_SPLIT {id} len={} first_end={} second_start={}",
-            seq.len(),
-            t.first_end,
-            t.second_start
+            "IVANKA_TANDEM_SPLIT {id} len={len} first_end={first_end} second_start={second_start}"
         );
         let first = out.len();
         out.push((id.clone(), seq[..t.first_end].to_vec(), true));
@@ -41,8 +47,11 @@ pub(super) fn split(path: &str, written: usize) -> std::io::Result<usize> {
         pairs.push((first, first + 1, t.first_end - t.second_start));
     }
     if pairs.is_empty() {
-        return Ok(written);
+        return bridge::run(path, written, reads, max);
     }
     pair::reconcile(&mut out, &pairs);
-    fasta::write(path, &out)
+    fasta::write(path, &out)?;
+    #[cfg(feature = "closed-cycle-linearization-experiment")]
+    super::sequence::rotate(path, reads, super::super::read_backed::linearize)?;
+    bridge::run(path, written, reads, max)
 }

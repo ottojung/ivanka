@@ -1,6 +1,6 @@
 use super::{detect, split};
 
-fn genome(seed: u64, len: usize, rate: u64, from: Option<&[u8]>) -> Vec<u8> {
+pub(super) fn genome(seed: u64, len: usize, rate: u64, from: Option<&[u8]>) -> Vec<u8> {
     let mut state = seed | 1;
     let mut next = || {
         state ^= state << 13;
@@ -34,22 +34,6 @@ fn one_genome_or_short_terminal_repeats_are_left_whole() {
     assert!(detect::find(&seq).is_none());
 }
 
-#[test]
-fn a_split_piece_that_repeats_another_contig_is_dropped() {
-    let path = std::env::temp_dir().join(format!("ivanka-tandem-{}.fa", std::process::id()));
-    let plain = genome(13, 9000, 1, None);
-    let mut chimera = genome(17, 9000, 50, Some(&plain));
-    chimera.extend_from_slice(&plain);
-    let text = format!(">c0\n{}\n>c1\n{}\n", ascii(&plain), ascii(&chimera));
-    std::fs::write(&path, text).unwrap();
-    assert_eq!(split(path.to_str().unwrap(), 2).unwrap(), 2);
-    let out = std::fs::read_to_string(&path).unwrap();
-    let headers: Vec<&str> = out.lines().filter(|l| l.starts_with('>')).collect();
-    assert_eq!(headers[0], ">c0 len=9000");
-    assert!(headers[1].starts_with(">c1 len=") && headers.len() == 2);
-    std::fs::remove_file(&path).unwrap();
-}
-
-fn ascii(seq: &[u8]) -> &str {
+pub(super) fn ascii(seq: &[u8]) -> &str {
     std::str::from_utf8(seq).unwrap()
 }

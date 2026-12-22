@@ -1,6 +1,7 @@
 use super::{
-    append_preserving_diversity, canonical_kmer, native_fragments, rolling_canonical_kmers,
-    select_supported_contigs_with_kmers, write_results, write_snv_audit, FastMap, Reads,
+    append_preserving_diversity, canonical_kmer, encode, native_fragments, rc,
+    rolling_canonical_kmers, select_supported_contigs_with_kmers, write_results, write_snv_audit,
+    FastMap, Reads, K,
 };
 mod audit;
 mod reservoir;
@@ -49,9 +50,7 @@ pub(super) fn write(
         late_phase_variants,
         mas,
     )?;
-    let count = tandem::split(out, count)?;
-    #[cfg(feature = "closed-cycle-linearization-experiment")]
-    sequence::rotate(out, &reads, super::read_backed::linearize)?;
+    let count = tandem::split(out, count, &reads, max)?;
     audit::write(audit_path, &audit, &contigs, &reads.seed_counts.counts)?;
     Ok(count)
 }

@@ -77,8 +77,13 @@ def tree_rss(root_pid):
 
 
 def run_arm(arm, r1, r2, project, work, timeout=TIMEOUT_SECONDS):
+    # The open benchmark's options (p1_bounded_pilot_runner.build_command):
+    # --all_projects keeps the HLA-B seed, which frozen MiCall otherwise skips.
+    bad_cycles = Path(work) / "bad_cycles.csv"
+    bad_cycles.write_text("tile,cycle\n")
     command = ["micall", "analyze", "sample", str(r1), str(r2), str(work),
-               "--denovo", "--keep_scratch"]
+               "--denovo", "--keep_scratch", "--bad_cycles_csv", str(bad_cycles),
+               "--all_projects"]
     if project:
         command += ["--project_code", project]
     env = {**os.environ, "IVANKA_BLIND_ARM": arm}

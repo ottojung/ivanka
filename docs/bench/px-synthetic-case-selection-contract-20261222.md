@@ -94,11 +94,17 @@ field, validates it in `load_plan`, threads it through `check` and
 `test_tadpole_donor_preflight` (69/69 together), ruff clean on the project
 selector and `git diff --check` clean.
 
-A read-only `px_canary check` with a proposed Tadpole plan carrying the
-field (not committed) verified the live image identity, selected physical
-`PX-R038`, and selected synthetic `PX-H001` with prior receipt
-`5c952f25…` (success on image `c736c0c3…`, two prior attempts). That run
-took no lock, started no container and wrote no pool state.
+A read-only `px_canary check` with proposed plans carrying the field (not
+committed) selected:
+
+- Tadpole, with the store check: image identity verified, physical
+  `PX-R038`, synthetic `PX-H001` with prior receipt `5c952f25…` (success
+  on image `c736c0c3…`, two prior attempts);
+- Unicycler, without the store check because its attested image is absent:
+  physical `PX-R001`, synthetic `PX-H001` with prior receipt `edc8bf8c…`
+  (success on image `7eded278…`, no prior attempts).
+
+Both runs took no lock, started no container and wrote no pool state.
 
 ## Non-claims
 

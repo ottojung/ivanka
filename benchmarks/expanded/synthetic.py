@@ -261,7 +261,7 @@ def _mixture_schedule(seed, molecule_count, total):
 def generate_case(root, family, seed, pairs=900, *,
                   truth_model=None, historical_random=False,
                   umi_mode=None, umi_pool="jackpot", umi_molecules=13,
-                  umi_insert_range=None):
+                  umi_insert_range=None, umi_ladder_region=None):
     if family not in ACTIVE_FAMILIES or not isinstance(seed, int) or seed < 0:
         raise ValueError("invalid synthetic case")
     if umi_mode is not None:
@@ -279,8 +279,24 @@ def generate_case(root, family, seed, pairs=900, *,
             lower, upper = umi_insert_range
             if lower < READ_LENGTH or upper < lower:
                 raise ValueError("invalid UMI insert range")
+        if umi_ladder_region is not None:
+            if umi_pool != UMI_MIXTURE_POOL:
+                raise ValueError("UMI ladder region requires the mixture pool")
+            if (not isinstance(umi_ladder_region, (tuple, list))
+                    or len(umi_ladder_region) != 2
+                    or not all(isinstance(value, int)
+                               for value in umi_ladder_region)
+                    or umi_ladder_region[0] < 0
+                    or umi_ladder_region[1] - umi_ladder_region[0] < FRAGMENT):
+                raise ValueError("invalid UMI ladder region")
+            if umi_molecules < (UMI_MIXTURE_STRATUM_MOLECULES
+                                * len(UMI_MIXTURE_LADDER)):
+                raise ValueError("UMI ladder region needs room for every "
+                                 "ladder molecule")
     elif umi_insert_range is not None:
         raise ValueError("UMI insert range requires UMI mode")
+    elif umi_ladder_region is not None:
+        raise ValueError("UMI ladder region requires UMI mode")
     molecule_count = umi_molecules
     minimum_pairs = (13 if umi_mode is not None and umi_pool == "independent"
                      else 20)
@@ -330,6 +346,16 @@ def generate_case(root, family, seed, pairs=900, *,
     else:
         reusable = [(rng.randrange(len(genomes[0])-FRAGMENT+1), FRAGMENT)
                     for _ in range(fragment_count)]
+    if umi_ladder_region is not None:
+        start, end = umi_ladder_region
+        if end > len(genomes[0]):
+            raise ValueError("UMI ladder region exceeds the truth")
+        amplified = UMI_MIXTURE_STRATUM_MOLECULES * len(UMI_MIXTURE_LADDER)
+        for index in range(amplified):
+            _, insert = reusable[index]
+            if insert > end - start:
+                raise ValueError("UMI ladder region is shorter than a fragment")
+            reusable[index] = (rng.randrange(start, end - insert + 1), insert)
     umi_molecules = None
     umi_rng = None
     mutated_umi = None
@@ -463,7 +489,9 @@ def generate_case(root, family, seed, pairs=900, *,
                 - UMI_MIXTURE_STRATUM_MOLECULES * len(UMI_MIXTURE_LADDER)}
                if umi_pool == UMI_MIXTURE_POOL else {}),
             **({"umi_insert_range": list(umi_insert_range)}
-               if umi_insert_range is not None else {})}
+               if umi_insert_range is not None else {}),
+            **({"umi_ladder_region": list(umi_ladder_region)}
+               if umi_ladder_region is not None else {})}
            if umi_molecules is not None else {}),
         "sha256": {str(path.relative_to(case)): fingerprint(path)
                    for path in (fq1, fq2, truth,

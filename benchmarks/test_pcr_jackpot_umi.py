@@ -153,6 +153,38 @@ class MixturePoolTests(unittest.TestCase):
             self.assertEqual(sorted(counts.values()), [1] * 16 + [2, 2])
 
 
+class LadderRegionTests(unittest.TestCase):
+    def test_region_confines_every_ladder_fragment(self):
+        from unittest.mock import patch
+        with tempfile.TemporaryDirectory() as temp, \
+                patch("benchmarks.expanded.synthetic.UMI_MIXTURE_LADDER", (2,)), \
+                patch("benchmarks.expanded.synthetic.UMI_MIXTURE_STRATUM_MOLECULES", 2):
+            manifest = generate_case(
+                temp, "pcr_jackpot", 0, 20,
+                umi_mode=PCR_JACKPOT_UMI_MODE, umi_pool="mixture",
+                umi_molecules=2 + 16, umi_ladder_region=(100, 500))
+            self.assertEqual(manifest["umi_ladder_region"], [100, 500])
+            case = Path(temp) / "pcr_jackpot-mixture-m18-s000"
+            labels = json.loads(
+                (case / "hidden-truth/molecule-labels.json").read_text())
+            for molecule in labels["molecules"][:2]:
+                start = molecule["fragment_start"]
+                self.assertGreaterEqual(start, 100)
+                self.assertLessEqual(
+                    start + molecule["fragment_insert"], 500)
+
+    def test_default_manifest_has_no_region(self):
+        from unittest.mock import patch
+        with tempfile.TemporaryDirectory() as temp, \
+                patch("benchmarks.expanded.synthetic.UMI_MIXTURE_LADDER", (2,)), \
+                patch("benchmarks.expanded.synthetic.UMI_MIXTURE_STRATUM_MOLECULES", 2):
+            manifest = generate_case(
+                temp, "pcr_jackpot", 0, 20,
+                umi_mode=PCR_JACKPOT_UMI_MODE, umi_pool="mixture",
+                umi_molecules=2 + 16)
+            self.assertNotIn("umi_ladder_region", manifest)
+
+
 class MatrixTests(unittest.TestCase):
     def test_small_matrix_is_go(self):
         with tempfile.TemporaryDirectory() as temp:

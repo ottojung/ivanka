@@ -13,12 +13,18 @@ fn prefix(read: &[u8]) -> ([u8; PREFIX], u8) {
     (bytes, len as u8)
 }
 
-pub(crate) fn key(pair: &[Vec<u8>]) -> Key {
-    let (left, left_len) = prefix(pair[0].as_slice().min(pair[1].as_slice()));
-    let (right, right_len) = prefix(pair[2].as_slice().min(pair[3].as_slice()));
-    if (left, left_len) <= (right, right_len) {
-        (left, left_len, right, right_len)
+/// Order the two mate prefixes so the key is invariant under mate swap.
+pub(crate) fn canonical(left: ([u8; PREFIX], u8), right: ([u8; PREFIX], u8)) -> Key {
+    if left <= right {
+        (left.0, left.1, right.0, right.1)
     } else {
-        (right, right_len, left, left_len)
+        (right.0, right.1, left.0, left.1)
     }
+}
+
+pub(crate) fn key(pair: &[Vec<u8>]) -> Key {
+    canonical(
+        prefix(pair[0].as_slice().min(pair[1].as_slice())),
+        prefix(pair[2].as_slice().min(pair[3].as_slice())),
+    )
 }

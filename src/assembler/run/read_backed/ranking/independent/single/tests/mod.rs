@@ -3,6 +3,8 @@ mod classifier;
 mod molecule_support;
 #[cfg(feature = "independent-pair-prefix-experiment")]
 mod pair_prefix_tests;
+#[cfg(feature = "independent-pair-prefix-tolerant-experiment")]
+mod pair_prefix_tolerant_tests;
 #[cfg(feature = "independent-pair-prefix-experiment")]
 mod sealed_endpoint_aggregate;
 #[cfg(feature = "independent-pair-prefix-experiment")]

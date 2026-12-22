@@ -7,8 +7,10 @@
 mod endpoint;
 mod report;
 mod summary;
+#[cfg(feature = "independent-pair-prefix-tolerant-experiment")]
+pub(super) mod tolerant;
 
-pub(super) use self::endpoint::{key, Key};
+pub(super) use self::endpoint::{canonical, key, Key};
 pub(super) use self::report::line;
 pub(super) use self::summary::{summarize, Support};
 use super::{Index, Reads};
@@ -18,11 +20,20 @@ pub(super) const AMPLIFIED_AT: usize = 10;
 pub(super) const DUP_FLOOR: usize = 5;
 const PAIR_LIMIT: usize = 80_000;
 
+pub(super) fn keys<'a>(
+    component: &'a Index<'_>,
+    reads: &'a Reads,
+) -> impl Iterator<Item = Key> + 'a {
+    reads
+        .seqs
+        .as_chunks::<4>()
+        .0
+        .iter()
+        .take(PAIR_LIMIT)
+        .filter(|pair| component.member_pair(pair.as_slice()))
+        .map(|pair| key(pair))
+}
+
 pub(super) fn support(component: &Index<'_>, reads: &Reads) -> Support {
-    let pairs = reads.seqs.as_chunks::<4>().0.iter().take(PAIR_LIMIT);
-    summarize(
-        pairs
-            .filter(|pair| component.member_pair(pair.as_slice()))
-            .map(|pair| key(pair)),
-    )
+    summarize(keys(component, reads))
 }

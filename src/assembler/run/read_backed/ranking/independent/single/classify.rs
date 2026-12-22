@@ -37,5 +37,10 @@ pub(super) fn classify(
     eprintln!("{}", molecule_support(component, &b, reads));
     #[cfg(feature = "independent-pair-prefix-experiment")]
     eprintln!("{}", super::pair_prefix::line(component, &b, reads));
+    #[cfg(feature = "independent-pair-prefix-tolerant-experiment")]
+    eprintln!(
+        "{}",
+        super::pair_prefix::tolerant::line(component, &b, reads)
+    );
     counts
 }

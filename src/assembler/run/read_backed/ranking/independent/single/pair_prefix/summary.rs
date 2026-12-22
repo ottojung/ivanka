@@ -2,7 +2,7 @@
 use super::{Key, AMPLIFIED_AT, DUP_FLOOR};
 use std::collections::HashMap;
 
-#[derive(Default)]
+#[derive(Debug, Default, PartialEq, Eq)]
 pub(crate) struct Support {
     pub(crate) pairs: usize,
     pub(crate) distinct: usize,
@@ -30,15 +30,23 @@ impl Support {
     }
 }
 
-pub(crate) fn summarize(keys: impl Iterator<Item = Key>) -> Support {
-    let mut counts = HashMap::<Key, usize>::new();
-    let mut support = Support::default();
+pub(crate) fn counts(keys: impl Iterator<Item = Key>) -> HashMap<Key, usize> {
+    let mut counts = HashMap::new();
     for key in keys {
-        support.pairs += 1;
         *counts.entry(key).or_default() += 1;
     }
-    support.distinct = counts.len();
-    support.max_multiplicity = counts.values().copied().max().unwrap_or(0);
-    support.dup5_pairs = counts.values().filter(|&&n| n >= DUP_FLOOR).sum();
-    support
+    counts
+}
+
+pub(crate) fn summarize_counts(counts: HashMap<Key, usize>) -> Support {
+    Support {
+        pairs: counts.values().sum(),
+        distinct: counts.len(),
+        max_multiplicity: counts.values().copied().max().unwrap_or(0),
+        dup5_pairs: counts.values().filter(|&&n| n >= DUP_FLOOR).sum(),
+    }
+}
+
+pub(crate) fn summarize(keys: impl Iterator<Item = Key>) -> Support {
+    summarize_counts(counts(keys))
 }

@@ -7,17 +7,31 @@
 mod band;
 mod detect;
 mod fasta;
-#[cfg(feature = "closed-cycle-linearization-experiment")]
+#[cfg(any(
+    feature = "closed-cycle-linearization-experiment",
+    feature = "mosaic-exchange-experiment"
+))]
 pub(super) use fasta::{read, write};
+#[cfg(feature = "mosaic-exchange-experiment")]
+mod mosaic;
+mod retain;
 #[cfg(all(test, feature = "tandem-homolog-split-experiment"))]
 mod tests;
 use super::{rolling_canonical_kmers, FastMap};
 
 /// Rewrite the FASTA at `path`; return the number of contigs it now holds.
-pub(super) fn split(path: &str, written: usize) -> std::io::Result<usize> {
-    if !cfg!(feature = "tandem-homolog-split-experiment") {
-        return Ok(written);
-    }
+pub(super) fn split(path: &str, written: usize, max: usize) -> std::io::Result<usize> {
+    let written = if cfg!(feature = "tandem-homolog-split-experiment") {
+        split_tandem(path, written)?
+    } else {
+        written
+    };
+    #[cfg(feature = "mosaic-exchange-experiment")]
+    let written = mosaic::exchange(path, written, max)?;
+    Ok(written)
+}
+
+fn split_tandem(path: &str, written: usize) -> std::io::Result<usize> {
     let records = fasta::read(path)?;
     let mut out: Vec<(String, Vec<u8>, bool)> = Vec::new();
     for (id, seq) in records {
@@ -34,25 +48,8 @@ pub(super) fn split(path: &str, written: usize) -> std::io::Result<usize> {
         out.push((id.clone(), seq[..t.first_end].to_vec(), true));
         out.push((id + "_tandem", seq[t.second_start..].to_vec(), true));
     }
-    if out.iter().all(|r| !r.2) {
+    if out.iter().all(|record| !record.2) {
         return Ok(written);
     }
-    let mut known: FastMap<u64, ()> = FastMap::default();
-    for (_, seq, _) in out.iter().filter(|r| !r.2) {
-        known.extend(rolling_canonical_kmers(seq).map(|k| (k, ())));
-    }
-    out.retain(|(id, seq, piece)| {
-        if !piece {
-            return true;
-        }
-        let words: Vec<u64> = rolling_canonical_kmers(seq).collect();
-        let shared = words.iter().filter(|k| known.contains_key(k)).count();
-        if !words.is_empty() && shared * 20 >= words.len() * 19 {
-            eprintln!("IVANKA_TANDEM_DROP {id} repeats another contig");
-            return false;
-        }
-        known.extend(words.into_iter().map(|k| (k, ())));
-        true
-    });
-    fasta::write(path, &out)
+    retain::keep(out, path)
 }

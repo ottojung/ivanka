@@ -42,7 +42,7 @@ fn a_split_piece_that_repeats_another_contig_is_dropped() {
     chimera.extend_from_slice(&plain);
     let text = format!(">c0\n{}\n>c1\n{}\n", ascii(&plain), ascii(&chimera));
     std::fs::write(&path, text).unwrap();
-    assert_eq!(split(path.to_str().unwrap(), 2).unwrap(), 2);
+    assert_eq!(split(path.to_str().unwrap(), 2, 2).unwrap(), 2);
     let out = std::fs::read_to_string(&path).unwrap();
     let headers: Vec<&str> = out.lines().filter(|l| l.starts_with('>')).collect();
     assert_eq!(headers[0], ">c0 len=9000");

@@ -49,7 +49,7 @@ pub(super) fn write(
         late_phase_variants,
         mas,
     )?;
-    let count = tandem::split(out, count)?;
+    let count = tandem::split(out, count, max)?;
     #[cfg(feature = "closed-cycle-linearization-experiment")]
     sequence::rotate(out, &reads, super::read_backed::linearize)?;
     audit::write(audit_path, &audit, &contigs, &reads.seed_counts.counts)?;

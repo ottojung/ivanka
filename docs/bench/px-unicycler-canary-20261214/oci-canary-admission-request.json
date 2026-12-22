@@ -53,38 +53,42 @@
     "exception": "BlockingIOError(11, 'Resource temporarily unavailable')",
     "exception_type": "BlockingIOError",
     "executed": false,
+    "historical": true,
     "location": "benchmarks/assembler_bench/exploratory_runtime/launch.py:28 in _exclusive: fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)",
+    "note": "Recorded 2026-12-14 against the lost image 865b3924 / sha256:1259ca8e. It is kept as history and was not repeated for the rebuilt identity: no new window grant exists, and the current boundary is recorded in admission_snapshot.",
     "side_effects": "none: the lock acquisition precedes every cidfile, lease, claim, container, temp directory and receipt, so nothing was created or changed"
   },
   "admission_authority": "parent V9roZ0y80gjXs7WrOCgNbH-moral (exclusive global worker)",
   "admission_snapshot": {
-    "active_parallel_claims": 2,
-    "at_utc": "2026-12-14T14:21:40Z",
-    "authorizations": "39 JSON files, 30 non-dispatch grants, newest 2026-12-08T01:58:56Z; none names a build, donor, SPAdes, canary or exclusive window",
+    "active_parallel_claims": 0,
+    "at_utc": "2026-12-22T19:29:16Z",
+    "authorizations": "admission-state.txt: no authorization entry matches a PX-B admit token. The one-shot PX-B-ADMIT-20261222-01 is consumed (window px-b-maintenance-20261222T1530Z, boundary record 46514cf4..., STOP pxb-maintenance retired 2026-12-22T17:11:07Z through the terminal path).",
     "canonical_stop": "absent",
     "global_worker_lock": {
-      "holder": "live armed PX supervisor pid 2371771 (python3 -m assembler_bench.px_execution --supervise --armed --parallel), started 2026-12-14T12:18:19Z",
+      "holder": null,
       "inode": 6343237,
-      "observed_flock": "5 shared READ entries by the holder at snapshot; shared probe OK; non-blocking LOCK_EX BUSY",
-      "path": "{root}/.global-worker.lock"
+      "observed_flock": "free at 2026-12-22T19:29:16Z: one non-blocking LOCK_EX probe acquired and was released immediately; no window was established",
+      "path": "/workspace/ivanka-exploratory-ten-20261121/.global-worker.lock"
     },
-    "idle_boundary_probe": "57,912 non-blocking LOCK_EX probes at 2 ms spacing over 120 s: the exclusive lock was never acquirable",
+    "idle_boundary_probe": "one LOCK_EX|LOCK_NB probe at 2026-12-22T19:29:16Z acquired and was released immediately. No sustained probe and no establishment; a free probe is not a grant.",
     "p1_boundary_claim": "absent",
     "parallel_budget": {
       "arm_memory_bytes": 4000000000,
-      "background_slots": 3,
       "core_slots": 3,
+      "logical_cpus": 30,
+      "memory_bytes": 32212254720,
+      "overhead_bytes": 7516192768,
       "threads": 10
     },
     "parallel_budget_sha256": "8e88d2e46a187d7f31a25691bec56f5ef96dd315a94b637fb64d779e7e7423a1",
     "pilot_registry": {
       "names_requested_image": false,
-      "sha256": "57091afdad30603a71997846bdc9f72eccf9866a8a4c935cd6985c94fbc4b639",
+      "sha256": "b585f4487de4021157d3ac5482ae5ee22a29b26d5a533bf58e60eecad99ab3e4",
       "unicycler_image_sha256": "7eded2788631859bb0fbe6b6f84f3d28e12d0546e0b11dd5a019b72e1ec4c411",
       "unicycler_status": "pilot"
     }
   },
-  "at_utc": "2026-12-14T14:35:00Z",
+  "at_utc": "2026-12-22T19:45:00Z",
   "canary_command": {
     "case_selection": "Physical: the first canonical case whose receipt verifies as a failure on the image being replaced, so the replacement has a prior observation to improve on. Synthetic: the first canonical case with no receipt and no attempt record, so 'first untouched' is true when recorded. Both are re-derived from the frozen cohort and the live pool at admission time by assembler_bench.px_canary; never selected by score, truth or contig content.",
     "launcher": "assembler_bench.exploratory_runtime.cli",
@@ -161,14 +165,14 @@
   "digest_inputs": {
     "adapter_commit": "5ad7874fe193043fa378063efc123018bff546da",
     "canary_plan_path": "benchmarks/exploratory_builds/frozen_unicycler_canary_plan.json",
-    "canary_plan_sha256": "0754eac134ce555cbea555acda8bd768f9d5935525e3a0af2ce1ab1943644d94",
+    "canary_plan_sha256": "b391e294f4b3c9352c49d4003ab54db24cf2f88a3652220cad8e572e584d7f15",
     "cpp_functions_sha256": "293f840641afaf17ef8b73858ecc7418553c453958bfece305f658223f2dc668",
-    "donor_image_digest": "sha256:871c90d2df4fce89b3afb53d73331faa14f62139052198f783237d86283d48c5",
-    "donor_image_id": "12ae8f120ff98bce3f9006b86da34886435a1f1ffa37ff9c00b1bb9337b8fbf4",
-    "final_image_digest": "sha256:1259ca8e1c5e2dfbe1cf3145ab857ab43c0b49a63e9c06737f0ae4a3a97ed710",
-    "final_image_id": "865b392466ab70814368c27bcc6ebec4db2b89497f80f833b3645b4df8529da3",
+    "donor_image_digest": "sha256:7ec66971d71fedd923a6a9563aefaa8f92e08e4fcf7bbf6f6df4724cb85e374c",
+    "donor_image_id": "4e919a9073f06476045c800a978b3dfcdceeab34ed9d0001b4a19f4d7b2e35ec",
+    "final_image_digest": "sha256:0b7319edc1f1439b21c6cd9cd72b72954bdbf0009852a7bada26e30998c74c36",
+    "final_image_id": "27f4b951d862304352f1ac786b8f40b5ad8e077228ad98d7bdc98a076510eacb",
     "lineage_path": "benchmarks/exploratory_builds/frozen_unicycler_lineage.json",
-    "lineage_sha256": "38c86a57dbcac278e0a7684ef1705a3d8a5893c16ee8585db7177b57633a00e2",
+    "lineage_sha256": "e5e08d02b8fdafbcb0b5b99347c0b8c49163ac91ab0c90a5f5b5dc2f3bc869c8",
     "physical_manifest_sha256": "4478ed222b4ace8f6b1c7eaa66d338ba14c4962c00b298089f8af48837169192",
     "public_source_registry_path": "benchmarks/assembler_bench/exploratory_candidates.json",
     "public_source_registry_sha256": "9af4b9da3c24408a4cc0dca9c74d788dbbac822fcef75509da44e4f9377535b6",
@@ -183,7 +187,7 @@
     "donor_image_present": true,
     "donor_layers_are_exact_prefix_of_final": true,
     "final_image_present": true,
-    "final_image_size_bytes": 4376791630,
+    "final_image_size_bytes": 4422599680,
     "in_image_sha256": {
       "/opt/spades/bin/spades-core": "c3cb44dbff142b52ea96ed8e476a66bdae2b7dbffd3bd312a49efc03d3d26e45",
       "/opt/spades/bin/spades.py": "6662687222f6d9a345a167fb4107a10e60ca4b06f28cbc93d2362dcc676acbfa",
@@ -193,7 +197,10 @@
       "donor": 35,
       "final": 40
     },
-    "method": "read-only OCI layer inspection with the dedicated storage config; no container was created or run"
+    "method": "read-only OCI metadata inspection of the dedicated store snapshot binned by Janise at /workspace/.janise-bin/5af8ef2cfd840de5/item/store (overlay-images/images.json and the exact layer chain); no container was created or run"
+  },
+  "known_blockers": {
+    "synthetic_case_selection": "The committed plan keeps the default first_untouched contract. On the 2026-12-22 pool every one of the 464 synthetic cases already has a Unicycler receipt, so `px_canary check` refuses with 'no untouched synthetic case for unicycler' after binding the rebuilt images. The canary-only canonical_reuse contract approved for Tadpole (PX-B-SYNTHETIC-CANARY-20261222) would select PX-H001 with prior receipt edc8bf8c...; extending it to Unicycler is a parent decision, not taken here. A waiver of the Unicycler synthetic canary is the alternative."
   },
   "non_claims": [
     "No benchmark arm was executed for this image.",
@@ -205,11 +212,21 @@
   "purpose": "Run the two planned canaries for the already-attested Unicycler adapter image once admitted, recording canary execution evidence. Registry migration still requires separate px_candidate_pilots records verified by px_candidate_admission.",
   "qualifying": false,
   "repository": {
-    "main_head": "620dc5c189ed0cdcebd2201be4b1a3098fb0bfbd",
+    "main_head": "e549f1d379611dd4d768259b76a0ca23a054db48",
     "remote": "https://github.com/ottojung/ivanka.git"
   },
   "requested_tool": "unicycler",
   "requested_tool_name": "Unicycler",
+  "revision": {
+    "attestation": "docs/bench/px-unicycler-rebuild-20261222/README.md",
+    "prior_attested_images": {
+      "donor_image_id": "12ae8f120ff98bce3f9006b86da34886435a1f1ffa37ff9c00b1bb9337b8fbf4",
+      "final_image_id": "865b392466ab70814368c27bcc6ebec4db2b89497f80f833b3645b4df8529da3"
+    },
+    "reason": "the historical images were lost from the configured store; the granted 2026-12-22 window rebuilt them as 4e919a90 / 27f4b951",
+    "revised_at_utc": "2026-12-22T19:45:00Z",
+    "supersedes_request_sha256": "aa371435cc48b1ddfa5014465b775e2a719eadf94ab09c889e23b107dfa51502"
+  },
   "schema": "ivanka.px.canary-admission-request.v1",
-  "single_next_action": "Parent V9roZ0y80gjXs7WrOCgNbH-moral must provide one bounded arm-free exclusive worker window (canonical STOP drain plus a named PX-B window grant), or dispatch these exact canaries through the armed PX supervisor; under that window run the two raw argv templates via assembler_bench.px_canary with the attested image ID 865b3924 and manifest sha256:1259ca8e, then stage the separate two-cohort pilot records required for registry migration."
+  "single_next_action": "Parent V9roZ0y80gjXs7WrOCgNbH-moral must (a) decide whether the canary-only canonical_reuse contract extends to Unicycler or waive its synthetic canary, and (b) grant one NEW bounded arm-free exclusive canary window (the one-shot PX-B-ADMIT-20261222-01 is consumed; request px-b-canary-20261222T1930Z) or explicitly direct supervisor dispatch. Under that window run the Tadpole pair (plan a3627ec3, image cf915c1e / sha256:347c11da) and this Unicycler pair (image 27f4b951 / sha256:0b7319ed) through assembler_bench.px_canary after this revision is independently reviewed and merged. The parent may alternatively waive the Tadpole canary."
 }

@@ -140,8 +140,48 @@ What the sandbox host needs:
    benchmark Python environment, and no network for the containers.
 3. Time and scratch space for seven MiCall runs per sample (six rivals and the candidate).
 
-Still to be built here: a hidden-sample mode of the open campaign runner
-(the runner now accepts only the pinned open cohorts), and an exporter that
-builds the panel from the run folders and writes only numbers.
+Running it. `benchmarks/blind/hidden_run.py` runs each hidden sample once
+per arm with the open runner's exact command under the open fail-closed
+guard (`p1_harness.run_prospective` with its own watchdog: the 4 GB
+whole-tree limit, the wall limit, peak RAM only from a completed whole-tree
+sample) and the open instruction counters, one arm at a time. Grants follow
+Intent 025, classified as `p1_sanctioned_retry` does: a measured outcome or
+an assembler failure stands; a harness fault counts for nothing and stops
+the whole run (rule 7), and running the same command again resumes with
+that arm's next grant; after five harness faults the arm is
+`infrastructure_unavailable`:
+
+    python -m benchmarks.blind.hidden_run SAMPLES RUN \
+        --arm ivanka=IMAGE --arm iva=IMAGE ... --timer inside_container_timing.py \
+        [--storage-conf storage.conf]
+
+The timer must be the open benchmark's pinned in-container timer.
+
+SAMPLES holds one folder per sample with one R1 and one R2 FASTQ; samples are
+numbered in name order, so no name reaches the results. RUN keeps the MiCall
+folders on the sandbox host. Then `benchmarks/blind/hidden_export.py` computes
+the open diagnostics with the open functions, builds the panel (samples named
+H0001, H0002, ...) and evaluates the catalogue:
+
+    PX_EXACT_COVERAGE_MODULE=.../micall/utils/exact_coverage.py \
+    python -m benchmarks.blind.hidden_export RUN OUT \
+        --aligner minimap2 --aligner-sha256 SHA --aligner-version 2.28-r1209
+
+The exporter retries the exact likelihood once at the larger budget, as the
+open diagnostics do, and records a metric it cannot compute as missing
+evidence. `verdicts.json` holds the work graph's own physical gates (P0, P2,
+P3, P4 and P5: candidate runs, candidate metrics wherever rivals have them,
+the diagnostic panel, evidence completeness, with the resolutions the open
+procedure grants: an assembler failure as irreducible, a likelihood refused
+at both budgets as not applicable) beside the catalogue's
+qualifications. OUT also gets `panel.json`, `missing.json` and
+`provenance.json` (commit, images, aligner and exact-coverage pins), numbers
+and digests only; these are what leave the sandbox.
+
+Dry run, 2026-12-22, on two open physical samples (R036 and R074) with the
+frozen IVA image and the beta.1 Ivanka image: both covered-alignment scores
+and every diagnostic (exact coverage, continuity, k-mer precision and recall,
+likelihood, soft clips) equal the open benchmark's values, and retired
+instruction counts agree within 0.04%.
 
 The founder sets up the sandbox and the secret samples.

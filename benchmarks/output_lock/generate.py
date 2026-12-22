@@ -21,6 +21,12 @@ SEEDS = (0, 1)
 PAIRS = (250, 500, 1000, 2000, 4000)
 # 90,000 pairs: more than 65,535 oriented reads, which uses the wide index.
 EXTRA = (("ultradeep", 0, 30000),)
+# Mixture families get 20 more seeds at 2000 pairs: on a 1160-case seeded
+# retest of the mutation audit's survivors, only mixture cases caught
+# changes that the rest of the corpus missed (benchmarks/output_lock/README.md).
+MIXTURES = ("minority_5pct", "minority_30pct", "complex_mixture", "equal_strains",
+            "hcv_hiv_15pct", "hcv_hiv_30pct", "hcv_v3_15pct", "hcv_v3_30pct")
+MIXTURE_SEEDS = range(2, 22)
 # Cases also stored as plain FASTQ to lock the uncompressed reader.
 PLAIN = ("clonal-s000-p02000", "minority_30pct-s000-p02000", "low_depth-s000-p02000")
 
@@ -70,6 +76,7 @@ def generate(out, jobs=None):
     out = Path(out)
     out.mkdir(parents=True)
     specs = [(f, s, p) for f in ACTIVE_FAMILIES for s in SEEDS for p in PAIRS] + list(EXTRA)
+    specs += [(f, s, 2000) for f in MIXTURES if f in ACTIVE_FAMILIES for s in MIXTURE_SEEDS]
     with ProcessPoolExecutor(jobs or os.cpu_count() or 1) as pool:
         names = list(pool.map(_one, specs, [out] * len(specs)))
         real = [x for x in realistic_cohort.specs() if x.depth <= REALISTIC_MAX_DEPTH]

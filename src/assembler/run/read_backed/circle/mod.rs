@@ -11,6 +11,8 @@ pub(super) fn repair_redundant(
 mod rotate;
 mod seam;
 mod support;
+#[cfg(feature = "closed-cycle-linearization-experiment")]
+pub(crate) use terminal::linearize;
 mod terminal;
 #[cfg(test)]
 mod test_junction;

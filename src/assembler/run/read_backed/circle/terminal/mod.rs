@@ -1,11 +1,19 @@
 //! Bounded terminal completion, only after an intact cycle reopening.
+#[cfg(feature = "closed-cycle-linearization-experiment")]
+mod closed;
+#[cfg(feature = "closed-cycle-linearization-experiment")]
+mod coverage;
 mod evidence;
 mod recovery;
 mod robust;
 #[cfg(test)]
 mod tests;
 use super::Entry;
+#[cfg(feature = "closed-cycle-linearization-experiment")]
+use super::{encode, support, K};
 use super::{rc, Reads};
+#[cfg(feature = "closed-cycle-linearization-experiment")]
+pub(crate) use closed::linearize;
 use recovery::recover;
 const CHUNK: usize = 16;
 

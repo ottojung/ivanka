@@ -1,6 +1,10 @@
+#[cfg(feature = "closed-cycle-linearization-experiment")]
+use super::{coverage, linearize};
 use super::{evidence, rc, recover_entries, robust, Reads};
 mod fixture;
 mod mixed;
+#[cfg(feature = "closed-cycle-linearization-experiment")]
+mod rotation;
 use fixture::{library, path};
 #[test]
 fn only_distinct_agreeing_pair_witnesses_extend_intact_reopened_path() {

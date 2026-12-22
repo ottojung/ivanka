@@ -103,6 +103,39 @@ def _cgroup(path, procs="", controllers="cpu cpuset io memory pids", enabled="")
     return path
 
 
+def _docker_archive(layer=b"layer-bytes", tamper=False):
+    import hashlib
+    diff = hashlib.sha256(layer).hexdigest()
+    config = json.dumps({"rootfs": {"type": "layers", "diff_ids": ["sha256:" + diff]}}).encode()
+    image = hashlib.sha256(config).hexdigest()
+    files = {f"{diff}.tar": layer + (b"!" if tamper else b""), f"{image}.json": config,
+             "manifest.json": json.dumps([{"Config": f"{image}.json", "RepoTags": None,
+                                           "Layers": [f"{diff}.tar"]}]).encode()}
+    raw = io.BytesIO()
+    with tarfile.open(fileobj=raw, mode="w") as tar:
+        for name, data in files.items():
+            info = tarfile.TarInfo(name)
+            info.size = len(data)
+            tar.addfile(info, io.BytesIO(data))
+    return image, gzip.compress(raw.getvalue())
+
+
+class ImageArchiveTest(unittest.TestCase):
+    def test_every_image_and_layer_is_checked_by_digest(self):
+        image, archive = _docker_archive()
+        self.assertEqual(bundle.verify_image_archive(io.BytesIO(archive), [image]), [image])
+        with self.assertRaises(SystemExit):
+            bundle.verify_image_archive(io.BytesIO(archive), [image, "0" * 64])
+        _, tampered = _docker_archive(tamper=True)
+        with self.assertRaises(SystemExit):
+            bundle.verify_image_archive(io.BytesIO(tampered), [image])
+
+    def test_a_window_reads_only_its_member(self):
+        handle = io.BytesIO(b"aaXYZbb")
+        handle.seek(2)
+        self.assertEqual(io.BufferedReader(bundle._Window(handle, 3)).read(), b"XYZ")
+
+
 class DelegationTest(unittest.TestCase):
     def test_the_benchmark_host_layout_is_used_as_it_is(self):
         with tempfile.TemporaryDirectory() as mount:

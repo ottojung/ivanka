@@ -29,6 +29,7 @@ import urllib.request
 import zipfile
 import zlib
 from datetime import datetime, timezone
+from functools import partial
 from pathlib import Path
 
 from benchmarks.assembler_bench.frozen_contract import IMAGES
@@ -169,6 +170,41 @@ def append_stream(out, name, command, env, level=6):
     return {"name": name, "offset": offset, "size": size, "sha256": digest.hexdigest()}
 
 
+def verify_image_archive(stream, expected):
+    """Check a gzipped docker-archive without storing it: every image and every layer.
+
+    Each image's config must hash to an expected image ID, and each of its
+    layer files to the config's diff_id at that position, so the archive
+    loads back to exactly these images.
+    """
+    digests, small = {}, {}
+    with tarfile.open(fileobj=stream, mode="r|gz") as tar:
+        for info in tar:
+            if not info.isfile():
+                continue
+            digest, handle = hashlib.sha256(), tar.extractfile(info)
+            keep = info.size <= 1 << 22
+            data = []
+            for block in iter(partial(handle.read, BLOCK), b""):
+                digest.update(block)
+                if keep:
+                    data.append(block)
+            digests[info.name] = digest.hexdigest()
+            if keep:
+                small[info.name] = b"".join(data)
+    found = set()
+    for entry in json.loads(small["manifest.json"]):
+        image = digests[entry["Config"]]
+        diff_ids = json.loads(small[entry["Config"]])["rootfs"]["diff_ids"]
+        layers = ["sha256:" + digests[name] for name in entry["Layers"]]
+        if layers != diff_ids:
+            raise SystemExit(f"image {image[:12]}: a layer in the archive differs from its config")
+        found.add(image)
+    if found != set(expected):
+        raise SystemExit("the image archive does not hold exactly the seven images")
+    return sorted(found)
+
+
 def write_bundle(target, files, images, manifest):
     """files: [(name, path)]; images: (command, env) or None. Writes target atomically."""
     target = Path(target)
@@ -187,6 +223,22 @@ def write_bundle(target, files, images, manifest):
     partial.chmod(0o755)
     os.replace(partial, target)
     return manifest
+
+
+class _Window(io.RawIOBase):
+    """A read-only view of `size` bytes from a file's current position."""
+
+    def __init__(self, handle, size):
+        self.handle, self.left = handle, size
+
+    def readable(self):
+        return True
+
+    def readinto(self, buffer):
+        data = self.handle.read(min(len(buffer), self.left))
+        buffer[:len(data)] = data
+        self.left -= len(data)
+        return len(data)
 
 
 def main():
@@ -222,6 +274,11 @@ def main():
                         "source": MINIMAP2["url"]},
             "python": {"version": PYTHON["version"], "source": PYTHON["url"], "sha256": PYTHON["sha256"]},
             "created": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")})
+    print("checking the image archive in the bundle ...", flush=True)
+    entry = launcher.member(manifest, "images.tar.gz")
+    with open(out, "rb") as handle:
+        handle.seek(entry["offset"])
+        verify_image_archive(_Window(handle, entry["size"]), arms.values())
     size = out.stat().st_size
     print(json.dumps({"bundle": str(out), "bytes": size, "sha256": sha256_file(out), "commit": commit,
                       "candidate": candidate, "members": [m["name"] for m in manifest["members"]]}))

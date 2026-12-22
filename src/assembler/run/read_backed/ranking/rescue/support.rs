@@ -45,3 +45,6 @@ pub(super) fn split(base: &[u8], a: &[u8], b: &[u8]) -> bool {
         && (a.len() + b.len()) * 100 <= base.len() * 115
         && overlap(a, b)
 }
+
+mod owner;
+pub(super) use owner::lost_replacement;

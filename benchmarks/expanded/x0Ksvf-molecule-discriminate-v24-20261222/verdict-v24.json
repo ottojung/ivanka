@@ -1,0 +1,162 @@
+{
+  "baseline_T_off": {
+    "25700": 0.9911633225907059,
+    "25701": 0.9957442391529998,
+    "25702": 0.9982311934242014,
+    "25703": 0.9970860651472577,
+    "25704": 0.9983354140657511,
+    "25705": 0.9994790038553715,
+    "25706": 0.9974101315653164,
+    "25707": 0.9986515921584898,
+    "25708": 0.987979274611399,
+    "25709": 0.9984371744113357,
+    "25710": 0.9944047248989742,
+    "25711": 0.9976160862354893,
+    "25712": 0.9989588755856325,
+    "25713": 0.9959375,
+    "25714": 0.9992746113989638,
+    "25715": 0.9833766233766233,
+    "25716": 0.9988590395187221,
+    "25717": 0.9984370115661144,
+    "25718": 0.9960585001555855,
+    "25719": 0.9970896996154246,
+    "25720": 0.9945822046259637,
+    "25721": 0.9975121799523168,
+    "25722": 0.9997929820929511,
+    "25723": 0.9996888289596515
+  },
+  "branch": "work/x0Ksvf-amp-discriminate-v24-20261222",
+  "controls": {
+    "clonal": {
+      "category": "AMPLIFICATION",
+      "expected": "AMPLIFICATION",
+      "greedy_tiling": 1,
+      "max_molecule_reads": 40000,
+      "max_molecule_share": 1.0,
+      "min_molecule_depth": 1,
+      "molecules": 1,
+      "span": [
+        7508,
+        7778
+      ],
+      "tiling_reaches": true,
+      "total_reads": 40000
+    },
+    "independent": {
+      "category": "INDEPENDENT",
+      "expected": "INDEPENDENT",
+      "greedy_tiling": 39,
+      "max_molecule_reads": 1,
+      "max_molecule_share": 0.0019230769230769232,
+      "min_molecule_depth": 1,
+      "molecules": 520,
+      "span": [
+        3,
+        9665
+      ],
+      "tiling_reaches": true,
+      "total_reads": 520
+    }
+  },
+  "predeclaration_sha256": "25f3831cac505f33e93a662b92f82de55afb003da0da7f8832474b91576d3bd8",
+  "recovery_v23": {
+    "read_digests_match": true,
+    "reproduced": true,
+    "target": {
+      "category": "INDEPENDENT",
+      "greedy_tiling": 6,
+      "max_molecule_reads": 96,
+      "max_molecule_share": 0.0247805885389778,
+      "min_molecule_depth": 1,
+      "molecules": 51,
+      "span": [
+        5,
+        1268
+      ],
+      "tiling_reaches": true,
+      "total_reads": 3874
+    }
+  },
+  "span_seeds": [
+    25702,
+    25714,
+    25720
+  ],
+  "spans": [
+    {
+      "category": "AMPLIFICATION",
+      "direction": "OFF-ONLY",
+      "end": 9657,
+      "greedy_tiling": 1,
+      "length": 73,
+      "max_molecule_reads": 74,
+      "max_molecule_share": 1.0,
+      "min_molecule_depth": 0,
+      "molecules": 1,
+      "seed": 25702,
+      "span": [
+        9584,
+        9657
+      ],
+      "start": 9584,
+      "tiling_reaches": false,
+      "total_reads": 74
+    },
+    {
+      "category": "AMPLIFICATION",
+      "direction": "OFF-ONLY",
+      "end": 65,
+      "greedy_tiling": 1,
+      "length": 63,
+      "max_molecule_reads": 72,
+      "max_molecule_share": 1.0,
+      "min_molecule_depth": 1,
+      "molecules": 1,
+      "seed": 25714,
+      "span": [
+        2,
+        65
+      ],
+      "start": 2,
+      "tiling_reaches": true,
+      "total_reads": 72
+    },
+    {
+      "category": "AMPLIFICATION",
+      "direction": "OFF-ONLY",
+      "end": 9600,
+      "greedy_tiling": 1,
+      "length": 68,
+      "max_molecule_reads": 63,
+      "max_molecule_share": 1.0,
+      "min_molecule_depth": 1,
+      "molecules": 1,
+      "seed": 25720,
+      "span": [
+        9532,
+        9600
+      ],
+      "start": 9532,
+      "tiling_reaches": true,
+      "total_reads": 63
+    }
+  ],
+  "summary": {
+    "A_max": 0.0,
+    "K": 3,
+    "kA": 3,
+    "kI": 0,
+    "kX": 0
+  },
+  "validity": {
+    "V0_binaries": true,
+    "V1_records": true,
+    "V2_determinism": true,
+    "V3_noumi_identity": true,
+    "V4_controls": true,
+    "V5_baseline": true,
+    "V6_v23_recovery": true,
+    "V7_case_manifests": true
+  },
+  "verdict": "INCONCLUSIVE-NO-COMPONENT"
+}

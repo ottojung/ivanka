@@ -395,6 +395,25 @@ class ReleasedClaimRetirementTests(unittest.TestCase):
         self.assertTrue(claim.exists())
         self.assertEqual(lease.latest(lease.events(self.root))[ident]["state"], "active")
 
+    def test_archived_stop_evidence_does_not_block_retirement(self):
+        # Live regression (Dec 22 2026): archived STOP evidence naming the
+        # same owner (STOP.retired-*.bak and friends) was treated as an armed
+        # sentinel by stop_scan. The dead arm's claim could then never be
+        # retired and the watchdog stayed withdrawn for the whole pool. Only
+        # the harness shape STOP.<token_hex(12)> is armed; historical evidence
+        # keeps its exact bytes and does not pin admission.
+        ident, claim, stop, kw = self.p1_lease()
+        archived = ["STOP.retired-20261130T162304Z.bak",
+                    "STOP.resolved-20261124T0718Z", "STOP.bak.1303952"]
+        for name in archived:
+            (self.root/name).write_text(ident+"\n")
+        archive = retirement.retire_unbound(self.root, **kw)
+        self.assertFalse(claim.exists())
+        self.assertFalse(stop.exists())
+        self.assertEqual((archive/stop.name).read_text(), ident+"\n")
+        self.assertEqual(sorted(path.name for path in self.root.glob("STOP.*")),
+                         sorted(archived))
+
     def test_own_stop_symlink_still_refuses(self):
         ident, claim, stop, kw = self.p1_lease()
         target = self.root/"owner-stop"

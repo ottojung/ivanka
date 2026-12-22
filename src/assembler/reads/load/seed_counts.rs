@@ -1,4 +1,4 @@
-use super::{HashMap, SeedCounts, K, SOLID};
+use super::{base, HashMap, SeedCounts, K, SOLID};
 mod sketch;
 mod solid;
 mod thin;
@@ -9,18 +9,14 @@ pub(super) use whole::collect;
 fn visit(read: &[u8], mut emit: impl FnMut(u64)) {
     let (mut f, mut r, mut valid) = (0u64, 0u64, 0usize);
     for (i, &b) in read.iter().enumerate() {
-        let d = match b {
-            b'A' => 0,
-            b'C' => 1,
-            b'G' => 2,
-            b'T' => 3,
-            _ => {
-                f = 0;
-                r = 0;
-                valid = 0;
-                continue;
-            }
-        };
+        let d = base(b);
+        if d > 3 {
+            f = 0;
+            r = 0;
+            valid = 0;
+            continue;
+        }
+        let d = u64::from(d);
         f = ((f << 2) & ((1u64 << 62) - 1)) | d;
         r = (r >> 2) | ((3 - d) << 60);
         valid += 1;

@@ -28,7 +28,7 @@ pub(super) fn assemble_primary(
     let mut state = State::default();
     sweep::sweep(
         candidates,
-        &reads,
+        reads,
         contigs,
         supporting_counts,
         primary_limit,
@@ -36,7 +36,7 @@ pub(super) fn assemble_primary(
         late_phase_variants,
     );
     revisit::revisit(
-        &reads,
+        reads,
         contigs,
         supporting_counts,
         &mut state,

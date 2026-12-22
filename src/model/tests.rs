@@ -23,7 +23,7 @@ fn mutate(seq: &[u8], every: usize) -> Vec<u8> {
 
 /// Pairs tiled across `seq`, stored as the loader stores them.
 fn reads(seq: &[u8], count: usize, offset: usize) -> Vec<Vec<u8>> {
-    let mut seqs = Vec::new();
+    let mut seqs = vec![];
     for k in 0..count {
         let start = (offset + k * 37) % (seq.len() - 400);
         let r2 = super::cost::rc(&seq[start + 250..start + 400]);
@@ -45,14 +45,13 @@ fn pick(contigs: &[Vec<u8>], seqs: &[Vec<u8>]) -> Vec<usize> {
 fn keeps_both_strains_of_a_mixture() {
     let a = genome(3000, 1);
     let b = mutate(&a, 50);
-    let mut seqs = reads(&a, 300, 0);
-    seqs.extend(reads(&b, 200, 11));
-    assert_eq!(pick(&[a, b], &seqs), vec![0, 1]);
+    let seqs = [reads(&a, 300, 0), reads(&b, 200, 11)].concat();
+    assert_eq!(pick(&[a, b], &seqs), [0, 1]);
 }
 
 #[test]
 fn drops_a_variant_no_read_supports() {
     let a = genome(3000, 2);
     let b = mutate(&a, 50);
-    assert_eq!(pick(&[a.clone(), b], &reads(&a, 300, 0)), vec![0]);
+    assert_eq!(pick(&[a.clone(), b], &reads(&a, 300, 0)), [0]);
 }

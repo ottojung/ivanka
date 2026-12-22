@@ -7,13 +7,7 @@ from pathlib import Path
 from . import counters
 from .topology import eligible
 
-MOUNT = Path("/sys/fs/cgroup")
-# The delegated subtree that holds the accounting groups. On the benchmark
-# host it is the cgroup namespace root; a sandbox host without a private
-# cgroup namespace names its delegated subtree (for example a systemd scope
-# with Delegate=yes) here. Either way it is owned by the benchmark user and
-# its own processes live in its "ordinary" leaf.
-ROOT = Path(os.environ.get("IVANKA_KERNEL_CGROUP_ROOT") or MOUNT)
+ROOT = Path("/sys/fs/cgroup")
 SCHEMA = "ivanka.kernel-accounting.v1"
 
 
@@ -65,7 +59,7 @@ class Attempt:
             self.profile_attestation = self.profile.apply(self.group)
         offset = start + int(self.argv[start:start+1] == ["--rm"])
         self.argv[offset:offset] = ["--cgroups=no-conmon",
-                                   "--cgroup-parent=" + cgroup_parent(self.group)]
+                                   "--cgroup-parent=/" + self.group.name]
         # PMU support is independent of the kernel memory and I/O controllers.
         try:
             self.cpus = eligible(self.group)
@@ -93,14 +87,6 @@ class Attempt:
                 self.group.rmdir()  # Never remove a live or foreign group.
             except OSError:
                 pass
-
-
-def cgroup_parent(group):
-    """Podman's --cgroup-parent for a group: its path below the cgroup mount."""
-    try:
-        return "/" + str(Path(group).relative_to(MOUNT))
-    except ValueError:  # a test fixture outside the mount
-        return "/" + Path(group).name
 
 
 def measured_spawn(argv, *, resource_profile=None, **kwargs):

@@ -11,7 +11,6 @@ from argparse import Namespace
 from pathlib import Path
 
 from benchmarks.blind import bundle, hidden_export, launcher, sandbox
-from benchmarks.kernel_accounting import attempt
 
 
 def _targz(path, files, links=()):
@@ -141,35 +140,43 @@ class DelegationTest(unittest.TestCase):
         with tempfile.TemporaryDirectory() as mount:
             mount = _cgroup(Path(mount), enabled=" ".join(sandbox.CONTROLLERS))
             _cgroup(mount / "ordinary", procs="1\n")
-            root = sandbox.delegated_root(mount, uid=os.geteuid(), own="/ordinary")
-            self.assertEqual(root, mount)
+            self.assertEqual(sandbox.delegated_root(mount, uid=os.geteuid(), own="/ordinary"), mount)
 
-    def test_a_delegated_scope_gets_an_ordinary_leaf_and_controllers(self):
+    def test_a_fresh_namespace_root_gets_an_ordinary_leaf_and_controllers(self):
         with tempfile.TemporaryDirectory() as mount:
-            scope = _cgroup(Path(mount) / "user.slice" / "run.scope", procs="4242\n")
-            root = sandbox.delegated_root(Path(mount), uid=os.geteuid(), own="/user.slice/run.scope")
-            self.assertEqual(root, scope)
-            self.assertEqual((scope / "ordinary" / "cgroup.procs").read_text(), "4242")
-            self.assertEqual(sandbox._names(scope / "cgroup.subtree_control"), set(sandbox.CONTROLLERS))
+            mount = _cgroup(Path(mount), procs="4242\n")
+            self.assertEqual(sandbox.delegated_root(mount, uid=os.geteuid(), own="/"), mount)
+            self.assertEqual((mount / "ordinary" / "cgroup.procs").read_text(), "4242")
+            self.assertEqual(sandbox._names(mount / "cgroup.subtree_control"), set(sandbox.CONTROLLERS))
 
-    def test_missing_controllers_name_the_root_fix(self):
+    def test_missing_controllers_are_named(self):
         with tempfile.TemporaryDirectory() as mount:
-            _cgroup(Path(mount) / "s.scope", controllers="cpu memory pids")
+            mount = _cgroup(Path(mount), controllers="cpu memory pids")
             with self.assertRaises(sandbox.Problem) as caught:
-                sandbox.delegated_root(Path(mount), uid=os.geteuid(), own="/s.scope")
+                sandbox.delegated_root(mount, uid=os.geteuid(), own="/")
             self.assertIn("cpuset, io", str(caught.exception))
-            self.assertTrue(any("Delegate=cpu cpuset io memory pids" in c for c in caught.exception.root))
 
-    def test_a_cgroup_of_another_owner_is_not_used(self):
+    def test_any_other_cgroup_needs_a_namespace_of_its_own(self):
         with tempfile.TemporaryDirectory() as mount:
-            _cgroup(Path(mount) / "session.scope")
-            self.assertIsNone(sandbox.delegated_root(Path(mount), uid=os.geteuid() + 1,
-                                                     own="/session.scope"))
+            mount = _cgroup(Path(mount))
+            _cgroup(mount / "user.slice" / "session.scope")
+            # The counters are pinned to /sys/fs/cgroup as the namespace root.
+            self.assertIsNone(sandbox.delegated_root(mount, uid=os.geteuid(), own="/user.slice/session.scope"))
+            self.assertIsNone(sandbox.delegated_root(mount, uid=os.geteuid() + 1, own="/"))
 
-    def test_podman_is_told_the_accounting_group_below_the_mount(self):
-        self.assertEqual(attempt.cgroup_parent(attempt.MOUNT / "ivanka-account-x"), "/ivanka-account-x")
-        self.assertEqual(attempt.cgroup_parent(attempt.MOUNT / "user.slice" / "a.scope" / "g"),
-                         "/user.slice/a.scope/g")
+    def test_the_sudo_rerun_keeps_the_bundled_python_and_arguments(self):
+        command = sandbox.namespace_command(["S", "--work", "W"], 1000)
+        self.assertEqual(command[:2], ["sudo", "env"])
+        self.assertEqual(command[-6:], ["benchmarks.blind.sandbox", "--as-user", "1000", "S", "--work", "W"])
+
+    def test_the_perf_setting_is_named_with_its_root_fix(self):
+        with tempfile.TemporaryDirectory() as root:
+            (Path(root) / "p").write_text("2\n")
+            with self.assertRaises(sandbox.Problem) as caught:
+                sandbox.check_perf_setting(Path(root) / "p")
+            self.assertIn("sysctl -w kernel.perf_event_paranoid=0", caught.exception.root)
+            (Path(root) / "p").write_text("0\n")
+            sandbox.check_perf_setting(Path(root) / "p")
 
 
 class ChecksTest(unittest.TestCase):

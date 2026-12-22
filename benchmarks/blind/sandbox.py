@@ -46,7 +46,6 @@ GB = 1 << 30
 FREE_FOR_IMAGES = 9 * GB  # the archive while it loads, plus the loaded store
 FREE_PER_SAMPLE = 6 * GB  # seven MiCall folders, kept until the export
 FREE_FLOOR = 10 * GB
-SCOPE_FLAG = "IVANKA_BLIND_SCOPE"
 EXACT_COVERAGE_IN_IMAGE = "/opt/micall/micall/utils/exact_coverage.py"
 PERF_FIX = ["sysctl -w kernel.perf_event_paranoid=0",
             "echo kernel.perf_event_paranoid=0 > /etc/sysctl.d/90-ivanka-blind.conf"]
@@ -137,67 +136,107 @@ def _enable(root):
         lacking = [c for c in want if c not in available]
         if lacking:
             raise Problem("this run's cgroup lacks the " + ", ".join(lacking) + " controller"
-                          + ("s" if len(lacking) > 1 else ""), **_delegate_fix())
+                          + ("s" if len(lacking) > 1 else ""),
+                          fix="give the container (or session) all of cpu, cpuset, io, memory and pids")
         (root / "cgroup.subtree_control").write_text(" ".join("+" + c for c in want))
         enabled = _names(root / "cgroup.subtree_control")
         if not set(CONTROLLERS) <= enabled:
             raise Problem("the cgroup controllers could not be enabled for this run")
 
 
-def _delegate_fix():
-    drop_in = "/etc/systemd/system/user@.service.d/90-ivanka-blind.conf"
-    return {"fix": "let systemd delegate cpu, cpuset, io, memory and pids to user sessions, "
-                   "then log out and in again (or reboot)",
-            "root": [f"mkdir -p {Path(drop_in).parent}",
-                     f"printf '[Service]\\nDelegate=cpu cpuset io memory pids\\n' > {drop_in}",
-                     "systemctl daemon-reload"]}
-
-
-def delegated_root(mount=CGROUP, uid=None, own=None):
-    """The delegated cgroup the counters use, as on the benchmark host.
-
-    The benchmark host runs in a private cgroup namespace whose root it
-    owns, with its own processes in the "ordinary" leaf. Here that is either
-    already so (the parent of an "ordinary" leaf we own), or this process's
-    own cgroup is delegated to us (a container with a private namespace, or
-    a systemd scope with Delegate=yes): then its processes move into a new
-    "ordinary" leaf and the controllers are enabled below it. None means
-    this process sits in a cgroup it cannot use.
-    """
-    uid = os.geteuid() if uid is None else uid
-    own = mount / (own_cgroup() if own is None else own).lstrip("/")
-    if own.name == "ordinary" and _ours(own.parent, uid):
-        _enable(own.parent)
-        return own.parent
-    if not _ours(own, uid):
-        return None
-    ordinary = own / "ordinary"
-    ordinary.mkdir(exist_ok=True)
-    for pid in _read(own / "cgroup.procs").split():
+def _move_all(source, ordinary):
+    for pid in _read(source / "cgroup.procs").split():
         try:
             (ordinary / "cgroup.procs").write_text(pid)
         except OSError as exc:
             if exc.errno != errno.ESRCH:  # a process that has just exited needs no move
-                raise Problem("another user's process shares this run's cgroup") from None
-    _enable(own)
-    return own
+                raise Problem("a process of another user shares this run's cgroup") from None
 
 
-def enter_scope(argv, env=os.environ):
-    """Re-run this command inside a systemd user scope with Delegate=yes."""
-    if env.get(SCOPE_FLAG) == "1" or shutil.which("systemd-run") is None:
-        raise Problem("this run has no cgroup of its own for the counters",
-                      fix="run it where the cgroup is delegated to this user: a systemd login "
-                          "session (systemd-run --user must work), or a container with a private "
-                          "cgroup namespace owned by this user, like the benchmark host")
-    base = ["systemd-run", "--user", "--scope", "--quiet", "-p", "Delegate=yes", "--"]
-    probe = subprocess.run(base + ["true"], capture_output=True, text=True)
-    if probe.returncode != 0:
-        raise Problem("systemd-run --user does not work here: "
-                      + (probe.stderr.strip().splitlines() or ["?"])[-1],
-                      fix="log in through a systemd session (or enable lingering: loginctl enable-linger)")
-    say("starting a delegated systemd scope for the counters ...")
-    os.execvpe("systemd-run", base + argv, {**env, SCOPE_FLAG: "1"})
+def delegated_root(mount=CGROUP, uid=None, own=None):
+    """The benchmark host's cgroup layout, or None when this process is not in it.
+
+    The open instruction counters (`kernel_accounting`, a pinned guard
+    source) expect what the benchmark host has: a private cgroup namespace
+    whose root, /sys/fs/cgroup, belongs to the benchmark user, with that
+    user's processes in the "ordinary" leaf and the controllers enabled
+    below the root. A namespace root of ours with its processes still in it
+    (a fresh container) is brought into that shape here.
+    """
+    uid = os.geteuid() if uid is None else uid
+    own = (own_cgroup() if own is None else own).strip("/")
+    if own not in ("", "ordinary") or not _ours(mount, uid):
+        return None
+    ordinary = mount / "ordinary"
+    if own == "":
+        ordinary.mkdir(exist_ok=True)
+        _move_all(mount, ordinary)
+    _enable(mount)
+    return mount
+
+
+NAMESPACE_FLAG = "IVANKA_BLIND_NAMESPACE"
+
+
+def namespace_command(argv, uid):
+    """The sudo command that re-runs this command in its own cgroup namespace."""
+    keep = [f"{key}={os.environ[key]}" for key in ("PYTHONPATH", "PYTHONNOUSERSITE",
+                                                    "PYTHONDONTWRITEBYTECODE") if key in os.environ]
+    return ["sudo", "env", *keep, sys.executable, "-P", "-m", "benchmarks.blind.sandbox",
+            "--as-user", str(uid), *argv]
+
+
+def _mount(source, target, kind, flags, data=None):
+    import ctypes
+    libc = ctypes.CDLL(None, use_errno=True)
+    if libc.mount(source, target, kind, ctypes.c_ulong(flags), data) != 0:
+        err = ctypes.get_errno()
+        raise OSError(err, os.strerror(err), target.decode())
+
+
+def enter_namespace(uid, argv):
+    """As root: give this run the benchmark host's cgroup layout, then become uid.
+
+    A systemd scope (or, without systemd, a plain cgroup) is delegated to the
+    user; this process unshares the cgroup and mount namespaces inside it,
+    mounts cgroup2 so /sys/fs/cgroup is that cgroup, moves itself into its
+    "ordinary" leaf and drops to the user. Nothing else on the host changes.
+    """
+    import pwd
+    user = pwd.getpwuid(uid)
+    if os.environ.get(NAMESPACE_FLAG) != "1" and shutil.which("systemd-run"):
+        # Re-enter inside a delegated transient scope, so systemd leaves it alone.
+        os.execvpe("systemd-run", ["systemd-run", "--scope", "--quiet", "-p", "Delegate=yes",
+                                   "--unit", f"ivanka-blind-{os.getpid()}", "--", sys.executable,
+                                   "-P", "-m", "benchmarks.blind.sandbox", *argv],
+                   {**os.environ, NAMESPACE_FLAG: "1"})
+    own = CGROUP / own_cgroup().strip("/")
+    if own == CGROUP:  # no systemd: a plain cgroup of our own under the root
+        own = CGROUP / f"ivanka-blind-{os.getpid()}"
+        own.mkdir()
+        (own / "cgroup.procs").write_text(str(os.getpid()))
+    os.unshare(os.CLONE_NEWCGROUP | os.CLONE_NEWNS)
+    _mount(b"none", b"/", None, (1 << 14) | (1 << 18))  # MS_REC | MS_PRIVATE
+    _mount(b"cgroup2", str(CGROUP).encode(), b"cgroup2", 0)
+    ordinary = CGROUP / "ordinary"
+    ordinary.mkdir(exist_ok=True)
+    _move_all(CGROUP, ordinary)
+    _enable(CGROUP)
+    for path in (CGROUP, ordinary):
+        os.chown(path, uid, user.pw_gid)
+        for name in ("cgroup.procs", "cgroup.subtree_control", "cgroup.threads"):
+            if (path / name).exists():
+                os.chown(path / name, uid, user.pw_gid)
+    os.initgroups(user.pw_name, user.pw_gid)
+    os.setgid(user.pw_gid)
+    os.setuid(uid)
+    runtime = Path(f"/run/user/{uid}")
+    if not runtime.is_dir():
+        runtime = Path(tempfile.mkdtemp(prefix=f"ivanka-blind-runtime-{uid}-"))
+    os.environ.update(HOME=user.pw_dir, USER=user.pw_name, LOGNAME=user.pw_name,
+                      XDG_RUNTIME_DIR=str(runtime))
+    for key in ("SUDO_COMMAND", "SUDO_USER", "SUDO_UID", "SUDO_GID", "MAIL"):
+        os.environ.pop(key, None)
 
 
 def probe_counters(root):
@@ -246,6 +285,26 @@ def check_samples(path):
         raise Problem("the samples folder holds no sample folders",
                       fix="give each sample its own folder with one *R1*.fastq.gz and one *R2*.fastq.gz")
     return len(found)
+
+
+def ask(question, assume_yes):
+    say(question)
+    if assume_yes:
+        return True
+    if not sys.stdin.isatty():
+        return False
+    return input("Go ahead? [y/N] ").strip().lower() in ("y", "yes")
+
+
+def check_perf_setting(path="/proc/sys/kernel/perf_event_paranoid"):
+    """Counting a cgroup on every CPU needs perf_event_paranoid at 0 or below."""
+    try:
+        level = int(_read(path))
+    except (OSError, ValueError):
+        raise Problem("this kernel has no perf events") from None
+    if level > 0:
+        raise Problem(f"perf_event_paranoid is {level}; the counters need 0",
+                      fix="allow perf events for ordinary users", root=PERF_FIX)
 
 
 def apply_root_fixes(commands, assume_yes):
@@ -432,6 +491,7 @@ def main(argv=None):
     parser.add_argument("--check", action="store_true", help="check the host and the images, run nothing")
     parser.add_argument("--storage-conf", type=Path,
                         help="use an existing podman store that already holds the seven images")
+    parser.add_argument("--as-user", type=int, help=argparse.SUPPRESS)
     parser.add_argument("--bundle", type=Path, required=True, help=argparse.SUPPRESS)
     parser.add_argument("--bundle-root", type=Path, required=True, help=argparse.SUPPRESS)
     args = parser.parse_args(raw)
@@ -451,22 +511,29 @@ def main(argv=None):
             root_fixes.extend(c for c in problem.root if c not in root_fixes)
             return None
 
+    if args.as_user is not None:  # the sudo re-run: set up the namespace, then go on as the user
+        if os.geteuid() != 0:
+            raise SystemExit("--as-user is only for the sudo re-run")
+        enter_namespace(args.as_user, raw)
     check(check_platform)
     total = check(check_samples, args.samples)
     manager = check(check_podman, os.environ) if not problems else None
+    check(check_perf_setting)
     root = None
     if not problems:
         root = check(delegated_root)
         if root is None and not problems:
-            if os.environ.get(SCOPE_FLAG) != "1":
-                check(enter_scope, [sys.executable, "-P", "-m", "benchmarks.blind.sandbox", *raw])
+            if args.as_user is not None:
+                problems.append(Problem("the cgroup namespace did not take the benchmark host's layout"))
+            elif not ask("This run needs its own cgroup namespace, as on the benchmark host. "
+                         "Setting one up needs sudo (only for this run; nothing on the host changes).",
+                         args.yes):
+                problems.append(Problem("this run has no cgroup namespace of its own",
+                                        fix="answer yes, or pass --yes, so it can set one up with sudo; "
+                                            "or run it in a container like the benchmark host"))
             else:
-                problems.append(Problem("the systemd scope did not delegate its cgroup", **_delegate_fix()))
-                root_fixes.extend(_delegate_fix()["root"])
+                os.execvp("sudo", namespace_command(raw, os.geteuid()))
     if root is not None:
-        os.environ["IVANKA_KERNEL_CGROUP_ROOT"] = str(root)
-        from benchmarks.kernel_accounting import attempt
-        attempt.ROOT = root
         check(probe_counters, root)
     env = conf = engine = None
     if not problems:
@@ -488,8 +555,7 @@ def main(argv=None):
         for problem in problems:
             say(f"  - {problem}" + (f": {problem.fix}" if problem.fix else ""))
         if root_fixes and apply_root_fixes(root_fixes, args.yes):
-            say("Applied. Run the same command again." if not any("Delegate" in c for c in root_fixes)
-                else "Applied. Log out and in again (or reboot), then run the same command again.")
+            say("Applied. Run the same command again.")
         raise SystemExit(2)
 
     try:

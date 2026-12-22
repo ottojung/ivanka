@@ -783,6 +783,32 @@ def carried_section(previous, name):
     return carried
 
 
+def recorded_index_high_water(prior):
+    """The largest PX index count this durable status has ever recorded.
+
+    ``index_high_water`` is the primary memory, but a status written before
+    that field existed still preserves historical counts in its progress-gap
+    rows (the count before a loss and the count after a recovery). Seed from
+    both so deploying the observer, or losing the status once, cannot forget
+    a regression that is still unrestored. Malformed values are ignored, not
+    coerced.
+    """
+    high = prior.get("index_high_water")
+    if type(high) is not int:
+        entries = prior.get("observed_index_entries")
+        high = entries if type(entries) is int else None
+    gaps = prior.get("progress_gaps")
+    if isinstance(gaps, list):
+        for gap in gaps:
+            if not isinstance(gap, dict):
+                continue
+            for key in ("entries_before", "entries_after"):
+                value = gap.get(key)
+                if type(value) is int and (high is None or value > high):
+                    high = value
+    return high
+
+
 def collect(index, publisher, worker, previous, now, *, boundary_root=None, boundary_probe=None,
             require_likelihood_coverage=False, require_support_coverage=False,
             storage_path=None, storage_probe=None, version_collection_path=None,
@@ -800,9 +826,7 @@ def collect(index, publisher, worker, previous, now, *, boundary_root=None, boun
         digest = hashlib.sha256(raw).hexdigest()
         prior = prior_section(previous, "px")
         prior_entries = prior.get("observed_index_entries")
-        prior_high = prior.get("index_high_water")
-        if type(prior_high) is not int:
-            prior_high = prior_entries if type(prior_entries) is int else None
+        prior_high = recorded_index_high_water(prior)
         # The PX receipt index only grows by design (one entry per terminal
         # arm). A removal is a failure, not progress: it must not close a
         # stall gap or refresh the progress clock. Compare against the durable

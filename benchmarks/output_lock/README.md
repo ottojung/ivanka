@@ -19,7 +19,8 @@ and 2x301 reads with indels, contamination and within-patient diversity,
 eleven designs at 5x to 300x); the 1000x and 3000x cases are left out to
 keep the job short. The eight mixture families (minority 5% and 30%,
 complex mixture, equal strains, and the HCV-HIV and HCV-V3 mixtures at 15%
-and 30%) get 20 more seeds at 2,000 pairs (see "How strong the lock is").
+and 30%) get 20 more seeds at 2,000 pairs, and discordant pairs 20 more
+seeds at 500 pairs (see "How strong the lock is").
 Last, it writes the whole 464-case synthetic benchmark cohort (16 seeds of
 every family at 10,000 normal pairs). The generator rebuilds it byte for
 byte: all 928 read files match the digests in the cohort's `cohort.json` on
@@ -32,7 +33,7 @@ way MiCall runs it), on the plain copies, and with eight option sets on the
 `--mas-anchor`, `--mas-anchor`, `--max-contigs 1` and `3`, and
 `--max-pairs 400` and `120`. `manifest.tsv` records the SHA-256 of every
 input file, and the exit code and the SHA-256 of every output file of all
-1,392 runs. A changed input digest means the generator changed, and the check
+1,412 runs. A changed input digest means the generator changed, and the check
 stops before comparing outputs.
 
 ```sh
@@ -89,23 +90,29 @@ not contain them.
 
 A mutation audit, run in December 2026 on the beta.1 build tree, changed one
 token at a time (a comparison, an operator, a constant) at 400 randomly
-sampled places in `src/`, rebuilt, and ran the then 526-run lock:
+sampled places in `src/` and rebuilt. 6 changes did not build. Each of the
+other 394 was run against the lock as it grew:
 
-| Outcome | Changes |
-| --- | --- |
-| Caught (some locked output changed) | 153 |
-| Not caught | 241 |
-| Did not build | 6 |
+| Step | Changes caught | Still uncaught |
+| --- | --- | --- |
+| The first lock (526 runs, raw generated reads) | 153 | 241 |
+| Adding the 464-case benchmark cohort | 43 | 198 |
+| Seeded retest: seeds 2 to 21 of every family, 500 and 2,000 pairs (1,000 cases) | 1 | 197 |
 
-191 of the 241 uncaught changes are on lines the corpus executes, and 119 of
-them are in `src/assembler/run/read_backed`, 19 in `run/native_fragments`.
-The realistic cases up to 300-fold, added later, catch 6 of 80 uncaught
-changes retested on them. A seeded retest on 1,160 more synthetic cases
-(seeds 2 to 21 of every family at 500 and 2,000 pairs) caught a few more,
-and only mixture cases caught them, so the lock now holds 20 more seeds of
-each mixture family. Most uncaught changes still change no output on any
-generated input: the decision they touch does not reach the output on these
-inputs, which marks that code for the simpler core of milestone 4.
+The cohort's catches came from complex mixtures (29), equal strains (5),
+coverage holes (4), clonal (3) and 30% minorities (2) at 10,000 pairs. The
+one seeded catch was a 500-pair discordant-pairs case, so the lock also
+holds seeds 2 to 21 of that family at 500 pairs (1,412 runs in all). A
+second seeded retest, on seeds 22 to 41, checks that no family or size is
+still missing.
+
+The 197 changes that no input catches are recorded below as unobservable
+code (183 on lines the corpus executes): 117 in
+`src/assembler/run/read_backed`, 22 in `run/native_fragments`, 11 in
+`extension_helpers`, 10 each in `run_seed` and `reads`, 8 each in
+`ranking_score` and `ranking`, 5 each in `run/finish` and `setup`, and 1
+each in `extension` and `run/seeds.rs`. Each touches a decision whose
+outcome is the same on every input the project knows.
 
 ## When milestone 1 is done
 

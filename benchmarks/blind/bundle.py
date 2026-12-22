@@ -1,0 +1,232 @@
+"""Build the one-file blind-test bundle on the benchmark host.
+
+    python -m benchmarks.blind.bundle OUT.pyz [--candidate IMAGE_ID] [--storage-conf CONF]
+
+The bundle carries everything the sandbox host needs besides podman and the
+secret samples: this source tree at the current commit, a relocatable
+CPython with the benchmark requirements installed, the pinned soft-clip
+aligner, and the seven images of a hidden run (the candidate's Ivanka image
+and the six frozen rivals of `frozen_contract.IMAGES`) in one podman
+archive, whose layers each image shares are stored once. Every member's
+SHA-256 is in the bundle's manifest and is checked on the sandbox host.
+
+The candidate defaults to the last measured build (`measured_builds.json`).
+The source tree must be clean, so the bundle names exactly one commit.
+Copy the bundle to the sandbox host and run it there:
+
+    python3 OUT.pyz SECRET_SAMPLES
+"""
+import argparse
+import hashlib
+import io
+import json
+import os
+import shutil
+import subprocess
+import tarfile
+import tempfile
+import urllib.request
+import zipfile
+import zlib
+from datetime import datetime, timezone
+from pathlib import Path
+
+from benchmarks.assembler_bench.frozen_contract import IMAGES
+from benchmarks.blind import hidden_run, launcher
+
+REPO = Path(__file__).resolve().parents[2]
+SHEBANG = b"#!/usr/bin/env python3\n"
+# Relocatable CPython (python-build-standalone), the CI's minor version.
+PYTHON = {
+    "url": "https://github.com/astral-sh/python-build-standalone/releases/download/20261215/"
+           "cpython-3.13.18%2B20261215-x86_64-unknown-linux-gnu-install_only.tar.gz",
+    "sha256": "f047c0214cc4e037b2189b0d48be9e499bb51d8342fe981d4584b2e1414f9740",
+    "version": "3.13.18",
+}
+# The upstream release binary of the open benchmark's aligner version.
+MINIMAP2 = {
+    "url": "https://github.com/lh3/minimap2/releases/download/v2.28/minimap2-2.28_x64-linux.tar.bz2",
+    "sha256": "51f2cf0e486d0f9f88ace1aa58fdc56571382a676ea0889ae607301c60693377",
+    "member": "minimap2-2.28_x64-linux/minimap2",
+    "binary_sha256": "56e910107685c2448c5b673e094098bfdf70472bfa46f0b38c617edb8438e0dd",
+    "version": "2.28-r1209",
+}
+REQUIREMENTS = ("benchmarks/requirements.txt", "benchmarks/requirements-acceleration.txt")
+BLOCK = 1 << 20
+
+
+def git(*args):
+    return subprocess.check_output(["git", "-C", str(REPO), *args], text=True).strip()
+
+
+def sha256_file(path):
+    return hidden_run.sha256(path)
+
+
+def fetch(pin, cache):
+    """Download a pinned file once into cache; refuse it unless its SHA-256 matches."""
+    target = Path(cache) / pin["url"].rsplit("/", 1)[1].replace("%2B", "+")
+    if not target.is_file() or sha256_file(target) != pin["sha256"]:
+        partial = target.with_name(target.name + ".partial")
+        with urllib.request.urlopen(pin["url"], timeout=120) as response, open(partial, "wb") as out:
+            shutil.copyfileobj(response, out, BLOCK)
+        if sha256_file(partial) != pin["sha256"]:
+            partial.unlink()
+            raise SystemExit(f"download differs from its pin: {pin['url']}")
+        os.replace(partial, target)
+    return target
+
+
+def last_measured_build():
+    doc = json.loads((REPO / "benchmarks" / "measured_builds.json").read_text())
+    return doc["builds"][-1]["identity"]
+
+
+def layers(env, image):
+    out = subprocess.check_output(["podman", "image", "inspect", image], env=env)
+    return json.loads(out)[0]["RootFS"]["Layers"]
+
+
+def check_images(env, arms):
+    for arm, image in arms.items():
+        found = subprocess.run(["podman", "image", "inspect", "--format", "{{.Id}}", image], env=env,
+                               capture_output=True, text=True).stdout.strip()
+        if found != image:
+            raise SystemExit(f"the {arm} image {image[:12]} is not in this podman store")
+    base = layers(env, IMAGES["ivanka"])
+    if layers(env, arms["ivanka"])[:len(base)] != base:
+        raise SystemExit("the candidate image is not an overlay on the frozen Ivanka image")
+
+
+def build_python(cache, scratch):
+    """The relocatable CPython with the benchmark requirements, as one tar.gz."""
+    root = Path(scratch) / "python-root"
+    root.mkdir()
+    launcher.safe_extract(fetch(PYTHON, cache), root)
+    python = root / "python" / "bin" / "python3"
+    command = [str(python), "-m", "pip", "install", "--no-cache-dir", "--disable-pip-version-check",
+               "--no-warn-script-location", "--quiet"]
+    for requirement in REQUIREMENTS:
+        command += ["-r", str(REPO / requirement)]
+    subprocess.run(command, check=True, env={**os.environ, "PYTHONNOUSERSITE": "1"})
+    check = "import Bio, numpy, parasail, scipy, mappy; print(Bio.__version__, numpy.__version__)"
+    subprocess.run([str(python), "-I", "-c", check], check=True, stdout=subprocess.DEVNULL)
+    archive = Path(scratch) / "python.tar.gz"
+    with tarfile.open(archive, "w:gz") as tar:
+        tar.add(root / "python", arcname="python")
+    return archive
+
+
+def build_minimap2(cache, scratch):
+    with tarfile.open(fetch(MINIMAP2, cache), "r:bz2") as tar:
+        data = tar.extractfile(MINIMAP2["member"]).read()
+    if hashlib.sha256(data).hexdigest() != MINIMAP2["binary_sha256"]:
+        raise SystemExit("the aligner binary differs from its pin")
+    target = Path(scratch) / "minimap2"
+    target.write_bytes(data)
+    target.chmod(0o755)
+    version = subprocess.check_output([str(target), "--version"], text=True).strip()
+    if version != MINIMAP2["version"]:
+        raise SystemExit("the aligner reports another version: " + version)
+    return target
+
+
+def build_source(commit, scratch):
+    archive = Path(scratch) / "source.tar.gz"
+    with open(archive, "wb") as out:
+        subprocess.run(["git", "-C", str(REPO), "archive", "--format=tar.gz", commit], stdout=out,
+                       check=True)
+    return archive
+
+
+def append_file(out, name, path):
+    """Copy a file into the bundle; return its manifest entry."""
+    offset, digest, size = out.tell(), hashlib.sha256(), 0
+    with open(path, "rb") as handle:
+        for block in iter(lambda: handle.read(BLOCK), b""):
+            out.write(block)
+            digest.update(block)
+            size += len(block)
+    return {"name": name, "offset": offset, "size": size, "sha256": digest.hexdigest()}
+
+
+def append_stream(out, name, command, env, level=6):
+    """Gzip a command's standard output into the bundle as it is produced."""
+    offset, digest, size = out.tell(), hashlib.sha256(), 0
+    packer = zlib.compressobj(level, zlib.DEFLATED, 31)  # gzip framing
+    with subprocess.Popen(command, env=env, stdout=subprocess.PIPE) as child:
+        for block in iter(lambda: child.stdout.read(BLOCK), b""):
+            packed = packer.compress(block)
+            out.write(packed)
+            digest.update(packed)
+            size += len(packed)
+    if child.returncode != 0:
+        raise SystemExit(f"{command[0]} {command[1]} failed (exit {child.returncode})")
+    packed = packer.flush()
+    out.write(packed)
+    digest.update(packed)
+    size += len(packed)
+    return {"name": name, "offset": offset, "size": size, "sha256": digest.hexdigest()}
+
+
+def write_bundle(target, files, images, manifest):
+    """files: [(name, path)]; images: (command, env) or None. Writes target atomically."""
+    target = Path(target)
+    partial = target.with_name(target.name + ".partial")
+    with open(partial, "wb") as out:
+        out.write(SHEBANG)
+        members = [append_file(out, name, path) for name, path in files]
+        if images is not None:
+            members.append(append_stream(out, "images.tar.gz", *images))
+        manifest = {**manifest, "members": members}
+        zipped = io.BytesIO()
+        with zipfile.ZipFile(zipped, "w", zipfile.ZIP_DEFLATED) as archive:
+            archive.writestr("__main__.py", Path(launcher.__file__).read_text())
+            archive.writestr("manifest.json", json.dumps(manifest, indent=1, sort_keys=True) + "\n")
+        out.write(zipped.getvalue())
+    partial.chmod(0o755)
+    os.replace(partial, target)
+    return manifest
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__.split("\n")[0])
+    parser.add_argument("out", type=Path, help="the bundle file to write, e.g. ivanka-blind.pyz")
+    parser.add_argument("--candidate", help="the candidate's Ivanka image ID (default: the last measured build)")
+    parser.add_argument("--storage-conf", type=Path, help="podman storage.conf holding the seven images")
+    parser.add_argument("--cache", type=Path, default=Path.home() / ".cache" / "ivanka-blind",
+                        help="where the pinned downloads are kept")
+    args = parser.parse_args()
+    if git("status", "--porcelain", "--untracked-files=no"):
+        raise SystemExit("the source tree has uncommitted changes; the bundle must name one commit")
+    commit = git("rev-parse", "HEAD")
+    candidate = args.candidate or last_measured_build()
+    arms = {"ivanka": candidate, **{arm: IMAGES[arm] for arm in hidden_run.ARMS if arm != "ivanka"}}
+    env = {k: v for k, v in os.environ.items() if not k.startswith("CONTAINERS_")}
+    if args.storage_conf is not None:
+        env["CONTAINERS_STORAGE_CONF"] = str(args.storage_conf.resolve())
+    check_images(env, arms)
+    args.cache.mkdir(parents=True, exist_ok=True)
+    out = args.out.resolve()
+    with tempfile.TemporaryDirectory(prefix=".ivanka-bundle-", dir=out.parent) as scratch:
+        print("source, Python and aligner ...", flush=True)
+        files = [("source.tar.gz", build_source(commit, scratch)),
+                 ("python.tar.gz", build_python(args.cache, scratch)),
+                 ("minimap2", build_minimap2(args.cache, scratch))]
+        print("saving the seven images (shared layers once) ...", flush=True)
+        save = ["podman", "save", "--multi-image-archive", "--format", "docker-archive",
+                *arms.values()]
+        manifest = write_bundle(out, files, (save, env), {
+            "schema": launcher.SCHEMA, "commit": commit, "arms": arms,
+            "aligner": {"sha256": MINIMAP2["binary_sha256"], "version": MINIMAP2["version"],
+                        "source": MINIMAP2["url"]},
+            "python": {"version": PYTHON["version"], "source": PYTHON["url"], "sha256": PYTHON["sha256"]},
+            "created": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")})
+    size = out.stat().st_size
+    print(json.dumps({"bundle": str(out), "bytes": size, "sha256": sha256_file(out), "commit": commit,
+                      "candidate": candidate, "members": [m["name"] for m in manifest["members"]]}))
+    print(f"On the sandbox host: python3 {out.name} SECRET_SAMPLES")
+
+
+if __name__ == "__main__":
+    main()

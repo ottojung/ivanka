@@ -302,6 +302,9 @@ def main():
                         help="the open in-container timer (its pinned bytes)")
     parser.add_argument("--storage-conf", type=Path,
                         help="podman storage.conf holding the images (default: the pinned benchmark store)")
+    parser.add_argument("--engine-conf", type=Path,
+                        help="containers.conf override (CONTAINERS_CONF_OVERRIDE), e.g. the cgroupfs "
+                             "manager on a sandbox host whose delegated cgroup is a systemd scope")
     args = parser.parse_args()
     args.samples, args.out, args.timer = (p.resolve() for p in (args.samples, args.out, args.timer))
     if sha256(args.timer) != PINS["inside_container_timing.py"]:
@@ -314,6 +317,8 @@ def main():
     else:
         env = {k: v for k, v in os.environ.items() if not k.startswith("CONTAINERS_")}
         env["CONTAINERS_STORAGE_CONF"] = str(args.storage_conf.resolve())
+    if args.engine_conf is not None:
+        env["CONTAINERS_CONF_OVERRIDE"] = str(args.engine_conf.resolve())
     args.out.mkdir(parents=True, exist_ok=True)
     try:
         with Guard(args.out / ".guard", env) as guard:

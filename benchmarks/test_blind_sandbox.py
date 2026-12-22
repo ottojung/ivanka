@@ -1,0 +1,181 @@
+import gzip
+import io
+import json
+import os
+import subprocess
+import sys
+import tarfile
+import tempfile
+import unittest
+from argparse import Namespace
+from pathlib import Path
+
+from benchmarks.blind import bundle, hidden_export, launcher, sandbox
+from benchmarks.kernel_accounting import attempt
+
+
+def _targz(path, files, links=()):
+    with tarfile.open(path, "w:gz") as tar:
+        for name, data in files.items():
+            info = tarfile.TarInfo(name)
+            info.size, info.mode = len(data), 0o755
+            tar.addfile(info, io.BytesIO(data))
+        for name, target in links:
+            info = tarfile.TarInfo(name)
+            info.type, info.linkname = tarfile.SYMTYPE, target
+            tar.addfile(info)
+    return path
+
+
+PYTHON_STUB = b"#!/bin/sh\nprintf '%s\\n' \"$@\" > \"$IVANKA_TEST_MARKER\"\n"
+
+
+def _bundle(root, images=b"layers"):
+    """A small bundle whose 'Python' is a shell stub that records its arguments."""
+    root = Path(root)
+    files = [("source.tar.gz", _targz(root / "s.tar.gz", {"benchmarks/x.py": b"x = 1\n"})),
+             ("python.tar.gz", _targz(root / "p.tar.gz", {"python/bin/python3.13": PYTHON_STUB},
+                                      links=[("python/bin/python3", "python3.13")])),
+             ("minimap2", root / "mm2")]
+    (root / "mm2").write_bytes(b"aligner")
+    command = [sys.executable, "-c", f"import sys; sys.stdout.buffer.write({images!r})"]
+    return bundle.write_bundle(root / "b.pyz", files, (command, dict(os.environ)), {
+        "schema": launcher.SCHEMA, "commit": "c" * 40, "arms": {}, "aligner": {}})
+
+
+class BundleTest(unittest.TestCase):
+    def test_members_round_trip_with_their_digests(self):
+        with tempfile.TemporaryDirectory() as root:
+            written = _bundle(root)
+            target = Path(root) / "b.pyz"
+            manifest = launcher.read_manifest(target)
+            self.assertEqual(manifest["members"], written["members"])
+            self.assertEqual([m["name"] for m in manifest["members"]],
+                             ["source.tar.gz", "python.tar.gz", "minimap2", "images.tar.gz"])
+            images = launcher.copy_out(target, launcher.member(manifest, "images.tar.gz"),
+                                       Path(root) / "i.tar.gz")
+            self.assertEqual(gzip.decompress(images.read_bytes()), b"layers")
+            self.assertTrue(os.access(target, os.X_OK))
+
+    def test_a_damaged_member_is_refused(self):
+        with tempfile.TemporaryDirectory() as root:
+            _bundle(root)
+            target = Path(root) / "b.pyz"
+            entry = launcher.member(launcher.read_manifest(target), "minimap2")
+            data = bytearray(target.read_bytes())
+            data[entry["offset"]] ^= 1
+            target.write_bytes(bytes(data))
+            with self.assertRaises(SystemExit):
+                launcher.copy_out(target, entry, Path(root) / "out")
+            self.assertFalse((Path(root) / "out").exists())
+
+    def test_the_bundle_runs_with_the_hosts_python_and_hands_over(self):
+        with tempfile.TemporaryDirectory() as root:
+            _bundle(root)
+            work, marker = Path(root) / "work", Path(root) / "marker"
+            env = {**os.environ, "IVANKA_TEST_MARKER": str(marker)}
+            for _ in range(2):  # the second run reuses what the first unpacked
+                subprocess.run([sys.executable, str(Path(root) / "b.pyz"), "SAMPLES", "--work", str(work)],
+                               env=env, check=True, cwd=root, capture_output=True)
+            args = marker.read_text().split("\n")
+            self.assertEqual(args[:4], ["-P", "-m", "benchmarks.blind.sandbox", "--bundle"])
+            self.assertIn("SAMPLES", args)
+            self.assertEqual((work / "bundle" / "minimap2").read_bytes(), b"aligner")
+            self.assertTrue((work / "bundle" / "source" / "benchmarks" / "x.py").is_file())
+            self.assertFalse((work / "bundle" / "images.tar.gz").exists())
+
+    def test_archives_cannot_write_outside_their_folder(self):
+        with tempfile.TemporaryDirectory() as root:
+            for files, links in (({"../escape": b"x"}, ()), ({}, [("bin/link", "/etc/passwd")]),
+                                 ({}, [("bin/link", "../../outside")])):
+                archive = _targz(Path(root) / "bad.tar.gz", files, links)
+                dest = Path(root) / "dest"
+                dest.mkdir(exist_ok=True)
+                with self.assertRaises(SystemExit):
+                    launcher.safe_extract(archive, dest)
+
+
+def _cgroup(path, procs="", controllers="cpu cpuset io memory pids", enabled=""):
+    path.mkdir(parents=True, exist_ok=True)
+    for name, text in (("cgroup.procs", procs), ("cgroup.controllers", controllers),
+                       ("cgroup.subtree_control", enabled)):
+        (path / name).write_text(text)
+    return path
+
+
+class DelegationTest(unittest.TestCase):
+    def test_the_benchmark_host_layout_is_used_as_it_is(self):
+        with tempfile.TemporaryDirectory() as mount:
+            mount = _cgroup(Path(mount), enabled=" ".join(sandbox.CONTROLLERS))
+            _cgroup(mount / "ordinary", procs="1\n")
+            root = sandbox.delegated_root(mount, uid=os.geteuid(), own="/ordinary")
+            self.assertEqual(root, mount)
+
+    def test_a_delegated_scope_gets_an_ordinary_leaf_and_controllers(self):
+        with tempfile.TemporaryDirectory() as mount:
+            scope = _cgroup(Path(mount) / "user.slice" / "run.scope", procs="4242\n")
+            root = sandbox.delegated_root(Path(mount), uid=os.geteuid(), own="/user.slice/run.scope")
+            self.assertEqual(root, scope)
+            self.assertEqual((scope / "ordinary" / "cgroup.procs").read_text(), "4242")
+            self.assertEqual(sandbox._names(scope / "cgroup.subtree_control"), set(sandbox.CONTROLLERS))
+
+    def test_missing_controllers_name_the_root_fix(self):
+        with tempfile.TemporaryDirectory() as mount:
+            _cgroup(Path(mount) / "s.scope", controllers="cpu memory pids")
+            with self.assertRaises(sandbox.Problem) as caught:
+                sandbox.delegated_root(Path(mount), uid=os.geteuid(), own="/s.scope")
+            self.assertIn("cpuset, io", str(caught.exception))
+            self.assertTrue(any("Delegate=cpu cpuset io memory pids" in c for c in caught.exception.root))
+
+    def test_a_cgroup_of_another_owner_is_not_used(self):
+        with tempfile.TemporaryDirectory() as mount:
+            _cgroup(Path(mount) / "session.scope")
+            self.assertIsNone(sandbox.delegated_root(Path(mount), uid=os.geteuid() + 1,
+                                                     own="/session.scope"))
+
+    def test_podman_is_told_the_accounting_group_below_the_mount(self):
+        self.assertEqual(attempt.cgroup_parent(attempt.MOUNT / "ivanka-account-x"), "/ivanka-account-x")
+        self.assertEqual(attempt.cgroup_parent(attempt.MOUNT / "user.slice" / "a.scope" / "g"),
+                         "/user.slice/a.scope/g")
+
+
+class ChecksTest(unittest.TestCase):
+    def test_sample_folders_are_checked_before_anything_runs(self):
+        with tempfile.TemporaryDirectory() as root:
+            with self.assertRaises(sandbox.Problem):
+                sandbox.check_samples(Path(root))
+            (Path(root) / "a").mkdir()
+            (Path(root) / "a" / "x_R1_001.fastq.gz").write_bytes(b"1")
+            with self.assertRaises(sandbox.Problem):
+                sandbox.check_samples(Path(root))
+            (Path(root) / "a" / "x_R2_001.fastq.gz").write_bytes(b"2")
+            self.assertEqual(sandbox.check_samples(Path(root)), 1)
+
+    def test_only_the_frozen_rival_images_are_accepted(self):
+        from benchmarks.assembler_bench.frozen_contract import IMAGES
+        arms = {"ivanka": "f" * 64, **{a: IMAGES[a] for a in ("iva", "abyss", "haploflow",
+                                                              "megahit", "spades", "velvet")}}
+        self.assertEqual(sandbox.check_arms({"arms": arms}), arms)
+        with self.assertRaises(sandbox.Problem):
+            sandbox.check_arms({"arms": {**arms, "iva": "0" * 64}})
+        with self.assertRaises(sandbox.Problem):
+            sandbox.check_arms({"arms": {k: v for k, v in arms.items() if k != "velvet"}})
+
+    def test_the_export_names_the_bundles_commit_without_git(self):
+        with tempfile.TemporaryDirectory() as run:
+            doc = hidden_export.provenance(run, Namespace(source_commit="a" * 40, aligner_sha256="s",
+                                                          aligner_version="v"))
+        self.assertEqual(doc["source_commit"], "a" * 40)
+        json.dumps(doc)
+
+    def test_the_launcher_uses_only_the_standard_library(self):
+        import ast
+        tree = ast.parse(Path(launcher.__file__).read_text())
+        names = {alias.name.split(".")[0] for node in ast.walk(tree)
+                 if isinstance(node, ast.Import) for alias in node.names}
+        names |= {node.module.split(".")[0] for node in ast.walk(tree) if isinstance(node, ast.ImportFrom)}
+        self.assertLessEqual(names, set(sys.stdlib_module_names))
+
+
+if __name__ == "__main__":
+    unittest.main()

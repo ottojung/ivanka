@@ -11,9 +11,10 @@ consensus is scored as an open physical row (`_physical_result`), and peak
 RAM counts only when the guard completed with a whole-tree sample
 (`completed_ram_origin`), as in the open runner.
 
-Grants follow Intent 025: a measured outcome or an assembler failure stands;
-a harness fault counts for nothing and the arm is issued again on the same
-terms, at most five grants, after which the arm is infrastructure_unavailable.
+Grants follow Intent 025 and are classified as p1_sanctioned_retry does: a
+measured outcome or an assembler failure stands; a harness fault counts for
+nothing, stops the whole run (rule 7) and is reissued when the same command
+runs again; an arm with five harness faults is infrastructure_unavailable.
 
 The open runner's operator slots and shared-host leases schedule a shared
 host; here the guard's lock, lease and STOP files live in a private guard
@@ -73,6 +74,10 @@ def samples(root):
 def stage(case_dir, r1, r2):
     """The open runner's layout: reads/R1.fastq.gz and reads/R2.fastq.gz."""
     reads = Path(case_dir) / "reads"
+    if all((reads / n).is_file() for n in ("R1.fastq.gz", "R2.fastq.gz")):
+        if [sha256(reads / "R1.fastq.gz"), sha256(reads / "R2.fastq.gz")] != [sha256(r1), sha256(r2)]:
+            raise ValueError("a staged sample differs from its input")
+        return  # resuming a stopped run
     reads.mkdir(parents=True)
     for source, name in ((r1, "R1.fastq.gz"), (r2, "R2.fastq.gz")):
         source = Path(source).resolve()  # the container sees no host symlink target
@@ -82,26 +87,39 @@ def stage(case_dir, r1, r2):
             (reads / name).write_bytes(Path(source).read_bytes())
 
 
-def _memory_events(record):
-    events = ((record.get("kernel_accounting") or {}).get("cgroup") or {}).get("memory.events")
-    if not isinstance(events, str):
-        return None
-    return dict(line.split() for line in events.splitlines() if len(line.split()) == 2)
+def _accounting(record):
+    accounting = record.get("kernel_accounting") or {}
+    events = (accounting.get("cgroup") or {}).get("memory.events")
+    counts = (dict(line.split() for line in events.splitlines() if len(line.split()) == 2)
+              if isinstance(events, str) else None)
+    return accounting.get("status"), counts
 
 
 def outcome_class(record):
-    """Intent 025 outcome class of one grant, from its own record."""
+    """Intent 025 outcome class of one grant, as p1_sanctioned_retry derives it."""
     if record.get("status") == "success":
         return "measured"
     error, exit_code = record.get("error"), record.get("exit_code")
-    events = _memory_events(record) or {}
-    if error in ASSEMBLER_FAILURES or events.get("oom_kill", "0") != "0":
+    if isinstance(error, str) and error.startswith("post_score_input_drift"):
+        return "harness_fault"
+    status, counts = _accounting(record)
+    if error in ASSEMBLER_FAILURES or (counts or {}).get("oom_kill", "0") != "0":
         return "assembler_failure"
-    if exit_code in SIGKILL_EXITS:
-        return "harness_fault"  # killed from outside; its own accounting shows no OOM kill
-    if record.get("guard_error") is None and type(exit_code) is int and exit_code != 0:
+    if exit_code in SIGKILL_EXITS and error not in ASSEMBLER_FAILURES:
+        # _external_kill: only complete accounting showing no OOM proves an outside kill.
+        if status == "complete" and counts is not None and counts.get("oom_kill") == "0" \
+                and counts.get("oom") == "0":
+            return "harness_fault"
         return "assembler_failure"
+    if type(exit_code) is int and exit_code != 0:
+        return "assembler_failure"
+    if record.get("guard_error") is None and error is not None and exit_code == 0:
+        return "assembler_failure"  # MiCall exited cleanly with no scorable output
     return "harness_fault"
+
+
+class HarnessFault(Exception):
+    """Intent 025 rule 7: a fail-closed fault stops the run until its cause is found."""
 
 
 class Guard:
@@ -114,8 +132,7 @@ class Guard:
         self.graphroot = subprocess.check_output(
             ["podman", "info", "--format", "{{.Store.GraphRoot}}"], env=env, text=True).strip()
         self.lock = self.root / "guard.lock"
-        self.leases = self.root / "leases"
-        self.leases.mkdir(exist_ok=True)
+        self.leases = self.root  # the watchdog supervises the leases in its own root
         self.alive = self.root / ".watchdog-alive.json"
         self.process = None
 
@@ -143,7 +160,7 @@ class Guard:
             self.process.wait(timeout=30)
 
 
-def run_grant(case_dir, dest, arm, image, timer, env, guard):
+def run_grant(case_dir, dest, arm, image, timer, env, guard, hashes):
     """One grant of one arm under the open guard; returns its record."""
     dest = Path(dest)
     dest.mkdir(parents=True)
@@ -191,27 +208,70 @@ def run_grant(case_dir, dest, arm, image, timer, env, guard):
         # The open command has no --rm; remove the stopped container.
         subprocess.run(["podman", "rm", "--ignore", name], env=env,
                        stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    if record["status"] == "success":
+        reads = Path(case_dir) / "reads"
+        if [sha256(reads / "R1.fastq.gz"), sha256(reads / "R2.fastq.gz")] != hashes:
+            record.update(status="failed", score=None, error="post_score_input_drift")
     record["outcome"] = outcome_class(record)
     (dest / "grant.json").write_text(json.dumps(record, indent=1, sort_keys=True, default=str))
     return record
 
 
-def run_arm(case_dir, arm_dir, arm, image, timer, env, guard, grant=run_grant):
-    """Issue grants under Intent 025 until one counts or the bound is reached."""
+def run_arm(case_dir, arm_dir, arm, image, timer, env, guard, hashes, grant=run_grant):
+    """Issue grants under Intent 025; resumes after a stopped run.
+
+    A measured outcome or an assembler failure counts. A harness fault counts
+    for nothing: it is recorded and the whole run stops (rule 7), and running
+    again resumes with the arm's next grant. After five harness faults the arm
+    is infrastructure_unavailable (rule 5).
+    """
     arm_dir = Path(arm_dir)
-    grants = []
+    grants, record = [], None
     for n in range(1, GRANTS + 1):
-        record = grant(case_dir, arm_dir / f"grant-{n}", arm, image, timer, env, guard)
-        grants.append({"grant": n, "outcome": record["outcome"], "error": record.get("error")})
-        if record["outcome"] != "harness_fault":
-            case = {**record, "counted_grant": n}
+        folder = arm_dir / f"grant-{n}"
+        if (folder / "grant.json").is_file():
+            record = json.loads((folder / "grant.json").read_text())
+        elif folder.exists():  # stopped before it sealed an outcome
+            record = {"outcome": "harness_fault", "error": "interrupted_grant"}
+        else:
+            record = grant(case_dir, folder, arm, image, timer, env, guard, hashes)
+            grants.append({"grant": n, "outcome": record["outcome"], "error": record.get("error")})
+            if record["outcome"] == "harness_fault":
+                if n == GRANTS:
+                    break
+                _write(arm_dir, {"arm": arm, "image": image, "status": "missing", "score": None,
+                                 "outcome": "harness_fault", "counted_grant": None,
+                                 "grants": _history(arm_dir)})
+                raise HarnessFault(f"{arm}: grant {n} ended in a harness fault ({record.get('error')})")
             break
+        if record["outcome"] != "harness_fault":
+            break
+    if record is not None and record["outcome"] != "harness_fault":
+        case = {**record, "counted_grant": _history(arm_dir)[-1]["grant"]}
     else:
         case = {"arm": arm, "image": image, "status": "missing", "score": None,
                 "outcome": "infrastructure_unavailable", "counted_grant": None}
-    case["grants"] = grants
-    (arm_dir / "case.json").write_text(json.dumps(case, indent=1, sort_keys=True, default=str))
+    case["grants"] = _history(arm_dir)
+    _write(arm_dir, case)
     return case
+
+
+def _history(arm_dir):
+    out = []
+    for n in range(1, GRANTS + 1):
+        folder = Path(arm_dir) / f"grant-{n}"
+        if not folder.exists():
+            break
+        if (folder / "grant.json").is_file():
+            r = json.loads((folder / "grant.json").read_text())
+            out.append({"grant": n, "outcome": r["outcome"], "error": r.get("error")})
+        else:
+            out.append({"grant": n, "outcome": "harness_fault", "error": "interrupted_grant"})
+    return out
+
+
+def _write(arm_dir, case):
+    (Path(arm_dir) / "case.json").write_text(json.dumps(case, indent=1, sort_keys=True, default=str))
 
 
 def main():
@@ -233,19 +293,24 @@ def main():
         env = {k: v for k, v in os.environ.items() if not k.startswith("CONTAINERS_")}
         env["CONTAINERS_STORAGE_CONF"] = str(args.storage_conf.resolve())
     args.out.mkdir(parents=True, exist_ok=True)
-    with Guard(args.out / ".guard", env) as guard:
-        for index, r1, r2 in samples(args.samples):
-            case_dir = args.out / f"{index:04d}" / "case"
-            stage(case_dir, r1, r2)
-            (args.out / f"{index:04d}" / "input.json").write_text(json.dumps(
-                {"sample": index, "r1_sha256": sha256(r1), "r2_sha256": sha256(r2)}))
-            for arm, image in arms.items():
-                case = run_arm(case_dir, args.out / f"{index:04d}" / arm, arm, image,
-                               args.timer, env, guard)
-                print(json.dumps({"sample": index, "arm": arm, "outcome": case["outcome"],
-                                  "grants": len(case["grants"]), "score": case.get("score")}),
-                      flush=True)
-
+    try:
+        with Guard(args.out / ".guard", env) as guard:
+            for index, r1, r2 in samples(args.samples):
+                case_dir = args.out / f"{index:04d}" / "case"
+                stage(case_dir, r1, r2)
+                hashes = [sha256(r1), sha256(r2)]
+                (args.out / f"{index:04d}" / "input.json").write_text(json.dumps(
+                    {"sample": index, "r1_sha256": hashes[0], "r2_sha256": hashes[1]}))
+                for arm, image in arms.items():
+                    case = run_arm(case_dir, args.out / f"{index:04d}" / arm, arm, image,
+                                   args.timer, env, guard, hashes)
+                    print(json.dumps({"sample": index, "arm": arm, "outcome": case["outcome"],
+                                      "grants": len(case["grants"]), "score": case.get("score")}),
+                          flush=True)
+    except HarnessFault as exc:
+        print(json.dumps({"stopped": str(exc), "resume": "fix the cause, then run the same command again"}),
+              flush=True)
+        raise SystemExit(3)
 
 if __name__ == "__main__":
     main()

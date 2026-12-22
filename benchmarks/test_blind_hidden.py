@@ -95,8 +95,9 @@ class HiddenExportTest(unittest.TestCase):
 
 
 class OutcomeClassTest(unittest.TestCase):
-    def events(self, oom_kill):
-        return {"kernel_accounting": {"cgroup": {"memory.events": f"oom 0\noom_kill {oom_kill}\n"}}}
+    def events(self, oom_kill, status="complete"):
+        return {"kernel_accounting": {"status": status, "cgroup": {
+            "memory.events": f"oom 0\noom_kill {oom_kill}\n"}}}
 
     def test_intent_025_classes(self):
         cls = hidden_run.outcome_class
@@ -107,27 +108,68 @@ class OutcomeClassTest(unittest.TestCase):
                          "assembler_failure")
         self.assertEqual(cls({"status": "failed", "exit_code": 137, **self.events(0)}),
                          "harness_fault")
+        # Without complete accounting a SIGKILL is not proven external.
+        self.assertEqual(cls({"status": "failed", "exit_code": 137,
+                              **self.events(0, status="partial")}), "assembler_failure")
         self.assertEqual(cls({"status": "failed", "exit_code": 1, "error": "ValueError: x"}),
+                         "assembler_failure")
+        self.assertEqual(cls({"status": "failed", "exit_code": 1, "error": "identity_lost",
+                              "guard_error": "identity_lost"}), "assembler_failure")
+        self.assertEqual(cls({"status": "failed", "exit_code": 0, "error": "ValueError: no conseq"}),
                          "assembler_failure")
         self.assertEqual(cls({"status": "failed", "exit_code": None,
                               "error": "identity_lost", "guard_error": "identity_lost"}),
                          "harness_fault")
+        self.assertEqual(cls({"status": "failed", "exit_code": 0,
+                              "error": "post_score_input_drift"}), "harness_fault")
 
-    def test_harness_faults_are_reissued_up_to_five_grants(self):
-        def grants(outcomes):
-            seen = iter(outcomes)
+    def grants(self, outcomes, calls):
+        seen = iter(outcomes)
 
-            def grant(case_dir, dest, arm, image, timer, env, guard):
-                return {"arm": arm, "image": image, "status": "failed", "outcome": next(seen)}
-            return grant
+        def grant(case_dir, dest, arm, image, timer, env, guard, hashes):
+            outcome = next(seen)
+            calls.append(Path(dest).name)
+            Path(dest).mkdir(parents=True)
+            record = {"arm": arm, "image": image, "status": "failed", "outcome": outcome}
+            (Path(dest) / "grant.json").write_text(json.dumps(record))
+            return record
+        return grant
+
+    def test_a_harness_fault_stops_the_run_and_resumes_at_the_next_grant(self):
+        calls = []
         with tempfile.TemporaryDirectory() as root:
-            case = hidden_run.run_arm(None, root, "iva", "img", None, None, None,
-                                      grant=grants(["harness_fault", "assembler_failure", "measured"]))
+            run = lambda outcomes: hidden_run.run_arm(  # noqa: E731
+                None, root, "iva", "img", None, None, None, None, grant=self.grants(outcomes, calls))
+            with self.assertRaises(hidden_run.HarnessFault):
+                run(["harness_fault"])
+            case = run(["assembler_failure"])
             self.assertEqual((case["outcome"], case["counted_grant"]), ("assembler_failure", 2))
-            case = hidden_run.run_arm(None, root, "iva", "img", None, None, None,
-                                      grant=grants(["harness_fault"] * 6))
-            self.assertEqual(case["outcome"], "infrastructure_unavailable")
-            self.assertEqual(len(case["grants"]), 5)
+            self.assertEqual(run([]), {**case})  # counted: no further grant
+        self.assertEqual(calls, ["grant-1", "grant-2"])
+
+    def test_five_harness_faults_leave_the_arm_unavailable(self):
+        calls = []
+        with tempfile.TemporaryDirectory() as root:
+            grant = self.grants(["harness_fault"] * 5, calls)
+            for _ in range(4):
+                with self.assertRaises(hidden_run.HarnessFault):
+                    hidden_run.run_arm(None, root, "iva", "img", None, None, None, None, grant=grant)
+            case = hidden_run.run_arm(None, root, "iva", "img", None, None, None, None, grant=grant)
+        self.assertEqual(case["outcome"], "infrastructure_unavailable")
+        self.assertEqual(len(case["grants"]), 5)
+
+
+class ResolutionTest(unittest.TestCase):
+    def test_assembler_failures_and_double_refusals_resolve(self):
+        with tempfile.TemporaryDirectory() as root:
+            for arm, outcome in (("iva", "assembler_failure"), ("abyss", "infrastructure_unavailable")):
+                folder = Path(root) / "0000" / arm
+                folder.mkdir(parents=True)
+                (folder / "case.json").write_text(json.dumps({"outcome": outcome}))
+            missing = {"H0001": {"abyss": {"likelihood": "refused_at_both_budgets"}}}
+            self.assertEqual(hidden_export.resolutions(root, missing), {
+                ("H0001", "iva", "execution"): "irreducible_assembler_failure",
+                ("H0001", "abyss", "likelihood"): "not_applicable"})
 
 
 if __name__ == "__main__":

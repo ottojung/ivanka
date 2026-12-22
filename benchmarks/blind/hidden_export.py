@@ -92,7 +92,9 @@ def diagnostics(folder, reads, aligner, scratch, missing):
 
     def likelihood():
         value = _likelihood(base, seqs, pairs, cfg)
-        if value is not None:
+        if value is None:
+            missing["likelihood"] = "refused_at_both_budgets"  # Intent 025 rule 6
+        else:
             out["likelihood"] = rational(value)
 
     def continuity_and_kmers():
@@ -138,14 +140,18 @@ def arm_metrics(sample_dir, arm, aligner, scratch, missing):
     peak = case.get("peak_sampled_rss_bytes")
     if case.get("ram_origin") and type(peak) is int and peak > 0:
         metrics["peak_ram"] = peak
+    else:
+        missing["peak_ram"] = "no_completed_whole_tree_sample"
     user = (case.get("kernel") or {}).get("kernel_instructions_user")
     if type(user) is int and user > 0:
         metrics["retired_instructions"] = user
+    else:
+        missing["retired_instructions"] = "no_kernel_instruction_count"
     if arm != "ivanka":
         try:
             inputs = json.loads((sample_dir / "input.json").read_text())
-            proof = read_evidence(folder, image=case["image"],
-                                  input_sha256=inputs["r1_sha256"], final_sha256=sha)
+            proof = read_evidence(folder, image=case["image"], input_sha256=inputs["r1_sha256"],
+                                  final_sha256=case["output_sha256"]["conseq.csv"])
             metrics["unmapped_to_covered_fraction"] = rational(validate_evidence(proof))
         except Exception as exc:
             missing["unmapped_to_covered_fraction"] = type(exc).__name__
@@ -171,9 +177,29 @@ def build_panel(run_dir, aligner, scratch, missing=None):
     return {"physical": ids, "synthetic": [], "rows": rows}
 
 
-def verdicts(panel):
+def resolutions(run_dir, missing):
+    """P5 resolutions the open procedure grants from the same records.
+
+    An assembler failure resolves its execution obligation as
+    irreducible_assembler_failure (Intent 025 rule 2); a likelihood refused
+    at both exact budgets is not_applicable (rule 6). Nothing else resolves.
+    """
+    out = {}
+    for sample_dir in sorted(p for p in Path(run_dir).iterdir() if p.is_dir() and p.name.isdigit()):
+        sid = f"H{int(sample_dir.name) + 1:04d}"
+        for arm in sorted(sample_dir.iterdir()):
+            if (arm / "case.json").is_file():
+                case = json.loads((arm / "case.json").read_text())
+                if case.get("outcome") == "assembler_failure":
+                    out[(sid, arm.name, "execution")] = "irreducible_assembler_failure"
+                if missing.get(sid, {}).get(arm.name, {}).get("likelihood") == "refused_at_both_budgets":
+                    out[(sid, arm.name, "likelihood")] = "not_applicable"
+    return out
+
+
+def verdicts(panel, resolved=None):
     parsed = Panel.parse(panel)
-    context = Context(panel=parsed)
+    context = Context(panel=parsed, resolutions=resolved or {})
     gates = {name: GRAPH.nodes[name].check(context) for name in GATES}
     qualifications = {name: CATALOGUE[name].evaluate(parsed) for name in QUALIFICATIONS}
     return {"gates": gates, "qualifications": qualifications}
@@ -191,8 +217,8 @@ def provenance(run_dir, args):
             "scoring_rule": "docs/bench/blind-test.md#scoring-rule-locked"}
 
 
-def summary(report):
-    return {"gates": {name: bool(g["done"]) for name, g in report["gates"].items()},
+def summary(report, missing):
+    return {"missing_metrics": sum(len(m) for arms in missing.values() for m in arms.values()),"gates": {name: bool(g["done"]) for name, g in report["gates"].items()},
             "qualifications": {name: {"status": q.get("status"), "complete": q.get("complete")}
                                if isinstance(q, dict) else str(q)
                                for name, q in report["qualifications"].items()}}
@@ -214,12 +240,12 @@ def main():
     missing = {}
     with tempfile.TemporaryDirectory(prefix="hidden-export-") as scratch:
         panel = build_panel(args.run_dir, args.aligner, scratch, missing)
-    report = verdicts(panel)
+    report = verdicts(panel, resolutions(args.run_dir, missing))
     for name, doc in (("panel", panel), ("verdicts", report), ("missing", missing),
                       ("provenance", provenance(args.run_dir, args))):
         (args.out_dir / f"{name}.json").write_text(
             json.dumps(doc, indent=1, sort_keys=True, default=str) + "\n")
-    print(json.dumps(summary(report)))
+    print(json.dumps(summary(report, missing)))
 
 
 if __name__ == "__main__":

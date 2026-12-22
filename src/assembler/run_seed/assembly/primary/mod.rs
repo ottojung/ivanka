@@ -3,7 +3,7 @@ mod revisit;
 mod sweep;
 mod walk;
 
-use super::keep::{alternative, contained, Walked};
+use super::keep::{alternative, contained, distinct_length, Walked};
 use super::{decode, extend_forked, late, produced, progress, variants, HashSet, Reads};
 
 /// Bounded bookkeeping shared by the two primary passes.

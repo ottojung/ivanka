@@ -23,6 +23,15 @@ pub(super) fn represented(contigs: &[Vec<u8>], seed: u64) -> bool {
         .any(|c| rolling_canonical_kmers(c).any(|k| k == seed))
 }
 
+/// True when a revisit output has a length a genuine haplotype can have
+/// relative to the accepted contig it was deferred from: full-length
+/// (>=95%) like a second haplotype hidden in a mosaic, or clearly shorter
+/// (<90%) like a distinct element. Between them the product is the owner
+/// with a divergent tail - a truncated re-walk - which is neither.
+pub(super) fn distinct_length(owner: usize, revisited: usize) -> bool {
+    revisited * 100 < owner * 90 || revisited * 100 >= owner * 95
+}
+
 /// Pick the longest alternative that is clearly distinct from the primary
 /// contig. A fork that merely re-derives the majority is not a haplotype.
 pub(super) fn alternative(

@@ -22,3 +22,32 @@ pub(super) fn gaps(all: &[Vec<u8>], table: &Table, set: &[usize], owner: &[Optio
     }
     total
 }
+
+/// Development aid: with IVANKA_MODEL_DEBUG set, print every one- and
+/// two-contig set's score.
+pub(super) fn debug(all: &[Vec<u8>], table: &super::place::Table, pairs: usize) {
+    if std::env::var("IVANKA_MODEL_DEBUG").is_err() {
+        return;
+    }
+    for c in 0..all.len() {
+        let lps: Vec<f64> = table
+            .iter()
+            .filter_map(|(e, n)| e.iter().find(|x| x.0 == c).map(|x| x.1 - n))
+            .collect();
+        let mean = lps.iter().sum::<f64>() / lps.len().max(1) as f64;
+        eprintln!(
+            "DBG contig {c} len={} placed={} mean_gain={mean:.1}",
+            all[c].len(),
+            lps.len()
+        );
+    }
+    for a in 0..all.len() {
+        for b in a..all.len() {
+            let set: Vec<usize> = if a == b { vec![a] } else { vec![a, b] };
+            let (ll, _, w) = super::em::fit(table, &set);
+            let lens: Vec<usize> = set.iter().map(|&i| all[i].len()).collect();
+            let value = super::select::score(all, table, &set, pairs);
+            eprintln!("DBG {set:?} lens={lens:?} score={value:.1} ll={ll:.1} w={w:.3?}");
+        }
+    }
+}

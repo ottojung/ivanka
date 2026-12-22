@@ -29,6 +29,7 @@ pub(crate) fn report(label: &str, emitted: &[Vec<u8>], pool: &[Vec<u8>], seqs: &
     let emitted_set: Vec<usize> = (0..emitted.len()).collect();
     let base = select::score(&all, &table, &emitted_set, pairs.len());
     let (chosen, best) = choose(&all, &table, pairs.len());
+    gaps::debug(&all, &table, pairs.len());
     eprintln!(
         "IVANKA_MODEL {label} pairs={} candidates={} emitted={} score={base:.1} chosen={:?} chosen_score={best:.1}",
         pairs.len(), all.len(), emitted.len(), chosen

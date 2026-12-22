@@ -82,6 +82,8 @@ paths (`.github/workflows/build-and-test.yml`, `docs/`, `patches/`, `tests/`),
 so adopting it in the frozen plan would violate the adapter-only lineage
 contract and the attestation parent rule; reverting the live registry is
 reserved to the in-flight IDBA transition grant. Both identities are kept.
+The exact evidence, options, consequences and recommendation are recorded in
+[the IDBA-UD identity decision packet](px-idba-ud-identity-decision-20261222.md).
 
 ## 4. Native attestation artifacts
 

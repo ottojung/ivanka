@@ -40,35 +40,50 @@ cargo build --release
 python -m benchmarks.output_lock.lock --binary target/release/ivanka
 ```
 
-## Benchmark cohorts on the host (`host.py`)
+## Benchmark cohorts on MiCall's own inputs (`micall_host.py`)
 
-`host.py` runs the same binary, as MiCall runs it, on the 198 physical
-samples and the 464-case synthetic cohort kept on the benchmark host, and
-compares exit codes and output digests with `host-manifest.tsv`, which holds
-digests only, never reads or sequences.
+MiCall does not hand Ivanka the raw reads. Frozen MiCall
+(`micall/core/benchmark_assembler.py`) runs it on its trimmed reads, and
+adds `--seeds` with the contigs of its V3 amplicon merge when there are
+any. With `--seeds`, Ivanka takes its seeded path (native fragments) and
+skips the read-backed pipeline. 135 of the 198 physical samples and 32 of
+the 464 synthetic cases get seeds.
+
+`micall_host.py` replays this exactly. For each case it runs the frozen
+MiCall image with a stand-in `/usr/local/bin/ivanka` that keeps the files
+and options MiCall passes and then stops MiCall, runs the binary under test
+on them, and compares input digests, exit code and output digest with
+`micall-host-manifest.tsv` (digests only). With the beta.1 build, all 198
+physical outputs and all 347 synthetic outputs that the beta.1 measuring
+campaign kept are byte for byte the FASTA MiCall got in that campaign. It
+takes about four hours with three jobs.
 
 ```sh
-python -m benchmarks.output_lock.host --binary target/release/ivanka \
-  --physical-spec PHYSICAL_SPEC.json --synthetic-cohort COHORT_DIR
+CONTAINERS_STORAGE_CONF=... python -m benchmarks.output_lock.micall_host \
+  --binary target/release/ivanka --physical-spec PHYSICAL_SPEC.json \
+  --synthetic-cohort COHORT_DIR --scratch DIR
 ```
+
+`host.py` runs the binary on the same cases' raw reads with no options and
+compares with `host-manifest.tsv`. It is quicker, but it is not how MiCall
+runs Ivanka, so it guards the raw-read behaviour only.
 
 ## Which stages the corpus reaches
 
-Ivanka prints an `IVANKA_*` line on standard error each time a stage makes a
-decision. Counting those lines, with the beta.1 build run as MiCall runs it,
-shows which stages can change the output on which inputs:
+Ivanka prints an `IVANKA_*` line on standard error each time a stage makes
+a decision. Counting those lines with the beta.1 build shows which stages
+can change the output on which inputs:
 
-| Inputs | Cases | Stages that fire |
+| Inputs | Cases | Special-case stages that fire |
 | --- | --- | --- |
-| 198 physical samples | 198 | only the core path: quality, seed budget, read-backed selection, residual pass, independent-contig support |
-| 464-case benchmark cohort | 464 | the core path and 18 other stages; nine of them fire on no other input: tandem split, tandem drop, collinear split, collapsed-repeat split, mosaic split, reservoir pair and three primary-choice rules (contained, discordant breadth, complete pair) |
-| Earlier corpus and seeded retest (250 to 4,000 pairs) | 1,853 | the core path and 11 other stages |
+| 198 physical samples, MiCall's inputs | 198 | seeded-path fragment stages on 135; novel path and novel append on 9; tandem split and drop, fusion repeat and residual graph on 1 each |
+| 464-case benchmark cohort, MiCall's inputs | 464 | 28 of them; nine fire on no generated input below (tandem split and drop, collinear split, collapsed-repeat split, mosaic split, reservoir pair and three primary-choice rules) |
+| Earlier corpus and seeded retest, raw reads | 1,853 | 11 |
 
-Nine stages never fire on any of these inputs: late alternate, late append,
-shadow, residual-fragment emission, fusion repeat, fusion split, collinear
-refine, rescue append and phase variant. The native-fragment stages fire
-only with `--seeds`, which MiCall does not pass. No special-case stage
-fires on a physical sample.
+Six stages never fire on any input: late alternate, late append, shadow,
+residual-fragment emission, rescue append and phase variant. Each sits
+behind a cargo feature that is off by default, so the default build does
+not contain them.
 
 ## How strong the lock is
 
@@ -99,11 +114,14 @@ assembler's output. The lock meets that in two parts.
 
 1. **Every benchmark input is locked.** The CI lock holds the whole
    464-case synthetic cohort, the realistic cases up to 300-fold and the
-   generated corpus; the host lock holds the 198 physical samples and the
-   cohort again. So any change to the output on any input the benchmark
-   scores fails a check, with no sampling involved.
+   generated corpus; the MiCall-input lock holds the 198 physical samples
+   and the cohort as MiCall runs Ivanka on them. So any change to the
+   output on any input the benchmark scores fails a check, with no
+   sampling involved.
 2. **Changes beyond the benchmark are audited.** A mutation audit of at
-   least 400 sampled single-token changes runs against both locks. Every
+   least 400 sampled single-token changes runs against the CI lock (a
+   MiCall-input run per change would take hours, so the audit uses the
+   generated inputs, whose seeded runs exercise the seeded path). Every
    change that no locked run catches is retested on a seeded set of at
    least 1,000 more generated cases. A change that some new case catches
    adds that case's family and size to the corpus, and the audit is rerun.

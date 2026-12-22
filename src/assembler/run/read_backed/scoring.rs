@@ -1,4 +1,4 @@
-use super::{index::Hits, Reads, K};
+use super::{index::Hits, rolling_codes, Reads, K};
 
 pub(super) struct Statistics {
     pub(super) depth: Vec<Vec<u32>>,
@@ -25,8 +25,9 @@ pub(super) fn count(contigs: &[Vec<u8>], reads: &Reads, hits: &Hits) -> Statisti
             if read.len() < K {
                 continue;
             }
-            for pos in (0..=read.len() - K).step_by(2) {
-                if let Some(locations) = hits.get(&read[pos..pos + K]) {
+            // The historical scan samples every second read position.
+            for (_, code) in rolling_codes(read).filter(|(pos, _)| pos.is_multiple_of(2)) {
+                if let Some(locations) = hits.get(&code) {
                     for &(candidate, locus) in locations {
                         matched[candidate].push(locus);
                     }

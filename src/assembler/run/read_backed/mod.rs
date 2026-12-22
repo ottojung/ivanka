@@ -10,7 +10,7 @@ mod tests;
 mod tiling;
 mod trimming;
 
-use super::{encode, rc, rolling_canonical_kmers, KmerCounts, Reads, K};
+use super::{encode, rc, rolling_canonical_kmers, rolling_codes, FastMap, KmerCounts, Reads, K};
 #[cfg(feature = "closed-cycle-linearization-experiment")]
 pub(crate) use circle::linearize;
 

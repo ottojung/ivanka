@@ -1,14 +1,10 @@
-use super::{Hits, Key, K};
+use super::{encode, Hits, Key, K};
 
-fn reverse_complement(kmer: &Key) -> Key {
-    let mut reverse = [0u8; K];
-    for (index, base) in kmer.iter().rev().enumerate() {
-        reverse[index] = match base {
-            b'A' => b'T',
-            b'C' => b'G',
-            b'G' => b'C',
-            _ => b'A',
-        };
+fn reverse_complement(mut code: Key) -> Key {
+    let mut reverse = 0u64;
+    for _ in 0..K {
+        reverse = (reverse << 2) | (3 - (code & 3));
+        code >>= 2;
     }
     reverse
 }
@@ -18,20 +14,15 @@ fn reverse_complement(kmer: &Key) -> Key {
 /// positional ambiguity within any individual path. Keep such evidence
 /// for per-path comparison; this does not allocate pairs to paths.
 pub(crate) fn build(contigs: &[Vec<u8>]) -> Hits {
-    let mut index = Hits::new();
+    let mut index = Hits::default();
     for (candidate, sequence) in contigs.iter().enumerate() {
         for (position, window) in sequence.windows(K).enumerate() {
-            if !window
-                .iter()
-                .all(|base| matches!(base, b'A' | b'C' | b'G' | b'T'))
-            {
+            let Some(key) = encode(window) else {
                 continue;
-            }
-            let key: Key = window.try_into().expect("fixed-length window");
+            };
             index.entry(key).or_default().push((candidate, position));
-            let reverse = reverse_complement(&key);
             index
-                .entry(reverse)
+                .entry(reverse_complement(key))
                 .or_default()
                 .push((candidate, position));
         }

@@ -11,6 +11,20 @@ fn encode_roundtrip() {
 }
 
 #[test]
+fn rolling_codes_agree_with_full_window_encoding() {
+    let mut seq = vec![b'A'; 400];
+    for (i, base) in seq.iter_mut().enumerate() {
+        *base = if i % 97 == 0 { b'N' } else { b"ACGT"[i % 4] };
+    }
+    let expected = seq
+        .windows(K)
+        .enumerate()
+        .filter_map(|(i, w)| Some((i, encode(w)?)))
+        .collect::<Vec<_>>();
+    assert_eq!(rolling_codes(seq.as_slice()).collect::<Vec<_>>(), expected);
+}
+
+#[test]
 fn rolling_canonical_agrees_with_full_window_encoding() {
     let mut rng = 0x123456789abcdef0_u64;
     let mut seq = vec![b'A'; 12000];

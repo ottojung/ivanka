@@ -13,11 +13,12 @@ fn genome(len: usize, seed: u64) -> Vec<u8> {
 }
 
 fn mutate(seq: &[u8], every: usize) -> Vec<u8> {
-    let mut out = seq.to_vec();
-    for i in (every / 2..out.len()).step_by(every) {
-        out[i] = if out[i] == b'A' { b'C' } else { b'A' };
-    }
-    out
+    let flip = |(i, &b): (usize, &u8)| match i % every == every / 2 {
+        true if b == b'A' => b'C',
+        true => b'A',
+        false => b,
+    };
+    seq.iter().enumerate().map(flip).collect()
 }
 
 /// Pairs tiled across `seq`, stored as the loader stores them.
@@ -25,11 +26,8 @@ fn reads(seq: &[u8], count: usize, offset: usize) -> Vec<Vec<u8>> {
     let mut seqs = Vec::new();
     for k in 0..count {
         let start = (offset + k * 37) % (seq.len() - 400);
-        let (r1, r2) = (
-            seq[start..start + 150].to_vec(),
-            super::cost::rc(&seq[start + 250..start + 400]),
-        );
-        for read in [r1, r2] {
+        let r2 = super::cost::rc(&seq[start + 250..start + 400]);
+        for read in [seq[start..start + 150].to_vec(), r2] {
             seqs.push(super::cost::rc(&read));
             seqs.insert(seqs.len() - 1, read);
         }

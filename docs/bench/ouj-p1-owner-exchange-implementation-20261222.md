@@ -35,6 +35,10 @@ Cargo feature `haplotype-owner-exchange`, not in `default` and not part of
   per owner, not pooled).
 - `rescue/search/tests.rs`: the existing `L` expectation now accounts for
   exchange precedence.
+- `rescue/search/tests_exchange.rs`: one search-level test pins the guard
+  wiring, not only the predicate: the read-based key alone would select the
+  replacement pair, and exchange rejects it. It fails when the exchange
+  veto is disabled.
 
 ## Gates
 

@@ -47,3 +47,5 @@ pub(super) fn choose(seqs: &[Vec<u8>], eligible: &[bool], masks: &[u16]) -> Opti
 
 #[cfg(test)]
 mod tests;
+#[cfg(all(test, feature = "haplotype-owner-exchange"))]
+mod tests_exchange;

@@ -1,0 +1,148 @@
+# A simpler, model-based core (Intent 027, milestone 4)
+
+[Intent 027](intents/027-production-readiness.md) asks for one graph or
+likelihood model in place of the count and ratio cutoffs spread over about
+20 reshaping stages. This page says what the model is, how the change is
+made in steps that each stay measurable, and when the milestone is done.
+It adds no qualification and changes no check.
+
+## What the assembler decides today
+
+MiCall calls Ivanka in two ways (frozen MiCall,
+`micall/core/benchmark_assembler.py`): on its trimmed reads alone, or with
+`--seeds` when its V3 amplicon merge produced contigs. The two calls take
+different paths through the code.
+
+- **Standard path** (no options): solid seeds, greedy extension, deep
+  seeds, reservoir ranking and redundancy, read-backed scoring and the
+  primary pick, trimming and tiling, then about 20 special-case stages
+  (primary overrides, circle repair, independent secondaries, reservoir
+  cascade, collapsed-repeat, fusion and tandem splits, repeat trim,
+  terminal polish, novel append).
+- **Seeded path** (`--seeds`): native fragments grown from the supplied
+  seeds, ranked and written by their own rules; the read-backed pipeline is
+  skipped.
+
+Every keep, drop, split and stop decision on both paths is a count or a
+ratio against a fixed constant: 15%, 95%, a 4/5 length ratio, at least 3
+reads of depth, at least 2 k-mer loci per pair, 1,000 spanning pairs, and
+so on. Most real samples reach Ivanka with `--seeds`, so the seeded path
+is the main production path for them (see `benchmarks/output_lock/README.md`
+for which stages fire on which inputs).
+
+## The model
+
+Ivanka's output is a set of contigs. The model scores a set by how well it
+explains the reads, minus a price for each contig:
+
+```text
+score(C) = sum over sampled pairs p of log P(p | C) - |C| * price
+P(p | C) = sum over contigs c in C of w_c * P(p | c) + w_0 * P(p | noise)
+```
+
+- `P(p | c)` places the pair on contig `c` in either orientation, with a
+  quality-aware substitution and indel emission and an insert-size term;
+  pairs that do not place get only the noise term.
+- The weights `w` are fitted by a fixed number of EM rounds, so close
+  mixtures (a 5% minority, two equal strains) are explained by two contigs
+  only when the reads need both.
+- `price` is the description cost of a contig: half the log of the number
+  of sampled pairs for its weight, plus a cost per base of contig length.
+  This is the one tuning constant that replaces the selection cutoffs, and
+  it is fixed before the first measured comparison.
+
+The selection is a greedy search over a bounded candidate pool: start from
+the best single contig, add the candidate that raises the score most, drop
+any contig whose removal raises it, and stop when no move helps. Contig
+ends are set by the same score: a terminal stretch is kept only while the
+reads it explains outweigh its length cost.
+
+The candidates still come from the graph: extension, its fork alternates,
+the deep seeds and, on the seeded path, the native fragments. Today's
+special-case stages that build new sequences (a split at a junction, a
+repeat join, a circle rotation) become candidate generators: they add
+candidates to the pool and no longer decide anything. Stages that only keep
+or drop (redundancy, primary overrides, independent-secondary rules) go
+away, because the score makes that decision.
+
+This is Ivanka's own assembly objective. It is not the benchmark's exact
+likelihood diagnostic (fixed prior, substitutions only, no fitted
+abundance; [benchmark specification](benchmark-specification.md)), it sees
+no reference, and Ivanka still runs no benchmark diagnostic inside itself.
+
+## Why this helps the complexity bounds (milestone 5)
+
+With at most `N` sampled pairs (today's 80,000 cap), at most `M` candidates
+(today's 16-contig masks bound the output; the pool is capped the same
+way), contig length at most `L` and `T` EM rounds, placement is
+`O(N * read length)` lookups in a k-mer index of `O(M * L)` entries, EM is
+`O(T * N * M)` and the greedy search makes `O(M)` moves of `O(T * N * M)`
+each. Every quantity is bounded by an input size or a fixed cap, which a
+stack of independent cutoff stages does not give.
+
+## Steps
+
+Each step either leaves every locked output unchanged, which the output
+lock and the host locks prove, or is measured on the full benchmark like
+any candidate build.
+
+1. **Remove code the default build never compiles.** About 900 lines sit
+   behind cargo features that are off by default (late forks, phase
+   variants, shadow pairs, residual-fragment emission, pair replacement and
+   others). Output unchanged by construction.
+2. **Score without deciding.** Add the model as a report: for every run,
+   the score of the emitted set and of the set the greedy search would
+   pick, on standard error. Output unchanged. This measures how often the
+   two agree on the benchmark before anything changes.
+3. **Let the model select on the standard path.** The existing candidate
+   pool feeds the greedy search; redundancy, the primary pick and the
+   independent-secondary rules are removed. Measured; must keep P0 to P5.
+4. **Fold the special-case stages in, one at a time.** Each builder becomes
+   a candidate generator and each keep/drop rule is deleted. A stage that
+   adds nothing measurable is deleted outright. Measured after each.
+5. **The seeded path.** The supplied seeds join the candidate pool and the
+   native-fragment ranking is removed, so both MiCall calls run one core.
+
+## First prototype (step 2), December 22, 2026
+
+Branch `claude/model-core-report` adds the model behind the cargo feature
+`model-report`, which the default build does not compile. It samples up to
+2,000 distinct pairs evenly, places each mate by exact 21-mer anchors with
+an ungapped 1% substitution model, fits the weights in 30 EM rounds, and
+prices each contig at two bits per base no earlier contig shares, the log
+of its length per novel stretch and half the log of the sample size. A
+stretch that no pair it explains covers costs what the fitted read rate
+makes it cost.
+
+On 174 generated cases (every family, seeds 2 to 7, 10,000 pairs, raw
+reads, standard path), picking from the same candidates the current stages
+start from, the model's set scores the same as Ivanka's output on 164
+cases, higher on 7 and lower on 3, by a 25-mer stand-in for the exclusive
+truth score (mean 8,717 against 8,710). On 55 realistic cases at 100-fold
+and 300-fold it is higher on 5 and lower on none (mean 9,629 against
+9,599). An indel-aware placement (one indel per read) changed nothing on
+these inputs.
+
+So selection by the model alone reaches the current stages' quality, not
+more, and it emits more contigs: 40% more on the generated cases (single
+reads in PCR-jackpot cases, adapter-bearing pieces in adapter-tail cases,
+near-copies in close mixtures) and nearly three times as many on the
+realistic ones, mostly contaminant and low-depth pieces. A floor of 10% of
+the explained pairs per contig cut the realistic count to 134 but lost
+more on 8% mixture components than it saved, so it is off. Every extra
+contig costs MiCall RAM and time downstream, so step 3 waits until the
+contig price is checked against those measured costs. Since the model
+picks from the same pool and only matches the stages, better output has to
+come from better candidates, which points at the generators of step 4.
+
+## When milestone 4 is done
+
+- Every keep, drop, split and stop decision on both paths comes from the
+  score above. The constants left are listed in this page with their
+  meaning (k-mer size, error and insert-size model, the contig price, the
+  caps on pairs, candidates and EM rounds).
+- The build passes the Beta Release checks (P0 to P5) on the full
+  benchmark, measured like every candidate.
+- The output-lock manifests were updated on purpose, with the per-case
+  changes reported, and the lock is again complete in the sense of its
+  README.

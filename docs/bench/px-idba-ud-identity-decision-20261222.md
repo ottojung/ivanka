@@ -86,9 +86,8 @@ are executable files and raises a named `RuntimeError` before any subprocess
 work. It neither selects another assembler nor changes a successful run; its
 value is a clearer failure when the dedicated image is misconfigured. The
 focused adapter test count grows from 8 to 12 (one new test is parametrized
-twice). This packet re-derived that count statically from the two test files;
-the 2026-12-21 source/contract record reports both counts executed, but this
-runtime has no Python 3.12 / MiCall test environment to rerun them.
+twice). Rerun here on the exact extracted MiCall trees with pytest 9.2.0:
+8 passed at `ea51b503` and 12 passed at `0929af1e`.
 
 ## 4. Options and consequences
 
@@ -174,4 +173,10 @@ authorized here. All ten PX arms remain NONQUALIFYING.
   dry run (no file was modified).
 - Re-hashed the attestation, source registry, build plan, lineage, live pilot
   registry and all receipts listed above.
+- Focused MiCall adapter suite on exact extracted trees: 8 passed at
+  `ea51b503`, 12 passed at `0929af1e` (pytest 9.2.0).
+- Ivanka focused suite on this evidence branch
+  (`test_exploratory_builds test_px_frozen_ten_attestation test_frozen_contract`):
+  51 passed, 188 subtests passed; `exploratory_builds.cli validate`: PASS, 10
+  nonqualifying plans; live registry `exploratory_policy.checked(...)`: OK.
 - No OCI, pilot, registry, receipt, grant, STOP, lease or worker write.

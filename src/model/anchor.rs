@@ -2,17 +2,14 @@ use std::collections::HashMap;
 
 /// Anchor length for placing reads.
 pub(super) const A: usize = 21;
-/// Log of the start positions every contig offers a read. One constant for
-/// all contigs, so a contig contained in another gains nothing by being
-/// shorter.
-const POSITIONS: f64 = 9.21;
 
 pub(super) type Index<'a> = HashMap<&'a [u8], Vec<(usize, usize)>>;
 
 /// Best ungapped placement of `read` on contig `c` (forward strand), with
 /// bases off the contig end emitted as noise; noise when it does not anchor.
 pub(super) fn best(index: &Index, c: usize, seq: &[u8], read: &[u8]) -> (f64, Option<usize>) {
-    let mut best = (noise(read) - POSITIONS, None);
+    let positions = (seq.len().max(1) as f64).ln();
+    let mut best = (noise(read) - positions, None);
     let mut offsets: Vec<usize> = Vec::new();
     for i in (0..read.len().saturating_sub(A - 1)).step_by(A) {
         for &(hit, pos) in index.get(&read[i..i + A]).map(Vec::as_slice).unwrap_or(&[]) {
@@ -26,8 +23,8 @@ pub(super) fn best(index: &Index, c: usize, seq: &[u8], read: &[u8]) -> (f64, Op
         for &right in offsets[k + 1..].iter().filter(|r| r.abs_diff(left) <= 30) {
             value = value.max(super::indel::split(seq, read, left, right));
         }
-        if value - POSITIONS > best.0 {
-            best = (value - POSITIONS, Some(left));
+        if value - positions > best.0 {
+            best = (value - positions, Some(left));
         }
     }
     best

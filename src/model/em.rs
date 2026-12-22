@@ -15,7 +15,7 @@ pub(super) fn log_add(a: f64, b: f64) -> f64 {
 /// Log-likelihood of the sample under the contigs in `set` (indices into
 /// the table's contigs) plus a noise component, with fitted weights, and
 /// for each pair the slot in `set` that most likely produced it.
-pub(super) fn fit(table: &Table, set: &[usize]) -> (f64, Vec<Option<usize>>) {
+pub(super) fn fit(table: &Table, set: &[usize]) -> (f64, Vec<Option<usize>>, Vec<f64>) {
     let k = set.len() + 1;
     let mut w = vec![1.0 / k as f64; k];
     let mut total = 0.0;
@@ -45,5 +45,5 @@ pub(super) fn fit(table: &Table, set: &[usize]) -> (f64, Vec<Option<usize>>) {
         let n: f64 = next.iter().sum();
         w = next.iter().map(|x| (x / n).max(1e-12)).collect();
     }
-    (total, owner)
+    (total, owner, w)
 }

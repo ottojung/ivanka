@@ -1,3 +1,9 @@
+#[cfg(test)]
+mod tests;
+mod walked;
+
+pub(crate) use walked::Walked;
+
 use super::rolling_canonical_kmers;
 use super::HashSet;
 
@@ -15,25 +21,6 @@ pub(super) fn represented(contigs: &[Vec<u8>], seed: u64) -> bool {
     contigs
         .iter()
         .any(|c| rolling_canonical_kmers(c).any(|k| k == seed))
-}
-
-/// Canonical 31-mers of accepted haplotype-length contigs, kept as contigs
-/// are accepted so a seed lookup costs one hash probe instead of re-rolling
-/// every contig. Below the 500 nt haplotype floor a different anchor can
-/// still extend through a difficult junction, so short contigs add nothing.
-#[derive(Default)]
-pub(super) struct Walked(HashSet<u64>);
-
-impl Walked {
-    pub(super) fn add(&mut self, contig: &[u8]) {
-        if contig.len() >= 500 {
-            self.0.extend(rolling_canonical_kmers(contig));
-        }
-    }
-
-    pub(super) fn holds(&self, seed: u64) -> bool {
-        self.0.contains(&seed)
-    }
 }
 
 /// Pick the longest alternative that is clearly distinct from the primary
@@ -55,15 +42,4 @@ pub(super) fn alternative(
         })
         .max_by_key(|(seq, _)| seq.len())
         .cloned()
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-    #[test]
-    fn represented_requires_an_accepted_contig() {
-        let contigs = vec![b"ACGT".repeat(10)];
-        let inside = rolling_canonical_kmers(&contigs[0]).next().unwrap();
-        assert!(represented(&contigs, inside) && !represented(&contigs, u64::MAX));
-    }
 }

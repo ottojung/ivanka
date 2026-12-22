@@ -7,10 +7,38 @@
 mod runs;
 
 use super::{encode, rc, rolling_canonical_kmers, Reads, K};
+#[cfg(feature = "haplotype-owner-experiment")]
+use std::collections::HashSet;
 
 /// Longest shared block accepted without read support. Short repeats are
 /// ordinary; the retained foreign blocks measured 913 and 1605 bases.
 const MIN_FOREIGN_BLOCK: usize = 300;
+
+/// A residual contig enters the output only when it adds this many 31-mers
+/// absent from the union of the contigs already kept. The owner-aware rule in
+/// [`super::merge`] admits a second haplotype to the pair reservoir; appending
+/// the same near-copies here instead displaces established owners.
+#[cfg(feature = "haplotype-owner-experiment")]
+pub(super) fn union_novel(contigs: &[Vec<u8>], fresh: Vec<Vec<u8>>) -> Vec<Vec<u8>> {
+    let mut known: HashSet<u64> = contigs
+        .iter()
+        .flat_map(|c| rolling_canonical_kmers(c))
+        .collect();
+    fresh
+        .into_iter()
+        .filter(|seq| {
+            let keys: HashSet<u64> = rolling_canonical_kmers(seq).collect();
+            let novel = keys.difference(&known).count() >= super::merge::MIN_NOVEL_KMERS;
+            known.extend(keys);
+            novel
+        })
+        .collect()
+}
+
+#[cfg(not(feature = "haplotype-owner-experiment"))]
+pub(super) fn union_novel(_contigs: &[Vec<u8>], fresh: Vec<Vec<u8>>) -> Vec<Vec<u8>> {
+    fresh
+}
 
 /// True when `fresh` carries an unsupported long shared block of an emitted
 /// contig, so it must not be appended as a clean extension.

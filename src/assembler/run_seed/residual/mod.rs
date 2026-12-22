@@ -61,7 +61,7 @@ pub(crate) fn append(
     max: usize,
     protected: usize,
 ) {
-    for seq in fresh {
+    for seq in mosaic::union_novel(contigs, fresh) {
         super::append_preserving_diversity(contigs, seq, max, protected);
     }
 }

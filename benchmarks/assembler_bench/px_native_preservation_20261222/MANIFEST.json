@@ -1,0 +1,124 @@
+{
+  "created_utc": "2026-12-22T15:08:23Z",
+  "files": [
+    {
+      "path": "ivanka-exploratory-ten-20261121/fermi-context/fml-asm",
+      "sha256": "3d3dfb9f3fb4471e1067a669482f113d8187acb68908f0657a88ff33343ee466",
+      "size": 501872,
+      "storage": "direct"
+    },
+    {
+      "path": "ivanka-exploratory-ten-20261121/idba-context/fq2fa",
+      "sha256": "bdea4ad1d91848835b4e6b65f53803ba97467f5fb9a3c1c5ec8af4306294e7f2",
+      "size": 645288,
+      "storage": "direct"
+    },
+    {
+      "path": "ivanka-exploratory-ten-20261121/idba-context/idba_ud",
+      "sha256": "cf59219b9b27631acb21679cf830d26d4861f7b67eba7c8c0370b6877885d725",
+      "size": 11945624,
+      "storage": "direct"
+    },
+    {
+      "path": "ivanka-exploratory-ten-20261121/native/minia-image/minia",
+      "sha256": "7903bad733d0a57f4c74b74823810581b15b0031d37c8125d283b7829d7c4023",
+      "size": 18127000,
+      "storage": "direct"
+    },
+    {
+      "path": "ivanka-exploratory-ten-20261121/native/penguin-image/penguin",
+      "sha256": "a175c7af8bed75b9add8229b30ee57380eaa4ffb67e351a8f5e91e43584bec0a",
+      "size": 6523120,
+      "storage": "direct"
+    },
+    {
+      "path": "ivanka-exploratory-ten-20261121/native/ray-image/Ray",
+      "sha256": "3e93abc529fc9120cfbf97459049b8d0ac6794bc60918862cf61a85d1b5fbd86",
+      "size": 47028888,
+      "storage": "direct"
+    },
+    {
+      "path": "ivanka-exploratory-ten-20261121/native/savage-pinned/ViralQuasispecies",
+      "sha256": "199d97b7330df213f0adf99aaebb8f74d59806dfe90379f15dea28f0aa0c6590",
+      "size": 15584416,
+      "storage": "direct"
+    },
+    {
+      "path": "ivanka-exploratory-ten-20261121/native/soapdenovo2-image/SOAPdenovo-63mer",
+      "sha256": "87eed4aa2e2b0944584d57e054f0a0b139ecf5fc39b52f05266d321eda617811",
+      "size": 844360,
+      "storage": "direct"
+    },
+    {
+      "parts": [
+        {
+          "path": "ivanka-exploratory-ten-20261121/native/tadpole-image/BBTools.tar.gz.part-000",
+          "sha256": "9a22011556274edd85b058a100f06162ac1878ffb6774a348ff0382cb38423ce",
+          "size": 67108864
+        },
+        {
+          "path": "ivanka-exploratory-ten-20261121/native/tadpole-image/BBTools.tar.gz.part-001",
+          "sha256": "0853fd9eb0df4cd9d6546de6bba22ec132a3224606285a8a1284bcfce94e0cde",
+          "size": 65106032
+        }
+      ],
+      "path": "ivanka-exploratory-ten-20261121/native/tadpole-image/BBTools.tar.gz",
+      "sha256": "7eaa09de4cdab334fb7ed8d11c0ebb802cd5cab660a30bd48da0b94572b8a6fe",
+      "size": 132214896,
+      "storage": "split"
+    },
+    {
+      "path": "ivanka-exploratory-ten-20261121/native/unicycler-pinned/cpp_functions.so",
+      "sha256": "293f840641afaf17ef8b73858ecc7418553c453958bfece305f658223f2dc668",
+      "size": 1382888,
+      "storage": "direct"
+    },
+    {
+      "path": "ivanka-exploratory-ten-20261121/skesa-context/skesa",
+      "sha256": "d7d97a95add33476e3b84ad8dab48db7278c3833ef8a9df76b08d1bbd78fb85c",
+      "size": 3468880,
+      "storage": "direct"
+    },
+    {
+      "path": "px_frozen_ten_attestation.json",
+      "sha256": "bd4c0a14ca9d67ef73768b4823bcd4ff7fe2eb0a02188ffdd27fa5e6aab56d76",
+      "size": 11375,
+      "storage": "direct"
+    }
+  ],
+  "image_or_pilot_claim": "none; native artifact preservation only",
+  "issue": "WsnZSSKuTZcpMSKoZwXnRj-passes",
+  "nonqualifying": true,
+  "owner": "agent-vZIfpSvn19CPha1MSwojgh-ideal",
+  "parent": "V9roZ0y80gjXs7WrOCgNbH-moral",
+  "provenance_files": [
+    {
+      "path": "provenance/prior-MANIFEST.json",
+      "sha256": "165e0d1c53dba3efdd001be589a0a944bcf541cde17ad9b71ef153bf8337b502"
+    },
+    {
+      "path": "provenance/prior-SHA256SUMS",
+      "sha256": "6323305459fdbdf0e09f0e4c256719d1700b6857a380db94acd2235bdcea98a7"
+    }
+  ],
+  "schema": "ivanka.px.native-preservation.v2",
+  "source": {
+    "attestation": "benchmarks/assembler_bench/px_frozen_ten_attestation.json",
+    "attestation_sha256": "bd4c0a14ca9d67ef73768b4823bcd4ff7fe2eb0a02188ffdd27fa5e6aab56d76",
+    "frozen_seven_manifest_sha256": "9db6e1b569b17aed8b7e96abea495b09374e609478834371e2943b16df36884f",
+    "frozen_upstream_master": "8458f9e5d34c39a6694b1fb6a40e055d7ce89553",
+    "prior_manifest_sha256": "165e0d1c53dba3efdd001be589a0a944bcf541cde17ad9b71ef153bf8337b502",
+    "prior_preservation_path": "/workspace/uiexpfKfjSNbEotIKqhU1w-hoofs-wszn-20261222/evidence/native-preservation",
+    "prior_sha256sums_verified": "13/13 OK on 2026-12-22",
+    "workspace_root": "/workspace"
+  },
+  "verifier_binding": {
+    "checked": 30,
+    "command_template": "PYTHONPATH=<ivanka>/benchmarks python3 -m assembler_bench.verify_px_frozen_ten_attestation --workspace-root <staged-payload> --micall-checkout <MiCall git dir at frozen master>",
+    "module": "assembler_bench.verify_px_frozen_ten_attestation",
+    "ok": true,
+    "passed": 30,
+    "reproduced": "2026-12-22 from this payload staged alone against a bare ottojung/MiCall clone containing frozen master 8458f9e5",
+    "stdout_sha256": "47451a2232b8a8fa622645772218f48f59e2c0c790eb153d33db0c637aff01b3"
+  }
+}

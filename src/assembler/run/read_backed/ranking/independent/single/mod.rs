@@ -7,13 +7,12 @@ mod emit;
 #[cfg(feature = "umi-independent-assigned-denominator-experiment")]
 mod molecule;
 mod select;
+#[cfg(test)]
+mod tests;
 mod threshold;
-pub(super) use {emit::emit, select::choose};
-
-pub(super) struct Selected {
-    index: usize,
-    repair_cycle: bool,
-}
+pub(super) use emit::emit;
+pub(super) use select::choose;
+pub(super) use select::Selected;
 
 fn disjoint(a: &[u8], b: &[u8]) -> bool {
     let words: HashSet<_> = a.windows(K).collect();

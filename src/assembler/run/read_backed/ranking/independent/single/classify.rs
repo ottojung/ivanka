@@ -3,6 +3,15 @@ use super::{
     Index, Reads,
 };
 
+#[cfg(feature = "umi-independent-assigned-denominator-experiment")]
+pub(super) fn molecule_support(component: usize, other: &Index<'_>, reads: &Reads) -> String {
+    let support = super::molecule::support(other, reads);
+    format!(
+        "IVANKA_COMPONENT_MOLECULE_SUPPORT component={component} molecules={} identities={} max_identities={}",
+        support.molecules, support.identities, support.max_identities
+    )
+}
+
 pub(super) fn classify(
     primary: &[u8],
     other: &[u8],
@@ -25,12 +34,6 @@ pub(super) fn classify(
         counts
     };
     #[cfg(feature = "umi-independent-assigned-denominator-experiment")]
-    {
-        let support = super::molecule::support(&b, reads);
-        eprintln!(
-            "IVANKA_COMPONENT_MOLECULE_SUPPORT component={component} molecules={} identities={} max_identities={}",
-            support.molecules, support.identities, support.max_identities
-        );
-    }
+    eprintln!("{}", molecule_support(component, &b, reads));
     counts
 }

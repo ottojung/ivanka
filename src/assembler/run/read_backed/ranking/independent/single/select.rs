@@ -1,4 +1,10 @@
-use super::{choice, supplement, Reads, Selected, Statistics};
+use super::{choice, supplement, Reads, Statistics};
+
+pub(in super::super) struct Selected {
+    pub(super) index: usize,
+    pub(super) repair_cycle: bool,
+}
+
 pub(in super::super) fn choose(
     contigs: &[Vec<u8>],
     reads: &Reads,

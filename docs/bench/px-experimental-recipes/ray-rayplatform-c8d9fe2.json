@@ -5,9 +5,18 @@
     "clone ray at source_commit into a PX-rooted donor directory",
     "clone RayPlatform at sibling_source_commit into donor/RayPlatform",
     "verify both git HEADs before compiling",
-    "make -j2 with the pinned Debian bookworm g++/make toolchain; capture build log and ELF SHA-256",
+    "make -j2 MPICXX=mpicxx HAVE_LIBZ=y with the pinned Debian bookworm g++/make toolchain and zlib; capture build log and ELF SHA-256",
+    "verify the build with a gzipped paired FASTQ probe: Ray must log a nonzero sequence-read count; a HAVE_LIBZ=n build logs zero reads and then panics with no k-mers",
     "write only the understood ELF and log into the metered PX project root"
   ],
+  "build_verification": {
+    "gzip_read_probe": "run the built Ray on a small gzipped paired FASTQ and require a nonzero sequence-read count in its log; the no-zlib build reports 0 sequence reads and panics",
+    "make_variables": {
+      "HAVE_LIBZ": "y"
+    },
+    "require_zlib": true,
+    "zlib_linkage_is_supporting_evidence_only": true
+  },
   "frozen_parent": "da795bbdbfbdd3c735c59d0ee008dae1781c68268b24298235e6b2cfe50a23ad",
   "frozen_upstream_master": "8458f9e5d34c39a6694b1fb6a40e055d7ce89553",
   "image_steps": [

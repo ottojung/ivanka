@@ -144,3 +144,30 @@ NONQUALIFYING and no gate, threshold or scoring rule changed.
 - Evidence bundle `/workspace/T7eRouUa90U9K39cxYJB5j-ufDF-20261221/evidence`
   with `SHA256SUMS` (per-run `result.json` and adapter logs under
   `runs/`).
+
+## 8. Remaining steps (exact)
+
+This record verifies source and native behavior only. The pin gap described
+in section 1 is unchanged and none of these steps is performed here:
+
+1. **Admitted image build (parent/operator).** Build
+   `Containerfile.assembler-bench` from
+   `bench/assembler-skesa-vector-retry-20261213` at
+   `bb724833fea0fd31706c3a9a9a34abc0549b7db6` with the admitted native
+   SKESA donor image and its attested `skesa` binary. The donor binary value
+   in the frozen-ten attestation is `d7d97a95add33476e3b84ad8dab48db7278c3833ef8a9df76b08d1bbd78fb85c`;
+   the fresh source build above is behaviorally equal but is not that donor.
+2. **Image receipt.** Record the actual new image id with
+   `adapter_commit=bb724833…`, `source_commit=34c872e7…`, the SKESA binary
+   hash and the frozen parent, in the `ivanka.exploratory.image.receipt.v1`
+   shape. A receipt is required before any registry row may name the image.
+3. **Registry migration (parent/operator).** The live row is still `pilot`
+   at adapter `2fb3cd5a` / image `ed0770ee`. Only after step 2 may it move to
+   `image-pinned`; a pin-only advance fails closed and must not be attempted.
+4. **Canary.** One physical and one synthetic bounded canary against the new
+   image, recording the legitimate zero-contig outcomes (`bb724833` accepts
+   both the retry path and the native `NO_CONTIGS` exit) before any cohort
+   expansion. The minimal canary stays a pilot, not a benchmark.
+
+All four steps are outside this nonqualifying PX record; no registry,
+receipt, grant, lease or image is written by it.

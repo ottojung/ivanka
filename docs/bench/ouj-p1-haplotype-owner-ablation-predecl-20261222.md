@@ -47,7 +47,8 @@ independent changes:
   to 15 entries, deduplicated by the existing reciprocal-95% rule.
 - **L (loss-free replacement)** - `run/read_backed/ranking/rescue/search.rs`:
   a candidate pair that excludes the established contig is admissible only
-  when `fit.lost == 0`, instead of the default 5% loss allowance.
+  when `fit.lost == 0`, instead of the default allowances (2% of total for a
+  novel pair, 5% of the established baseline for a split pair).
 
 ## Source change for the experiment
 

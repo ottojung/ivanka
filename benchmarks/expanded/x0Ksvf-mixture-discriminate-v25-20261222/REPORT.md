@@ -8,8 +8,9 @@ Repository: <https://github.com/ottojung/ivanka.git>, isolated clone
 
 Branch `work/x0Ksvf-mixture-discriminate-v25-20261222` from the reviewed
 experimental tip `e925a36f`: `668558b9` predeclared v25, `09f90770` added
-the runner, verifier and focused tests. `origin/main` `cf24baf2` was fetched
-and `AGENTS.md` `d2e35146` and Intent 021 `9205af50` were read.
+the runner and focused tests, `2d03e066` the independent verifier and the
+sealed evidence. `origin/main` `cf24baf2` was fetched and `AGENTS.md`
+`d2e35146` and Intent 021 `9205af50` were read.
 
 ## Binding predeclaration
 
@@ -117,8 +118,8 @@ claim):
   support amplification. Their spans are 50-172 nt with 2-3 molecules.
 - The remaining `AMPLIFICATION` label is one 961-nt span with `L = 3`,
   `I = 47`, share 0.827.
-- The 16 `INCONCLUSIVE` labels include nine large spans (531-4906 nt) with
-  19-255 supporting molecules and 10-19 ladder molecules; their share is
+- The 16 `INCONCLUSIVE` labels include nine large spans (2413-4906 nt) with
+  126-255 supporting molecules and 10-19 ladder molecules; their share is
   0.138-0.278, above the classifier's 0.10 independence bound even though
   independent molecules outnumber ladder molecules in every one. None is
   `INDEPENDENT`, so the 15% boundary was not exercised by an

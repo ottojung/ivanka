@@ -92,9 +92,16 @@ with a `MANIFEST.json` binding the attestation `bd4c0a14...` and a
 `SHA256SUMS` that verifies 13/13. The official verifier reproduces
 `ok=true` 30/30 with stdout SHA256
 `47451a2232b8a8fa622645772218f48f59e2c0c790eb153d33db0c637aff01b3`.
-Residual risk: `/workspace` is persistent, but Janise can still bin large
-directories under disk pressure; a repo- or OCI-store-backed copy remains the
-recommendation for a granted window. The digest pins make any loss detectable.
+
+That copy is now itself preserved in this repository on branch
+`evidence/wsnz-plan-image-authority-20261222`, under
+`benchmarks/assembler_bench/px_native_preservation_20261222/` (see its
+`README.md` and `MANIFEST.json`). The package stores the exact bytes, splits
+only the 132 MB `BBTools.tar.gz` into two byte-exact parts below GitHub's
+per-file limit, binds the attestation and the official verifier stdout digest,
+and ships `verify.py`, which reassembles the payload and reproduces the
+verifier output. A repository-backed copy is durable against Janise binning
+`/workspace`; the digest pins make any loss detectable either way.
 
 ## 5. Admission
 

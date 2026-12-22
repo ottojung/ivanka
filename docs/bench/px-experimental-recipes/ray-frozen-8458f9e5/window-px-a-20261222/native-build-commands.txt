@@ -1,0 +1,71 @@
+# Exact native Ray build and gzip probe for PX-A-ADMIT-20261222-02
+# Window: px-a-ray-zlib-donor-20261222T2100Z (STOP owner ray-zlib-donor)
+# Host: marceline-dev. Nonqualifying: this builds no benchmark arm.
+#
+# Toolchain record: toolchain/toolchain.json
+#   sha256 eb2e920ecd5d914020966a7394a964cb29d1293d175e4704df9a0b1baf0b1a08
+# Private Debian bookworm prefix from hash-verified .deb files (no shared host
+# package change):
+D=/tmp/opencode/reQ8-ufDF-20261222/debian/debroot
+L="$D/lib/x86_64-linux-gnu:$D/usr/lib/x86_64-linux-gnu:$D/usr/lib/x86_64-linux-gnu/openmpi/lib"
+LOADER="$D/lib/x86_64-linux-gnu/ld-linux-x86-64.so.2"
+
+# 1. Pinned sources (verified HEADs before compiling):
+git -C /tmp/opencode/reQ8-ufDF-20261222/ray-src/ray rev-parse HEAD
+#   621dfe8454dc96d49f405e413cb759d3f48790b2
+git -C /tmp/opencode/reQ8-ufDF-20261222/ray-src/RayPlatform rev-parse HEAD
+#   c8d9fe2e1347be299f2e74dd8a0fc278b5a02e16
+
+# 2. Native compiler wrappers (recorded byte-for-byte under
+#    toolchain/native-wrappers/). The Guix host loader cannot run Debian
+#    binaries directly, so each wrapper invokes the Debian loader with the
+#    recorded private library path; gcc's cc1plus/as/ld/collect2 children are
+#    routed through the same loader with -B<tools>.
+N=/tmp/opencode/pxa-beryl-20261222/native
+"$LOADER" --library-path "$L" "$D/usr/bin/g++-12" \
+  -B"$N/tools" --sysroot="$D" \
+  -I"$D/usr/lib/x86_64-linux-gnu/openmpi/include" \
+  -L"$D/usr/lib/x86_64-linux-gnu/openmpi/lib" "$@" -lmpi_cxx -lmpi   # $N/mpicxx
+
+# 3. Build (in a copy of the pinned Ray tree with the pinned sibling
+#    RayPlatform at ../RayPlatform):
+cd /tmp/opencode/pxa-beryl-20261222/build/ray
+make -j2 MPICXX="$N/mpicxx" HAVE_LIBZ=y
+
+# 4. The understood ELF (recorded after the build, never predeclared):
+sha256sum Ray
+stat -c '%a %s %n' Ray
+"$LOADER" --library-path "$L" "$D/usr/bin/readelf" -d Ray
+"$LOADER" --library-path "$L" --list Ray
+
+# 5. Gzip read probe on the first 2000 original Illumina R001 pair sets
+#    (R1 69cf30fc..., R2 970b3263..., interleaved 99c95ea1...):
+#    the plain subset is written by scripts/make_r001_subset.py and then
+#    recompressed for the probe.
+gzip -c probe/R1.fastq > probe/R1.fastq.gz
+gzip -c probe/R2.fastq > probe/R2.fastq.gz
+OPAL_PREFIX="$D/usr" "$LOADER" --library-path "$L" "$D/usr/bin/mpirun.openmpi" \
+  --allow-run-as-root -np 2 \
+  "$LOADER" --library-path "$L" Ray -k31 \
+  -p probe/R1.fastq.gz probe/R2.fastq.gz -o probe/ray-gz
+# REQUIRED: nonzero "has N sequence reads" counts and a completed
+# probe/ray-gz/Contigs.fasta.
+
+# 6. Donor image (one donor FROM the frozen parent by exact ID):
+env CONTAINERS_STORAGE_CONF=/workspace/ivanka-exploratory-ten-20261121/storage.conf \
+  podman image inspect --format '{{.Id}} {{.Digest}}' \
+  da795bbdbfbdd3c735c59d0ee008dae1781c68268b24298235e6b2cfe50a23ad
+#   da795bbdbfbdd3c735c59d0ee008dae1781c68268b24298235e6b2cfe50a23ad sha256:52e6bed1b52e2cb4c21cdde850b86e82caa96f05b82271978e9cae34305d5eff
+cp Ray donor-build/rootfs/usr/local/bin/Ray && chmod 755 donor-build/rootfs/usr/local/bin/Ray
+env CONTAINERS_STORAGE_CONF=/workspace/ivanka-exploratory-ten-20261121/storage.conf \
+  podman build --pull=never \
+  --file donor-build/Containerfile.donor-ray \
+  --tag localhost/ivanka-exploratory-ray-donor:zlib-20261222 \
+  --build-arg RAY_ELF_SHA256=<recorded ELF sha256> \
+  --build-arg RAY_ELF_SIZE=<recorded ELF size> \
+  --build-arg DONOR_CONTEXT_MANIFEST_SHA256=bbc8af4a7417b93d3cd368783b352c55322f5abe22a328768dfa9008561bb200 \
+  donor-build
+# Real donor image ID and manifest digest: image-ray-donor-zlib-20261222.json.
+
+# 7. Frozen adapter recipe 9e02a920: NOT built. Grant stage 5 requires an
+#    independent review verdict on ufDF before the adapter build.

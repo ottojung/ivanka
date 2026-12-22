@@ -1,0 +1,5 @@
+#!/bin/sh
+D=/tmp/opencode/reQ8-ufDF-20261222/debian/debroot
+L="/tmp/opencode/reQ8-ufDF-20261222/debian/debroot/lib/x86_64-linux-gnu:/tmp/opencode/reQ8-ufDF-20261222/debian/debroot/usr/lib/x86_64-linux-gnu:/tmp/opencode/reQ8-ufDF-20261222/debian/debroot/usr/lib/x86_64-linux-gnu/openmpi/lib"
+LD="$D/lib/x86_64-linux-gnu/ld-linux-x86-64.so.2"
+exec "$LD" --library-path "$L" "$D/usr/bin/x86_64-linux-gnu-as" "$@"

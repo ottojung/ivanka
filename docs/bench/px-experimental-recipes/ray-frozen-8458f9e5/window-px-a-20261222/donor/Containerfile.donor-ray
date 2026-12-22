@@ -1,0 +1,25 @@
+# Ray zlib-capable donor reconstruction for grant PX-A-ADMIT-20261222-02.
+#
+# Base is the frozen parent by exact image ID; the caller verifies its ID and
+# manifest digest with podman inspect before this build. The build context is
+# the hash-guarded Debian bookworm OpenMPI 4 runtime rootfs plus the attested
+# Ray ELF. No source is compiled here: the ELF was built and probed natively
+# (see native-build-commands.txt) and is only copied and verified in-image.
+ARG FROZEN_PARENT=da795bbdbfbdd3c735c59d0ee008dae1781c68268b24298235e6b2cfe50a23ad
+FROM ${FROZEN_PARENT}
+
+ARG RAY_ELF_SHA256
+ARG RAY_ELF_SIZE
+ARG DONOR_CONTEXT_MANIFEST_SHA256
+
+COPY rootfs/ /
+COPY rootfs-manifest.json /donor/rootfs-manifest.json
+COPY runtime-sha256.txt /donor/runtime-sha256.txt
+COPY Containerfile.donor-ray /donor/Containerfile.donor-ray
+COPY verify-donor.sh /donor/verify-donor.sh
+
+RUN /donor/verify-donor.sh \
+      "${RAY_ELF_SHA256}" "${RAY_ELF_SIZE}" "${DONOR_CONTEXT_MANIFEST_SHA256}"
+
+ENV PATH=/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin
+CMD ["/usr/bin/mpiexec", "--version"]

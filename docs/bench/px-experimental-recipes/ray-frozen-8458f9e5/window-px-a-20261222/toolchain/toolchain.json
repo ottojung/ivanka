@@ -1,0 +1,100 @@
+{
+ "host": "marceline-dev",
+ "make": {
+  "path": "/var/guix/profiles/per-user/puser/guix-profile/bin/make",
+  "sha256": "06c89e15c5140b5982cacb86f126dee483eaff2f8d51cfabf1d27235a4f9997a"
+ },
+ "mechanism": "Debian bookworm packages (exact version and .deb sha256 in debian/wanted.json) extracted to a private prefix; no shared host package state was changed. C++ driver g++-12 with the matching Debian binutils, OpenMPI 4.1.4 and zlib 1.2.13 headers/libraries.",
+ "package_versions": {
+  "binutils": "2.40-2",
+  "g++-12": "12.2.0-14+deb12u1",
+  "gcc-12": "12.2.0-14+deb12u1",
+  "libc6": "2.36-9+deb12u14",
+  "libc6-dev": "2.36-9+deb12u14",
+  "libopenmpi-dev": "4.1.4-3+b1",
+  "libopenmpi3": "4.1.4-3+b1",
+  "libstdc++-12-dev": "12.2.0-14+deb12u1",
+  "libstdc++6": "12.2.0-14+deb12u1",
+  "openmpi-bin": "4.1.4-3+b1",
+  "openmpi-common": "4.1.4-3",
+  "zlib1g": "1:1.2.13.dfsg-1",
+  "zlib1g-dev": "1:1.2.13.dfsg-1"
+ },
+ "recorded": [
+  {
+   "path": "/tmp/opencode/reQ8-ufDF-20261222/debian/debroot/usr/bin/g++-12",
+   "realpath": "/tmp/opencode/reQ8-ufDF-20261222/debian/debroot/usr/bin/x86_64-linux-gnu-g++-12",
+   "sha256": "dd91977c184e327710578363ad93ebb175c3a457b6236b874fd3911b7c055c65",
+   "size": 1305592,
+   "symlink": "x86_64-linux-gnu-g++-12"
+  },
+  {
+   "path": "/tmp/opencode/reQ8-ufDF-20261222/debian/debroot/usr/bin/gcc-12",
+   "realpath": "/tmp/opencode/reQ8-ufDF-20261222/debian/debroot/usr/bin/x86_64-linux-gnu-gcc-12",
+   "sha256": "75e997ec62297a6484f491bae28ab0ccb489daba23e398fd10fe68e9e6f0def8",
+   "size": 1301496,
+   "symlink": "x86_64-linux-gnu-gcc-12"
+  },
+  {
+   "path": "/tmp/opencode/reQ8-ufDF-20261222/debian/debroot/usr/bin/x86_64-linux-gnu-as",
+   "realpath": "/tmp/opencode/reQ8-ufDF-20261222/debian/debroot/usr/bin/x86_64-linux-gnu-as",
+   "sha256": "41fe4f5a03389ea5cf7c92d6753fa1ecc69b45b12534fd8713c53bba0e2d7e17",
+   "size": 918952
+  },
+  {
+   "path": "/tmp/opencode/reQ8-ufDF-20261222/debian/debroot/usr/bin/x86_64-linux-gnu-ld.bfd",
+   "realpath": "/tmp/opencode/reQ8-ufDF-20261222/debian/debroot/usr/bin/x86_64-linux-gnu-ld.bfd",
+   "sha256": "f6d71a1bcd45764550a42dfaa179bc43b63ee879ec6f875bfd39fca013515da7",
+   "size": 1336592
+  },
+  {
+   "path": "/tmp/opencode/reQ8-ufDF-20261222/debian/debroot/usr/include/zlib.h",
+   "realpath": "/tmp/opencode/reQ8-ufDF-20261222/debian/debroot/usr/include/zlib.h",
+   "sha256": "a980a0d104198a53cc220c51ab5856e5be901bec8a2d02e0ee79a8754219dfed",
+   "size": 97323
+  },
+  {
+   "path": "/tmp/opencode/reQ8-ufDF-20261222/debian/debroot/lib/x86_64-linux-gnu/libz.so.1",
+   "realpath": "/tmp/opencode/reQ8-ufDF-20261222/debian/debroot/lib/x86_64-linux-gnu/libz.so.1.2.13",
+   "sha256": "7e2a72b4c4b38c61e6962de6e3f4a5e9ae692e732c68deead10a7ce2135a7f68",
+   "size": 121280,
+   "symlink": "libz.so.1.2.13"
+  },
+  {
+   "path": "/tmp/opencode/reQ8-ufDF-20261222/debian/debroot/usr/lib/x86_64-linux-gnu/libmpi.so.40",
+   "realpath": "/tmp/opencode/reQ8-ufDF-20261222/debian/debroot/usr/lib/x86_64-linux-gnu/libmpi.so.40.30.4",
+   "sha256": "daaa3633ea55e6fbf2e3752230cd1fd2748c80e8bf5b360a0ca04f1a2572341b",
+   "size": 1229432,
+   "symlink": "libmpi.so.40.30.4"
+  },
+  {
+   "path": "/tmp/opencode/reQ8-ufDF-20261222/debian/debroot/usr/lib/x86_64-linux-gnu/libmpi_cxx.so.40",
+   "realpath": "/tmp/opencode/reQ8-ufDF-20261222/debian/debroot/usr/lib/x86_64-linux-gnu/libmpi_cxx.so.40.30.1",
+   "sha256": "222f8da99bdad0e4474b5584490fe5066f309127d32cf38994b08d156e3e70aa",
+   "size": 114488,
+   "symlink": "libmpi_cxx.so.40.30.1"
+  },
+  {
+   "path": "/tmp/opencode/reQ8-ufDF-20261222/debian/debroot/usr/lib/x86_64-linux-gnu/libopen-rte.so.40",
+   "realpath": "/tmp/opencode/reQ8-ufDF-20261222/debian/debroot/usr/lib/x86_64-linux-gnu/libopen-rte.so.40.30.2",
+   "sha256": "3b5f67be87b72ac309cb5cfec997dc173de4e24ff23739381e9d5d9673f0f7fa",
+   "size": 758464,
+   "symlink": "libopen-rte.so.40.30.2"
+  },
+  {
+   "path": "/tmp/opencode/reQ8-ufDF-20261222/debian/debroot/usr/lib/x86_64-linux-gnu/libopen-pal.so.40",
+   "realpath": "/tmp/opencode/reQ8-ufDF-20261222/debian/debroot/usr/lib/x86_64-linux-gnu/libopen-pal.so.40.30.2",
+   "sha256": "a2a7dd7fc7172788ca65d3a88169e7416ccd6b8bebd80e9c0015ab9c03808f33",
+   "size": 723704,
+   "symlink": "libopen-pal.so.40.30.2"
+  },
+  {
+   "path": "/tmp/opencode/reQ8-ufDF-20261222/debian/debroot/usr/bin/mpiexec.openmpi",
+   "realpath": "/tmp/opencode/reQ8-ufDF-20261222/debian/debroot/usr/bin/orterun",
+   "sha256": "d4ce4ad5941a28a82636322dbd79008f96757cfaa55fc397529161274d3994c6",
+   "size": 14744,
+   "symlink": "orterun"
+  }
+ ],
+ "schema": "ivanka.px.ray-donor-toolchain.v1"
+}

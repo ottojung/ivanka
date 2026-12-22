@@ -4,6 +4,7 @@ use std::collections::{HashMap, HashSet};
 mod evaluation;
 mod kmer;
 mod pair_shadow;
+mod parent;
 mod redundancy;
 mod report;
 mod selection;

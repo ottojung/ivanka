@@ -10,6 +10,8 @@ mod end_snv;
 mod end_snv_negatives;
 #[cfg(feature = "u-shadow-experiment")]
 mod pair_shadow;
+mod parent_share;
+mod parent_share_negatives;
 
 type Pair = (
     Vec<Vec<u8>>,

@@ -30,7 +30,7 @@ pub(crate) fn select_supported_contigs_with_kmers(
             no_extension_support += 1;
             continue;
         }
-        let (valid, shared, short_shadow, snv, unauditable, union_shadow) =
+        let (valid, shared, short_shadow, snv, unauditable, union_shadow, low) =
             super::evaluation::evaluate(&seq, support, &retained, &retained_support, sampled);
         #[cfg(feature = "guard-u-experiment")]
         let (shared, short_shadow, consult) = {
@@ -39,8 +39,8 @@ pub(crate) fn select_supported_contigs_with_kmers(
         };
         #[cfg(not(feature = "guard-u-experiment"))]
         let consult = union_shadow;
-        let redundant =
-            !is_seed && valid > 0 && !unauditable && (shared * 20 >= valid * 19 || short_shadow);
+        let shadow = shared * 20 >= valid * 19 || short_shadow || low;
+        let redundant = !is_seed && valid > 0 && !unauditable && shadow;
         let unexplained =
             super::pair_shadow::unexplained(redundant, consult, &seq, &retained, read_seqs);
         #[cfg(feature = "u-shadow-experiment")]

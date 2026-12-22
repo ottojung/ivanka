@@ -1,23 +1,24 @@
 use super::{rc, rolling_canonical_kmers};
 use std::collections::HashSet;
 
-pub(super) struct Extension {
-    pub(super) slot: usize,
-    pub(super) seq: Vec<u8>,
-    pub(super) gain: usize,
-    support: usize,
+/// A chosen extension: `(slot, sequence, distinct new k-mers, support)`.
+pub(super) type Extension = (usize, Vec<u8>, usize, usize);
+
+/// First exact occurrence of an intact old sequence in this orientation.
+pub(super) fn position(old: &[u8], seq: &[u8]) -> Option<usize> {
+    let size = old.len().max(1);
+    seq.windows(size)
+        .position(|w| w == old)
+        .filter(|_| seq.len() > old.len())
 }
 
 /// Keep the old orientation and require every old base to remain intact.
 pub(super) fn containing(old: &[u8], seq: &[u8]) -> Option<Vec<u8>> {
-    if seq.len() <= old.len() || old.is_empty() {
-        return None;
-    }
-    if seq.windows(old.len()).any(|w| w == old) {
+    if position(old, seq).is_some() {
         return Some(seq.to_vec());
     }
     let reversed = rc(seq);
-    (rc(&reversed) == seq && reversed.windows(old.len()).any(|w| w == old)).then_some(reversed)
+    (rc(&reversed) == seq && position(old, &reversed).is_some()).then_some(reversed)
 }
 
 pub(super) fn best(
@@ -35,17 +36,8 @@ pub(super) fn best(
                 .filter(|k| !represented.contains(k))
                 .collect::<HashSet<_>>()
                 .len();
-            if gain > 0
-                && best
-                    .as_ref()
-                    .is_none_or(|b| (gain, *support) > (b.gain, b.support))
-            {
-                best = Some(Extension {
-                    slot,
-                    seq,
-                    gain,
-                    support: *support,
-                });
+            if gain > 0 && best.as_ref().is_none_or(|b| (gain, *support) > (b.2, b.3)) {
+                best = Some((slot, seq, gain, *support));
             }
         }
     }

@@ -31,7 +31,9 @@ fn one_base_error_joins_the_cluster() {
 fn two_base_error_stays_apart() {
     let two = mutate_left(mutate_left(root(), 0, b'C'), 1, b'G');
     let keys: Vec<Key> = std::iter::repeat_n(root(), 5).chain([two]).collect();
+    let exact = summarize(keys.iter().copied());
     let tolerant = summarize_tolerant(keys.iter().copied());
+    assert_eq!((exact.distinct, exact.max_multiplicity), (2, 5));
     assert_eq!((tolerant.distinct, tolerant.max_multiplicity), (2, 5));
 }
 

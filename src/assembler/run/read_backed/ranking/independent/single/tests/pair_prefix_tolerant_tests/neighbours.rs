@@ -1,6 +1,6 @@
 use super::mutate_left;
 use super::pair_prefix::tolerant::summarize_tolerant;
-use super::pair_prefix::{key, Key};
+use super::pair_prefix::{key, summarize, Key};
 
 fn root() -> Key {
     ([b'A'; 20], 20, [b'B'; 20], 20)
@@ -13,7 +13,9 @@ fn mate_swap_shares_the_component() {
     };
     let forward = key(&pair(b"ACGT", b"TTTT"));
     let swapped = key(&pair(b"TTTT", b"ACGT"));
+    let exact = summarize([forward, swapped].into_iter());
     let tolerant = summarize_tolerant([forward, swapped].into_iter());
+    assert_eq!((exact.distinct, exact.max_multiplicity), (1, 2));
     assert_eq!((tolerant.distinct, tolerant.max_multiplicity), (1, 2));
 }
 

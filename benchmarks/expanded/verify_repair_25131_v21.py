@@ -151,19 +151,36 @@ def truth_kmer_index(truth, k=31):
 
 
 def map_to_truth(sequence, truth):
+    """Plurality canonical 31-mer offset in either orientation.
+
+    Returns (start, end) on the forward truth, or None when no 31-mer
+    anchors. Reverse-complement hits are transformed back to forward
+    truth coordinates, so the span is orientation-correct.
+    """
     index = truth_kmer_index(truth)
-    offsets = {}
+    reverse = truth_kmer_index(reverse_complement(truth))
+    forward_votes, reverse_votes = {}, {}
     k = 31
     for i in range(len(sequence) - k + 1):
         word = sequence[i:i + k]
         if set(word) - set("ACGT"):
             continue
-        for j in index.get(canonical(word), ()):
-            offsets[j - i] = offsets.get(j - i, 0) + 1
-    if not offsets:
+        key = canonical(word)
+        for j in index.get(key, ()):
+            forward_votes[j - i] = forward_votes.get(j - i, 0) + 1
+        for j in reverse.get(key, ()):
+            reverse_votes[j - i] = reverse_votes.get(j - i, 0) + 1
+    best_forward = max(forward_votes.values(), default=0)
+    best_reverse = max(reverse_votes.values(), default=0)
+    if not best_forward and not best_reverse:
         return None
-    offset = max(offsets, key=offsets.get)
-    return max(0, offset), min(len(truth), offset + len(sequence))
+    length = len(truth)
+    if best_forward >= best_reverse:
+        offset = max(forward_votes, key=forward_votes.get)
+        return max(0, offset), min(length, offset + len(sequence))
+    offset = max(reverse_votes, key=reverse_votes.get)
+    return (max(0, length - (offset + len(sequence))),
+            min(length, length - offset))
 
 
 def read_umi_counts(case):

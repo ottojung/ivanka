@@ -60,12 +60,14 @@ class HiddenExportTest(unittest.TestCase):
         with tempfile.TemporaryDirectory() as root:
             arm = Path(root) / "iva"
             arm.mkdir()
-            (arm / "case.json").write_text(json.dumps({"status": "failed"}))
-            self.assertEqual(hidden_export.arm_metrics(Path(root), "iva", None, None),
-                             {"status": "failed", "metrics": {}})
+            for outcome, status in (("assembler_failure", "failed"),
+                                    ("infrastructure_unavailable", "missing")):
+                (arm / "case.json").write_text(json.dumps({"outcome": outcome}))
+                self.assertEqual(hidden_export.arm_metrics(Path(root), "iva", None, None, {}),
+                                 {"status": status, "metrics": {}})
 
     def test_panel_names_samples_by_number_and_parses(self):
-        def fake(sample_dir, arm, aligner, scratch):
+        def fake(sample_dir, arm, aligner, scratch, missing):
             return {"status": "success",
                     "metrics": {"covered_alignment": "194", "peak_ram": 5}}
         with tempfile.TemporaryDirectory() as root:
@@ -80,6 +82,52 @@ class HiddenExportTest(unittest.TestCase):
         self.assertEqual(panel["synthetic"], [])
         self.assertEqual(sorted(panel["rows"][0]["arms"]), ["iva", "ivanka"])
         Panel.parse(panel)
+
+    def test_a_candidate_failure_fails_the_open_p0_gate(self):
+        ok = {"status": "success", "metrics": {"covered_alignment": "10"}}
+        panel = {"physical": ["H0001"], "synthetic": [], "rows": [
+            {"id": "H0001", "arms": {"ivanka": {"status": "failed", "metrics": {}}, "iva": ok}}]}
+        report = hidden_export.verdicts(panel)
+        self.assertFalse(report["gates"]["P0"]["done"])
+        panel["rows"][0]["arms"]["ivanka"] = {"status": "success",
+                                              "metrics": {"covered_alignment": "11"}}
+        self.assertTrue(hidden_export.verdicts(panel)["gates"]["P0"]["checks"][0]["done"])
+
+
+class OutcomeClassTest(unittest.TestCase):
+    def events(self, oom_kill):
+        return {"kernel_accounting": {"cgroup": {"memory.events": f"oom 0\noom_kill {oom_kill}\n"}}}
+
+    def test_intent_025_classes(self):
+        cls = hidden_run.outcome_class
+        self.assertEqual(cls({"status": "success"}), "measured")
+        self.assertEqual(cls({"status": "failed", "error": "observed_rss_limit"}), "assembler_failure")
+        self.assertEqual(cls({"status": "failed", "error": "wall_limit"}), "assembler_failure")
+        self.assertEqual(cls({"status": "failed", "exit_code": 137, **self.events(1)}),
+                         "assembler_failure")
+        self.assertEqual(cls({"status": "failed", "exit_code": 137, **self.events(0)}),
+                         "harness_fault")
+        self.assertEqual(cls({"status": "failed", "exit_code": 1, "error": "ValueError: x"}),
+                         "assembler_failure")
+        self.assertEqual(cls({"status": "failed", "exit_code": None,
+                              "error": "identity_lost", "guard_error": "identity_lost"}),
+                         "harness_fault")
+
+    def test_harness_faults_are_reissued_up_to_five_grants(self):
+        def grants(outcomes):
+            seen = iter(outcomes)
+
+            def grant(case_dir, dest, arm, image, timer, env, guard):
+                return {"arm": arm, "image": image, "status": "failed", "outcome": next(seen)}
+            return grant
+        with tempfile.TemporaryDirectory() as root:
+            case = hidden_run.run_arm(None, root, "iva", "img", None, None, None,
+                                      grant=grants(["harness_fault", "assembler_failure", "measured"]))
+            self.assertEqual((case["outcome"], case["counted_grant"]), ("assembler_failure", 2))
+            case = hidden_run.run_arm(None, root, "iva", "img", None, None, None,
+                                      grant=grants(["harness_fault"] * 6))
+            self.assertEqual(case["outcome"], "infrastructure_unavailable")
+            self.assertEqual(len(case["grants"]), 5)
 
 
 if __name__ == "__main__":

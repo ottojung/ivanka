@@ -8,7 +8,7 @@ not a cohort measurement and grants no authority to promote an image.
 
 - Machine-readable request:
   [`oci-admission-request.json`](oci-admission-request.json), sha256
-  `76fde9afc51ade9edaa18b3dcdde7bbe1eba13fea7d4330be1ea9b4262adeceb`.
+  `aff25de73a0bc5ef06c5a73fd113a5498d7f67eb5ce6ea56395a5b32996e0d71`.
 - This packet supersedes the 2026-12-14 request, whose JSON was
   `18d8accee1d66a8a64d99ea120736af5727295a2874749b8675a1d50de06ea14`.
   The reason is a real contradiction, not a refresh: that packet named the

@@ -38,7 +38,7 @@
    "copy_overlay"
   ]
  },
- "at_utc": "2026-12-22T20:20Z",
+ "at_utc": "2026-12-22T20:12Z",
  "attempted": false,
  "donor_reconstruction": {
   "base_image": "da795bbdbfbdd3c735c59d0ee008dae1781c68268b24298235e6b2cfe50a23ad",
@@ -53,7 +53,7 @@
   "historical_elf_reason": "the preserved ELF at the frozen-ten attestation contains no libz soname and no gzopen/gzread/inflate strings (re-checked read-only) and needs OpenMPI 4 libmpi_cxx.so.40; a donor carrying it cannot consume gzipped cohort FASTQ",
   "historical_no_zlib_elf_sha256": "3e93abc529fc9120cfbf97459049b8d0ac6794bc60918862cf61a85d1b5fbd86",
   "historical_pilot_receipt_sha256": "1c8d41e529da25bb3ab6eb2ae50829f8884977a37e9bde5ca3ead8798ae1559a",
-  "recorded_at_build": true,
+  "identity_recording_rule": "recorded at build; never predeclared",
   "steps": [
    "verify the frozen parent by image ID and manifest digest",
    "verify the source-built zlib-enabled Ray ELF and its build log by SHA-256 and size",

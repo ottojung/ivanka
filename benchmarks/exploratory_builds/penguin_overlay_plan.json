@@ -1,0 +1,123 @@
+{
+  "adapter": {
+    "branch": "bench/frozen-8458f9e5-penguin-20261123",
+    "commands_sha256": "85102451b3e10f312c31fb2a6c64b7020bac28fa5e255c9007b4e0a61f6395e1",
+    "commit": "8e7c55a3ebcaa4584cb09b1ac743bb5320bd1257",
+    "denovo_sha256": "4dd00768d2954345d1e52aeda04ab09b6d3b9a8ad30903c396833ed81ad86def",
+    "recipe": "Containerfile.assembler-bench",
+    "recipe_sha256": "a25d7b9d99e8502f0ca492855bcb1a509511ccdd166bad8f20d0603018b239ad"
+  },
+  "build": {
+    "command_template": [
+      "python",
+      "-m",
+      "assembler_bench.exploratory_runtime.cli",
+      "--registry",
+      "{REGISTRY_PATH}",
+      "--baseline",
+      "/workspace/ivanka-exploratory-ten-20261121/budget-baseline.json",
+      "--tool",
+      "penguin",
+      "--mode",
+      "build",
+      "--",
+      "podman",
+      "build",
+      "--pull=never",
+      "--network=none",
+      "--file",
+      "{OVERLAY_CONTAINERFILE}",
+      "--tag",
+      "{IMAGE_TAG}",
+      "--build-arg",
+      "PARENT_IMAGE={PARENT_IMAGE_REF}",
+      "--build-arg",
+      "MICALL_BASE_COMMIT=8458f9e5d34c39a6694b1fb6a40e055d7ce89553",
+      "--build-arg",
+      "MICALL_SOURCE_COMMIT=8e7c55a3ebcaa4584cb09b1ac743bb5320bd1257",
+      "--build-arg",
+      "TOOL_SOURCE_COMMIT=ac83d8fa2fd315738afe675609a3dea05837cfea",
+      "--build-arg",
+      "TOOL_BINARY_SHA256=a175c7af8bed75b9add8229b30ee57380eaa4ffb67e351a8f5e91e43584bec0a",
+      "--build-arg",
+      "ADAPTER_COMMANDS_SHA256=85102451b3e10f312c31fb2a6c64b7020bac28fa5e255c9007b4e0a61f6395e1",
+      "--build-arg",
+      "ADAPTER_DENOVO_SHA256=4dd00768d2954345d1e52aeda04ab09b6d3b9a8ad30903c396833ed81ad86def",
+      "--build-arg",
+      "PARENT_IMAGE_SHA256=458ff3d095ecf7db1b3622b56dafb9eec0947f2c3e567fcc3da3ea69f7dba924",
+      "--build-arg",
+      "PARENT_IMAGE_RECEIPT_SHA256=5ab7651c768aa29da9346cd5fa51a89d5d14ff757fbdff23e16eefbf6e7af7c1",
+      "{BUILD_CONTEXT}"
+    ],
+    "image_tag": "localhost/ivanka-exploratory-penguin:overlay-458ff3d095ec-8e7c55a3",
+    "launcher": "assembler_bench.exploratory_runtime.cli",
+    "mode": "build",
+    "required_placeholders": [
+      "BUILD_CONTEXT",
+      "IMAGE_TAG",
+      "OVERLAY_CONTAINERFILE",
+      "PARENT_IMAGE_REF",
+      "REGISTRY_PATH"
+    ]
+  },
+  "containerfile": {
+    "path": "docs/bench/px-penguin-overlay-20261222/Containerfile.penguin-overlay",
+    "sha256": "4374018016500b43d9bf717933dd968581b6527db9899eec839857c49e021ab0"
+  },
+  "frozen": {
+    "parent_image": "da795bbdbfbdd3c735c59d0ee008dae1781c68268b24298235e6b2cfe50a23ad",
+    "seven_manifest_sha256": "9db6e1b569b17aed8b7e96abea495b09374e609478834371e2943b16df36884f",
+    "upstream_master": "8458f9e5d34c39a6694b1fb6a40e055d7ce89553"
+  },
+  "native_binary_sha256": "a175c7af8bed75b9add8229b30ee57380eaa4ffb67e351a8f5e91e43584bec0a",
+  "nonqualifying": true,
+  "parent": {
+    "image_receipt_sha256": "5ab7651c768aa29da9346cd5fa51a89d5d14ff757fbdff23e16eefbf6e7af7c1",
+    "image_sha256": "458ff3d095ecf7db1b3622b56dafb9eec0947f2c3e567fcc3da3ea69f7dba924",
+    "image_tag": "localhost/ivanka-exploratory-penguin:frozen-8458f9e5-8e7c55a3",
+    "manifest_digest": "sha256:17e26881dbdd37d962b5b9d69aa223b716e7d4f473588b60fc5a8ee82154375c",
+    "registry_sha256": "b585f4487de4021157d3ac5482ae5ee22a29b26d5a533bf58e60eecad99ab3e4"
+  },
+  "qualifying": false,
+  "receipt": {
+    "in_image_suffixes": {
+      "adapter_commands": "/micall/core/benchmark_assembler.py",
+      "adapter_denovo": "/micall/core/denovo.py"
+    },
+    "promotion": "image-pinned only; nonqualifying",
+    "required_labels": {
+      "org.opencontainers.image.revision": "8e7c55a3ebcaa4584cb09b1ac743bb5320bd1257",
+      "org.opencontainers.image.source": "https://github.com/ottojung/MiCall",
+      "org.ottojung.exploratory.parent-image": "458ff3d095ecf7db1b3622b56dafb9eec0947f2c3e567fcc3da3ea69f7dba924",
+      "org.ottojung.exploratory.parent-image-receipt-sha256": "5ab7651c768aa29da9346cd5fa51a89d5d14ff757fbdff23e16eefbf6e7af7c1",
+      "org.ottojung.exploratory.tool-binary-sha256": "a175c7af8bed75b9add8229b30ee57380eaa4ffb67e351a8f5e91e43584bec0a",
+      "org.ottojung.exploratory.tool-source-commit": "ac83d8fa2fd315738afe675609a3dea05837cfea",
+      "org.ottojung.micall.assembler": "penguin",
+      "org.ottojung.micall.frozen-upstream-master": "8458f9e5d34c39a6694b1fb6a40e055d7ce89553",
+      "org.ottojung.micall.integration-mode": "single-assembler-frozen-clinical"
+    },
+    "required_parent_fields": {
+      "parent_image_receipt_sha256": "5ab7651c768aa29da9346cd5fa51a89d5d14ff757fbdff23e16eefbf6e7af7c1",
+      "parent_image_sha256": "458ff3d095ecf7db1b3622b56dafb9eec0947f2c3e567fcc3da3ea69f7dba924"
+    },
+    "schema": "ivanka.exploratory.image.receipt.v1"
+  },
+  "reference_blind": true,
+  "rollback": {
+    "active_registry": "unchanged: this path never activates a registry",
+    "grant": "the eventual PX-ADMIT and STOP belong to the grant owner; this path neither arms nor retires them",
+    "new_image": "on failure or abandonment remove only {IMAGE_TAG} after proving no container, lease or registry row references it; keep the parent and its layers",
+    "parent_image": "read-only; never remove, retag or rewrite 458ff3d095ecf7db1b3622b56dafb9eec0947f2c3e567fcc3da3ea69f7dba924",
+    "parent_receipt": "immutable; never rewrite 5ab7651c768aa29da9346cd5fa51a89d5d14ff757fbdff23e16eefbf6e7af7c1",
+    "receipts": "keep the build log and any verified observation under the agent evidence directory; never write a receipt for an unverified image"
+  },
+  "schema": "ivanka.exploratory.penguin-overlay-plan.v1",
+  "source": {
+    "commit": "ac83d8fa2fd315738afe675609a3dea05837cfea",
+    "license": "GPL-3.0",
+    "license_path": "LICENCE.md",
+    "license_sha256": "589ed823e9a84c56feb95ac58e7cf384626b9cbf4fda2a907bc36e103de1bad2",
+    "repo": "https://github.com/soedinglab/plass"
+  },
+  "tool": "penguin"
+}

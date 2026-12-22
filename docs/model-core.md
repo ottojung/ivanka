@@ -131,7 +131,20 @@ realistic ones, mostly contaminant and low-depth pieces. A floor of 10% of
 the explained pairs per contig cut the realistic count to 134 but lost
 more on 8% mixture components than it saved, so it is off. Every extra
 contig costs MiCall RAM and time downstream, so step 3 waits until the
-contig price is checked against those measured costs. Since the model
+contig price is checked against those measured costs.
+
+The losses show a limit of any read likelihood. On minority_30pct seed 4
+the candidates hold the true majority strain and two recombinants of the
+two strains that switch at complementary places. The two recombinants
+explain every read pair as well as the true strains would, because a pair
+spans only about 500 bases and sees no phase switch farther apart than
+that; the likelihood therefore prefers them over the true majority plus
+one recombinant, while the benchmark's exclusive truth score prefers the
+true strain. Reads cannot settle phase beyond the fragment length, so the
+model needs an explicit rule for it, such as preferring the candidate that
+best explains the reads on its own and conditioning later choices on it.
+
+Since the model
 picks from the same pool and only matches the stages, better output has to
 come from better candidates, which points at the generators of step 4.
 

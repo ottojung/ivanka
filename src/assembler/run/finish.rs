@@ -33,7 +33,7 @@ pub(super) fn write(
     // pool, selection, residual/rescue appends and native fragments), so
     // no pool entry or selected contig can carry a composite this reaches.
     audit::phase_split(&mut contigs, &mut counts, &reads, protected);
-    let pool = reservoir::prepare(standard, &contigs, &counts);
+    let pool = reservoir::extend(reservoir::prepare(standard, &contigs, &counts), &residual);
     let extra = (residual, rescue);
     let (mut contigs, audit) = sequence::select(contigs, counts, max, protected, &reads, extra);
     let count = reservoir::finish(

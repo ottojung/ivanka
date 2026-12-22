@@ -25,3 +25,21 @@ fn merge_keeps_only_novel_sequence() {
     assert_eq!(contigs.len(), 3);
     assert_eq!(support, vec![10, 8, 7]);
 }
+
+#[cfg(feature = "haplotype-owner-experiment")]
+#[test]
+fn merge_tests_each_owner_not_the_union() {
+    // Two contigs together cover split; neither covers it alone.
+    let a = haplotype(1, 600);
+    let b = haplotype(2, 600);
+    let mut split = a[..200].to_vec();
+    split.extend_from_slice(&b[..200]);
+    split.extend(haplotype(3, 100));
+    let all = reads(vec![]);
+    let mut contigs = vec![a, b];
+    let mut support = vec![10, 10];
+    let added = novel(&all, &mut contigs, &mut support, vec![split], vec![9]);
+    assert_eq!(added, 1);
+    assert_eq!(contigs.len(), 3);
+    assert_eq!(support, vec![10, 10, 9]);
+}

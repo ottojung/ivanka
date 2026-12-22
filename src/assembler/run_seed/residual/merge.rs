@@ -20,6 +20,12 @@ pub(super) fn novel(
     fresh: Vec<Vec<u8>>,
     fresh_support: Vec<usize>,
 ) -> usize {
+    #[cfg(feature = "haplotype-owner-experiment")]
+    let mut known: Vec<HashSet<u64>> = contigs
+        .iter()
+        .map(|c| rolling_canonical_kmers(c).collect())
+        .collect();
+    #[cfg(not(feature = "haplotype-owner-experiment"))]
     let mut known: HashSet<u64> = contigs
         .iter()
         .flat_map(|c| rolling_canonical_kmers(c))
@@ -30,9 +36,16 @@ pub(super) fn novel(
             continue;
         }
         let keys: HashSet<u64> = rolling_canonical_kmers(&seq).collect();
-        if keys.difference(&known).count() >= MIN_NOVEL_KMERS
-            && !super::mosaic::reject(reads, contigs, &seq)
-        {
+        #[cfg(feature = "haplotype-owner-experiment")]
+        let novel_kmers = known
+            .iter()
+            .all(|c| keys.difference(c).count() >= MIN_NOVEL_KMERS);
+        #[cfg(not(feature = "haplotype-owner-experiment"))]
+        let novel_kmers = keys.difference(&known).count() >= MIN_NOVEL_KMERS;
+        if novel_kmers && !super::mosaic::reject(reads, contigs, &seq) {
+            #[cfg(feature = "haplotype-owner-experiment")]
+            known.push(keys);
+            #[cfg(not(feature = "haplotype-owner-experiment"))]
             known.extend(keys);
             contigs.push(seq);
             support.push(count);

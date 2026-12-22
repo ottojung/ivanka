@@ -40,3 +40,16 @@ fn strong_replacement_can_discard_established_path() {
     masks.extend(vec![0; 30]);
     assert_eq!(choose(&seqs, &[true; 3], &masks), Some((1, 2)));
 }
+
+#[test]
+fn replacement_that_discards_established_pairs() {
+    let seqs = vec![vec![b'A'; 1000], vec![b'C'; 1000], vec![b'T'; 1000]];
+    let hist = [(1u16, 1), (2, 5), (3, 11), (4, 11), (6, 10), (7, 12)];
+    let masks: Vec<u16> = hist.iter().flat_map(|&(m, n)| vec![m; n]).collect();
+    let expected = if cfg!(feature = "haplotype-owner-experiment") {
+        (0, 2)
+    } else {
+        (1, 2)
+    };
+    assert_eq!(choose(&seqs, &[true; 3], &masks), Some(expected));
+}

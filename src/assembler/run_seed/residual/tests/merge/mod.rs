@@ -1,5 +1,8 @@
-use super::helpers::{haplotype, pair, reads};
-use super::novel;
+pub(super) use super::helpers::{haplotype, pair, reads};
+pub(super) use super::novel;
+pub(super) use super::redundant;
+
+mod admission;
 
 #[test]
 fn merge_keeps_only_novel_sequence() {

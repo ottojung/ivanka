@@ -1,6 +1,14 @@
 use super::support;
 use std::collections::BTreeMap;
 
+// The source is only a seed pre-screen: the generated residual path must later
+// explain 90% of placed pairs, so a lower union floor only widens the ranked
+// source set; the 5% novelty floor stays because it is the residual evidence.
+#[cfg(feature = "residual-wide-source-admission-experiment")]
+const UNION_PERCENT: usize = 50;
+#[cfg(not(feature = "residual-wide-source-admission-experiment"))]
+const UNION_PERCENT: usize = 85;
+
 pub(super) fn choose(
     seqs: &[Vec<u8>],
     eligible: &[bool],
@@ -26,22 +34,20 @@ pub(super) fn choose(
     let hist: Vec<_> = hist.into_iter().collect();
     // The seed source only pre-screens: the residual path itself must later
     // explain 90% of placed pairs, so the source may explain somewhat less.
-    let alt = (1..seqs.len())
-        .filter(|&i| {
-            eligible[i]
-                && seqs[i].len().min(seqs[0].len()) * 5 >= seqs[i].len().max(seqs[0].len()) * 4
-        })
-        .filter_map(|i| {
-            let f = support::fit(&hist, 0, i);
-            (f.union * 100 >= placed * 85 && f.novel * 100 >= placed * 5).then_some((
-                f.novel,
-                f.union,
-                std::cmp::Reverse(i),
-            ))
-        })
-        .max()?
-        .2
-         .0;
+    let alt =
+        (1..seqs.len())
+            .filter(|&i| {
+                eligible[i]
+                    && seqs[i].len().min(seqs[0].len()) * 5 >= seqs[i].len().max(seqs[0].len()) * 4
+            })
+            .filter_map(|i| {
+                let f = support::fit(&hist, 0, i);
+                (f.union * 100 >= placed * UNION_PERCENT && f.novel * 100 >= placed * 5)
+                    .then_some((f.novel, f.union, std::cmp::Reverse(i)))
+            })
+            .max()?
+            .2
+             .0;
     let mut scaffolds: Vec<_> = (0..seqs.len())
         .filter(|&i| eligible[i] && counts[i] * 100 >= counts[0] * 95)
         .collect();

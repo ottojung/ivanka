@@ -9,7 +9,15 @@ from .errors import GuardExceeded
 CID = re.compile(r"[0-9a-f]{64}\Z")
 
 
-def command(argv, env, timeout=15):
+# A read-only podman query waits behind the store lock while another arm
+# creates or removes a container. On a slow (USB HDD) graphroot one create
+# holds that lock for tens of seconds, so a 15 s query aborted healthy arms
+# at bind ("startup_failure"). Queries never signal anything; the arm's own
+# wall deadline and the watchdog's bind grace still bound every wait.
+PODMAN_QUERY_TIMEOUT = 120
+
+
+def command(argv, env, timeout=PODMAN_QUERY_TIMEOUT):
     return subprocess.run(argv, env=env, check=True, capture_output=True,
                           text=True, timeout=timeout).stdout.strip()
 

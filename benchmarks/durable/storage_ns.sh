@@ -27,6 +27,8 @@ case "${IVANKA_STORAGE_NS:-}" in
   "")
     export IVANKA_STORAGE_CONF="$CONF"
     export IVANKA_STORAGE_HOST="${XDG_RUNTIME_DIR:-/run/user/$(id -u)}/ivanka-storage-ns-host"
+    IVANKA_GPG_SOCKETDIR=$(gpgconf --list-dirs socketdir 2>/dev/null || true)
+    export IVANKA_GPG_SOCKETDIR
     IVANKA_STORAGE_NS=user exec podman unshare "$0" "$@" ;;
   user)
     IVANKA_STORAGE_NS=mount exec unshare --mount --propagation private "$0" "$@" ;;
@@ -59,4 +61,16 @@ for prefix in git@github.com: ssh://git@github.com/; do
   n=$((n + 1))
 done
 export GIT_CONFIG_COUNT=$n
+# GnuPG picks its socket directory by uid; as uid 0 it falls back to the home
+# directory. Redirect files there lead it to the user's running agent and
+# keyboxd (the user's own processes keep using their usual sockets).
+gpghome=${GNUPGHOME:-${HOME:-}/.gnupg}
+if [ -n "${IVANKA_GPG_SOCKETDIR:-}" ] && [ -d "$gpghome" ] && [ "$IVANKA_GPG_SOCKETDIR" != "$gpghome" ]; then
+  for sock in S.gpg-agent S.keyboxd; do
+    want=$(printf '%%Assuan%%\nsocket=%s/%s\n' "$IVANKA_GPG_SOCKETDIR" "$sock")
+    if [ -S "$IVANKA_GPG_SOCKETDIR/$sock" ] && [ ! -S "$gpghome/$sock" ] && [ "$(cat "$gpghome/$sock" 2>/dev/null)" != "$want" ]; then
+      printf '%s\n' "$want" > "$gpghome/$sock.tmp" && mv "$gpghome/$sock.tmp" "$gpghome/$sock"
+    fi
+  done
+fi
 exec "$@"

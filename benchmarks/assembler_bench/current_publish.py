@@ -383,6 +383,26 @@ def update(site,synth,physical,data,runner,attestation,images,physical_witness,p
         generated = uncovered.migrate(generated, evidence=evidence)
     if archive_read_metrics is not None:
         archive_read_metrics.apply(generated)
+    stores=(exact_likelihood_cache,kmer_support_cache,abundance_likelihood_cache,
+            continuity_support_cache,paired_consistency_cache,paired_consistency_v3_cache)
+    if any(store is not None for store in stores):
+        # A cache entry that is no longer on this machine keeps the exact
+        # proof already published for the same binding.
+        from .exact_likelihood import KEY as NLL_KEY, Published, published_proofs
+        from .abundance_likelihood import KEY as MLE_KEY
+        from .kmer_support import KEY as KMER_KEY
+        from .continuity_support import KEY as CONTINUITY_KEY
+        from .paired_consistency import KEY as PAIRED_KEY, V3_KEY as PAIRED_V3_KEY
+        prior=run_storage.read(site)
+        def carried(store,key):
+            return None if store is None else Published(store,published_proofs(prior,key))
+        exact_likelihood_cache=carried(exact_likelihood_cache,NLL_KEY)
+        kmer_support_cache=carried(kmer_support_cache,KMER_KEY)
+        abundance_likelihood_cache=carried(abundance_likelihood_cache,MLE_KEY)
+        continuity_support_cache=carried(continuity_support_cache,CONTINUITY_KEY)
+        paired_consistency_cache=carried(paired_consistency_cache,PAIRED_KEY)
+        paired_consistency_v3_cache=carried(paired_consistency_v3_cache,PAIRED_V3_KEY)
+        del prior
     if exact_likelihood_cache is not None:
         from .exact_likelihood import apply
         apply(generated,exact_likelihood_cache)

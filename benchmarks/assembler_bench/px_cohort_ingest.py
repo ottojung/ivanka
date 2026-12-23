@@ -419,6 +419,7 @@ def _case(root, name, receipt, assembler, real_data, bindings=None,
     tool = receipt.get("tool_id")
     if tool != assembler["id"]:
         raise ValueError("PX case receipt tool mismatch")
+    provenance = assembler.get("provenance", assembler)
     if not provenance_matches(receipt, assembler):
         raise ValueError("PX case provenance differs from registry")
     if receipt.get("schema") != CASE_SCHEMA or receipt.get("terminal") is not True:

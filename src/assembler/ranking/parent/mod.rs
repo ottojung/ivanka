@@ -31,6 +31,8 @@ pub(super) fn low_share(
         if shared > best_shared {
             best_shared = shared;
             parent_support = prior;
+        } else if shared == best_shared {
+            parent_support = parent_support.max(prior);
         }
     }
     let union = retained

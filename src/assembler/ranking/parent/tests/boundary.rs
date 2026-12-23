@@ -1,4 +1,4 @@
-use super::helpers::{near_child, sampled};
+use super::helpers::{near_child, path, sampled};
 use super::*;
 
 #[cfg(feature = "parent-share-experiment")]
@@ -39,4 +39,15 @@ fn sampled_unique_content_and_empty_sample_fail_open() {
         &s
     ));
     assert!(!low_share(&child, 5, &[parent], &[100], &HashMap::new()));
+}
+
+#[cfg(feature = "parent-share-experiment")]
+#[test]
+fn parent_support_is_the_maximum_among_best_explaining_parents() {
+    let child = path(50, 570);
+    let low = child[..540].to_vec();
+    let mut high = child[..540].to_vec();
+    high.extend(path(51, 360));
+    let s = sampled(&child[..540]);
+    assert!(low_share(&child, 14, &[low, high], &[70, 100], &s));
 }

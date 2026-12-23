@@ -15,6 +15,10 @@
 #                                       host's /workspace/NAME over
 #                                       /workspace/NAME when it exists, for
 #                                       data that must sit on the fast disk)
+#   ro=REL:/SOURCE                     (optional, repeatable: show the real
+#                                       directory SOURCE, read-only, at
+#                                       /workspace/REL; for inputs kept on
+#                                       another disk, such as the backup)
 # IVANKA_STORAGE_FAST=REL[:REL...]       (optional: paths relative to the root,
 #                                       which may be nested, that this one run
 #                                       needs from the host's /workspace; both
@@ -59,6 +63,18 @@ bad_rel() {
   case "/$1/" in //|*/../*|*/./*|*//*) return 0 ;; esac
   return 1
 }
+sed -n 's/^ro=//p' "$CONF" | while IFS= read -r entry; do
+  rel=${entry%%:*}; src=${entry#*:}
+  if [ "$rel" = "$entry" ] || bad_rel "$rel"; then echo "storage_ns: bad ro entry $entry" >&2; exit 2; fi
+  case "$src" in /*) ;; *) echo "storage_ns: ro source must be absolute: $entry" >&2; exit 2 ;; esac
+  if [ ! -d "$src" ] || [ "$(readlink -f -- "$src")" != "$src" ]; then
+    echo "storage_ns: ro source $src must be a real directory" >&2; exit 2
+  fi
+  if [ -L "/workspace/$rel" ]; then echo "storage_ns: /workspace/$rel is a link" >&2; exit 2; fi
+  mkdir -p "/workspace/$rel"
+  mount --bind "$src" "/workspace/$rel"
+  mount -o remount,bind,ro "/workspace/$rel"
+done || exit 2
 old_ifs=$IFS; IFS=:
 for rel in ${IVANKA_STORAGE_FAST:-}; do
   IFS=$old_ifs

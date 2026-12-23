@@ -22,11 +22,11 @@ impl Sketch {
         }
     }
     fn positions(&self, k: u64) -> (usize, usize) {
+        // One mix feeds both rows: the mask is at most 2^20 - 1, so the low
+        // and high 32-bit halves address disjoint, independently mixed bits.
         let mask = self.first.len() - 1;
-        (
-            mix(k) as usize & mask,
-            mix(k ^ 0x9e3779b97f4a7c15) as usize & mask,
-        )
+        let h = mix(k);
+        (h as usize & mask, (h >> 32) as usize & mask)
     }
     pub(super) fn add(&mut self, k: u64) {
         let (a, b) = self.positions(k);

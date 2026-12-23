@@ -31,7 +31,7 @@ from benchmarks.durable.wasm import valuation_module
 HERE = os.path.dirname(os.path.abspath(__file__))
 BACKUP = "/workspace-old/mount-backup"
 REMOTE = "https://github.com/ottojung/ivanka.git"
-STATE = os.path.expanduser("~/.local/state/ivanka-durable")
+STATE = os.environ.get("IVANKA_DURABLE_STATE", os.path.expanduser("~/.local/state/ivanka-durable"))
 NOTICE = "JANISE_NOTISE.md"
 KINDS = ("backup", "git", "git-main")
 

@@ -29,6 +29,8 @@ const MIN_IDENTITY_PCT: usize = 99;
 const MIN_WITNESS: usize = 5;
 /// Exact seed length for diagonal anchoring.
 const K: usize = 31;
+/// A join must extend the longer piece by at least this much.
+const MIN_EXTENSION: usize = 200;
 /// At most this many joined contigs are appended.
 const MAX_JOINS: usize = 2;
 

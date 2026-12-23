@@ -38,6 +38,10 @@ pub(super) fn entry(seq: Vec<u8>) -> (String, Vec<u8>) {
     (format!(">t len={}", seq.len()), seq)
 }
 
+pub(super) fn cat(parts: &[&[u8]]) -> Vec<u8> {
+    parts.concat()
+}
+
 /// Two collinear pieces of a 4000-base haplotype overlapping by 1000.
 pub(super) fn pieces(truth: &[u8]) -> (Vec<u8>, Vec<u8>) {
     (truth[..2500].to_vec(), truth[1500..].to_vec())

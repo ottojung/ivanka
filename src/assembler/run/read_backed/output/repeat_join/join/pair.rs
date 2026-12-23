@@ -33,5 +33,6 @@ pub(super) fn candidate(x: &[u8], y: &[u8], others: &[&[u8]]) -> Option<Vec<u8>>
         return None;
     }
     let joined = merge(&xs, &ys, &ov);
-    (joined.len() > ov.len + super::MIN_OVERLAP).then_some(joined)
+    let longest = xs.len().max(ys.len());
+    (joined.len() > longest + super::MIN_EXTENSION).then_some(joined)
 }

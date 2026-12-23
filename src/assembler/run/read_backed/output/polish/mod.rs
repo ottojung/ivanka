@@ -4,6 +4,8 @@ mod consensus;
 mod extend;
 mod nest;
 mod select;
+#[cfg(feature = "terminal-extension-witness-experiment")]
+mod terminal_extension;
 #[cfg(test)]
 mod tests;
 
@@ -24,6 +26,8 @@ pub(in super::super) fn polish(entries: &mut [Entry], reads: &Reads) {
         }
     }
     nest::nest(entries, dominant);
+    #[cfg(feature = "terminal-extension-witness-experiment")]
+    terminal_extension::terminal_trim(entries, reads);
 }
 
 /// Complete one entry's ends from unanimous read overhangs, then keep it

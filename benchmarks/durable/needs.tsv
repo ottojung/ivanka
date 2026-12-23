@@ -27,4 +27,43 @@
 /workspace/p0-observed-fragments-physical198-20261130T2124Z	backup	-
 /workspace/ivanka-claude-20261212/calib024	backup	-
 /workspace/ivanka-claude-20261212/harness-cf9-next	backup	-
-/workspace/ivanka-podman-overlay-20261103	backup	-	min_free_gb=25
+# not restorable from the backup (rootless podman files are unreadable there):
+# /workspace/ivanka-podman-overlay-20261103	backup	-	min_free_gb=25
+/workspace/micall-frozen-seven-20261117/bench-ci-venv	backup	-
+/workspace/micall-frozen-seven-20261117/cap-40m-4gb	backup	-
+/workspace/micall-frozen-seven-20261117/comparator-services/neutral_bench_publish_branch_service.py	backup	-
+/workspace/micall-frozen-seven-20261117/comparator-services/neutral_bench_publish_service.sh	backup	-
+/workspace/micall-frozen-seven-20261117/comparator_site_464_service.sh	backup	-
+/workspace/micall-frozen-seven-20261117/memory_observer_service.sh	backup	-
+/workspace/micall-frozen-seven-20261117/synthetic464_current_service.sh	backup	-
+/workspace/micall-frozen-seven-20261117/synthetic464_memory_safe_resume.sh	backup	-
+/workspace/micall-frozen-seven-20261117/comparator-first-controller.sha	backup	-
+/workspace/micall-frozen-seven-20261117/minimal-images.json	backup	-
+/workspace/micall-frozen-seven-20261117/minimal-images-attestation-v2.json	backup	-
+/workspace/micall-frozen-seven-20261117/minimal-roots.json	backup	-
+/workspace/micall-frozen-seven-20261117/physical-input-pairs-witness.json	backup	-
+/workspace/micall-frozen-seven-20261117/physical198-input-attestation.json	backup	-
+/workspace/micall-frozen-seven-20261117/phase-real198	backup	-
+/workspace/micall-frozen-seven-20261117/phase-real198-memory-retries	backup	-
+/workspace/micall-frozen-seven-20261117/phase-synthetic464	backup	-
+/workspace/micall-frozen-seven-20261117/service-runtime/read-metrics-worker-args.sh	backup	-
+/workspace/micall-frozen-seven-20261117/service-runtime/archive-registry-0671bbfc55535207d5dd153127316c9dad028e573d01094972bbb81504b8a847.json	backup	-	pin=.:0671bbfc55535207d5dd153127316c9dad028e573d01094972bbb81504b8a847
+/workspace/micall-frozen-seven-20261117/service-runtime/px-source-a391f63	git	a391f63872c10e254d8ef678d9ffbebf3186e0f6
+/workspace/micall-frozen-seven-20261117/service-runtime/px-source-46ac15ae	git	46ac15aeb25969638f8382c530676de76f5b9beb
+/workspace/ivanka-claude-20261217/svc-src	git	3639b61cdd6ffd0e34f7ad9f9e27fb6deeac8bca
+/workspace/YCFluvWKhAem0xYTtXHk3v-r001-publication-registry-20261130.json	backup	-
+/workspace/ivanka-continuation-20261210T031002Z	backup	-
+/workspace/ivanka-exact-final-likelihood-cache-20261207	backup	-
+/workspace/ivanka-final-consensus-metrics-cache-20261204	backup	-
+/workspace/ivanka-liveness-20261204T1854Z	backup	-
+/workspace/ivanka-read-support-production-20261208	backup	-
+/workspace/ivanka-synthetic-abundance15-464-20261117	backup	-
+/workspace/ivanka-exploratory-ten-20261121/storage.conf	backup	-
+/workspace/ivanka-exploratory-ten-20261121/budget-baseline.json	backup	-
+/workspace/ivanka-exploratory-ten-20261121/handoff	backup	-
+/workspace/ivanka-exploratory-ten-20261121/private-frozen-ten-pilot-registry-20gib-20261124.json	backup	-
+/workspace/ivanka-exploratory-ten-20261121/receipts	backup	-
+/workspace/ivanka-final-uncovered-migration-20261201/extended-refresh	backup	-
+/workspace/ivanka-final-uncovered-migration-20261201/extended-refresh-test.json	backup	-	pin=.:a7a1b1374650be8938fb859ceceff5f8889d26ff63b0abdddd7f2113e00cbe7a
+/workspace/ivanka-final-uncovered-migration-20261201/original-seven-uncovered-registry.json	backup	-	pin=.:08e8a033962a8c5638a8bfae8aabf30ad7e9d4077edb83e0b40dc7aec2843c25
+/workspace/p2-current-exact-registry-20261201T1806Z/registry.json	backup	-	pin=.:d31dfdb011fbfb779fd9bd780bc2a2c6eab407cf22240a1fd3e072d339064679

@@ -15,6 +15,10 @@
 #                                       host's /workspace/NAME over
 #                                       /workspace/NAME when it exists, for
 #                                       data that must sit on the fast disk)
+# IVANKA_STORAGE_FAST=REL[:REL...]       (optional: paths relative to the root,
+#                                       which may be nested, that this one run
+#                                       needs from the host's /workspace; both
+#                                       directories must exist, else it fails)
 # Usage: storage_ns.sh COMMAND [ARGS...]
 #
 # It enters the rootless-podman user namespace (podman unshare), so podman
@@ -51,6 +55,21 @@ for name in $(sed -n 's/^fast=//p' "$CONF"); do
     mount --bind "$host/$name" "/workspace/$name"
   fi
 done
+bad_rel() {
+  case "/$1/" in //|*/../*|*/./*|*//*) return 0 ;; esac
+  return 1
+}
+old_ifs=$IFS; IFS=:
+for rel in ${IVANKA_STORAGE_FAST:-}; do
+  IFS=$old_ifs
+  if bad_rel "$rel"; then echo "storage_ns: bad fast path $rel" >&2; exit 2; fi
+  if [ ! -d "$host/$rel" ] || [ ! -d "/workspace/$rel" ] ||
+     [ "$(readlink -f -- "$host/$rel")" != "$host/$rel" ]; then
+    echo "storage_ns: fast path $rel needs a real directory on both sides" >&2; exit 2
+  fi
+  mount --bind "$host/$rel" "/workspace/$rel"
+done
+IFS=$old_ifs
 # Inside the user namespace we run as uid 0, which has no passwd entry, and
 # OpenSSH refuses to run without one. Send git's GitHub ssh remotes over https
 # instead; git then uses the user's own credential helper from $HOME/.gitconfig.

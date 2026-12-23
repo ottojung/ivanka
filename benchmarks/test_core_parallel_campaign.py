@@ -881,3 +881,57 @@ class PregrantHoldTests(unittest.TestCase):
             maintenance=lambda r: False)
         self.assertEqual(row["status"], "controller_terminal")
         self.assertEqual(attempts, [0, 1])
+
+
+class DeadClaimSweepTests(unittest.TestCase):
+    def setUp(self):
+        campaign._last_dead_claim_sweep[0] = None
+
+    def conf(self, tmp):
+        root = Path(tmp)
+        (root / "storage.conf").write_text(
+            '[storage]\ndriver = "overlay"\ngraphroot = "/x/store"\n')
+        return root
+
+    def test_sweeps_with_configured_graphroot_and_logs_recoveries(self):
+        import io
+        with tempfile.TemporaryDirectory() as tmp:
+            root = self.conf(tmp)
+            calls = []
+
+            def sweep(r, *, graphroot, storage_sha):
+                calls.append((r, graphroot, len(storage_sha)))
+                return [{"state": "recovered", "lease": "L"},
+                        {"state": "refused", "claim": "c", "reason": "x"}]
+            log = io.StringIO()
+            rows = campaign.recover_dead_claims(root, log, sweep=sweep)
+            self.assertEqual(calls, [(root, "/x/store", 64)])
+            self.assertEqual(len(rows), 2)
+            self.assertIn("DEAD_CLAIM_SWEEP", log.getvalue())
+            self.assertIn('"recovered"', log.getvalue())
+
+    def test_never_raises(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            def boom(*args, **kwargs):
+                raise campaign._GuardExceeded("parallel_claim_unreadable")
+            rows = campaign.recover_dead_claims(self.conf(tmp), sweep=boom)
+            self.assertEqual(rows, [{"state": "refused",
+                                     "reason": "parallel_claim_unreadable"}])
+            rows = campaign.recover_dead_claims(Path(tmp) / "missing", sweep=boom)
+            self.assertEqual(rows[0]["state"], "refused")
+
+    def test_polling_callers_are_throttled(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = self.conf(tmp)
+            calls = []
+            sweep = lambda r, **kw: calls.append(r) or []
+            clock = [100.0]
+            tick = lambda: clock[0]
+            campaign.recover_dead_claims(root, force=False, sweep=sweep, monotonic=tick)
+            clock[0] += 10
+            campaign.recover_dead_claims(root, force=False, sweep=sweep, monotonic=tick)
+            self.assertEqual(len(calls), 1)
+            clock[0] += campaign.DEAD_CLAIM_SWEEP_SECONDS
+            campaign.recover_dead_claims(root, force=False, sweep=sweep, monotonic=tick)
+            campaign.recover_dead_claims(root, sweep=sweep, monotonic=tick)
+            self.assertEqual(len(calls), 3)

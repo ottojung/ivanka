@@ -185,3 +185,69 @@ likelihood, soft clips) equal the open benchmark's values, and retired
 instruction counts agree within 0.04%.
 
 The founder sets up the sandbox and the secret samples.
+
+## One command on the sandbox host
+
+Everything above runs from one file. On the benchmark host, at a clean
+checkout of the candidate's commit:
+
+    python -m benchmarks.blind.bundle ivanka-blind.pyz [--candidate IMAGE_ID]
+
+writes `ivanka-blind.pyz` (about 1.5 GB): this source tree, a relocatable CPython 3.13 with
+the benchmark requirements, the minimap2 2.28-r1209 release binary (the
+open benchmark's aligner version; on sample R074 it gives the same
+alignments as the Guix build), and the seven images of a hidden run in one
+podman archive whose shared layers are stored once. Every member's SHA-256
+is in the bundle's manifest; the builder checks each image's config and
+layers by digest before it finishes. The candidate defaults to the last
+measured build.
+
+On marceline-dev `podman save` cannot export the frozen images: 63 test
+FASTQ files (2.9 MB, test data that nothing runs) are gone from the folders
+of four layers, so those layers no longer match their records. `--store`
+reads the images straight from the overlay store instead and rebuilds each
+layer's exact tar from its tar-split record; `--missing-files` supplies the
+recovered files (from the uv git databases inside the same layers, MiCall
+8458f9e5 and the Debian spades 3.15.5+dfsg-2 package), each checked against
+the record's size and CRC64, and every layer against its diff_id:
+
+    python -m benchmarks.blind.bundle ivanka-blind.pyz \
+        --storage-conf CONF --store GRAPHROOT --missing-files RECOVERED
+
+Copy that one file to the sandbox host and run, as an ordinary user:
+
+    python3 ivanka-blind.pyz SECRET_SAMPLES
+
+with SECRET_SAMPLES holding one folder per sample (one `*R1*.fastq.gz`, one
+`*R2*.fastq.gz`). Any Python 3.8 or newer starts it; `benchmarks/blind/launcher.py`
+checks the digests and unpacks the bundled Python, source and aligner into
+`./ivanka-blind-<commit>/`, and `benchmarks/blind/sandbox.py` does the rest:
+
+1. It checks the host and lists everything missing at once, with the fix
+   (Linux x86_64, rootless podman 4.4 or newer on cgroup v2,
+   `kernel.perf_event_paranoid` at 0, disk space, the sample folders). It
+   offers to apply the root fixes with sudo.
+2. The open counters (`kernel_accounting`, a pinned guard source) need the
+   benchmark host's cgroup layout: /sys/fs/cgroup is the run's own
+   namespace root, owned by the user, with the user's processes in its
+   `ordinary` leaf. A container set up like marceline-dev already has it.
+   Elsewhere the run asks once to re-start itself with sudo in a delegated
+   systemd scope, unshare its cgroup and mount namespaces there, mount
+   cgroup2, and drop back to the user; nothing else on the host changes.
+3. It loads the seven images into a private store under the work folder,
+   checks every image ID (the rivals also against `frozen_contract.IMAGES`),
+   takes the frozen exact-coverage source out of the candidate image and
+   checks its digest, and runs one short container under the counters.
+4. It runs `hidden_run` with every arm and `hidden_export` with the bundled
+   aligner, and prints the gates and qualifications.
+
+The scorer's frozen MiCall `projects.json` and exact-coverage source come
+from the candidate image, checked against their digests
+(`IVANKA_MICALL_PROJECTS` and `PX_EXACT_COVERAGE_MODULE`). A harness fault
+stops the run as Intent 025 rule 7 says; it prints the cause, and the same
+command resumes with that arm's next grant.
+
+Only `./ivanka-blind-results-<commit>/` (verdicts.json, panel.json,
+missing.json, provenance.json) is meant to leave the host. Running the same
+command again skips what is done and resumes the hidden run. `--check`
+checks the host and the images without running anything.

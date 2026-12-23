@@ -39,7 +39,9 @@ except ``host_root``)::
    "host_root": "/workspace", "storage_root": "/mnt/slow-drive/workspace",
    "min_free_gb": 5}
 
-``missing_layer_files`` (optional, a host path) holds recovered copies of files
+``store_alternates`` (optional, host paths) are other stores, such as the
+read-only backup on a faster disk, to read a layer from when they hold the
+very same layer.  ``missing_layer_files`` (optional, a host path) holds recovered copies of files
 gone from a layer's folder on the storage root, by path inside the layer; each
 must match its tar-split record, and every rebuilt layer must hash to its
 digest.
@@ -144,7 +146,8 @@ EXPORT = """
 import sys
 from benchmarks.blind.bundle import export_images
 store, image, missing = sys.argv[1], sys.argv[2], sys.argv[3] or None
-export_images(store, [image], sys.stdout.buffer.write, missing)
+alternates = [path for path in sys.argv[4].split(":") if path]
+export_images(store, [image], sys.stdout.buffer.write, missing, alternates)
 sys.stdout.buffer.flush()
 """
 
@@ -227,12 +230,13 @@ def ensure_store(spec):
         log(spec, "loading image %s into the fast-disk store %s" % (spec["image"][:12], src))
         missing = spec.get("missing_layer_files", "")
         load = ('export CONTAINERS_STORAGE_CONF="$1"; cd "$2" && '
-                'PYTHONPATH="$PWD:$PWD/benchmarks" "$3" -c "$4" "$5" "$6" "$7" | podman load -q && '
+                'PYTHONPATH="$PWD:$PWD/benchmarks" "$3" -c "$4" "$5" "$6" "$7" "$8" | podman load -q && '
                 'podman image inspect --format "{{.Id}}" "$6"')
         r = ns(spec, ["sh", "-c", load, "-",
                       logical(spec.get("store_conf", "ivanka-exploratory-ten-20261121/storage.conf")),
                       spec["harness"], spec["python"], EXPORT,
-                      str(real(spec, spec["store"]) / "store"), spec["image"], missing],
+                      str(real(spec, spec["store"]) / "store"), spec["image"], missing,
+                      ":".join(spec.get("store_alternates", []))],
                capture_output=True, text=True)
         if r.returncode != 0 or r.stdout.strip().splitlines()[-1:] != [spec["image"]]:
             log(spec, "fast-disk store not made: %s" % (r.stderr or r.stdout).strip()[-300:])

@@ -346,8 +346,39 @@ class _Chunks(io.RawIOBase):
         return n
 
 
-def export_images(store, image_ids, sink, missing=None):
-    """Write a docker-archive of the images to sink(bytes), each layer once."""
+def _alternate_stores(alternates):
+    """(store, {layer id: record}) for each readable alternate store."""
+    found = []
+    for alt in alternates or ():
+        alt = Path(alt)
+        try:
+            rows = json.loads((alt / "overlay-layers" / "layers.json").read_text())
+        except (OSError, ValueError):
+            continue
+        found.append((alt, {row["id"]: row for row in rows}))
+    return found
+
+
+def _layer_source(store, layer, alternates):
+    """The store to read this layer from: an alternate holding the same layer
+    (same ID and digest, with its tar-split record and folder), else store.
+    Whichever is read, the rebuilt layer must still hash to its digest."""
+    for alt, rows in alternates:
+        row = rows.get(layer["id"])
+        if (row is not None and row.get("diff-digest") == layer["diff-digest"]
+                and row.get("diff-size") == layer["diff-size"]
+                and (alt / "overlay-layers" / f"{layer['id']}.tar-split.gz").is_file()
+                and (alt / "overlay" / layer["id"] / "diff").is_dir()):
+            return alt
+    return store
+
+
+def export_images(store, image_ids, sink, missing=None, alternates=None):
+    """Write a docker-archive of the images to sink(bytes), each layer once.
+
+    alternates: other stores (for example a read-only backup on a faster
+    disk) to read a layer from when they hold the very same layer."""
+    alternates = _alternate_stores(alternates)
     class Writer:
         def write(self, data):
             sink(bytes(data))
@@ -366,7 +397,7 @@ def export_images(store, image_ids, sink, missing=None):
                     continue
                 info = tarfile.TarInfo(name)
                 info.size = layer["diff-size"]
-                reader = _Chunks(layer_chunks(store, layer, missing))
+                reader = _Chunks(layer_chunks(_layer_source(store, layer, alternates), layer, missing))
                 tar.addfile(info, io.BufferedReader(reader, BLOCK))
                 if reader.rest or next(reader.chunks, None) is not None or reader.length != info.size \
                         or "sha256:" + reader.digest.hexdigest() != layer["diff-digest"]:

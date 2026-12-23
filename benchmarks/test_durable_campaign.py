@@ -129,7 +129,7 @@ class CampaignTests(unittest.TestCase):
             self.assertFalse(campaign.ensure_store(self.spec))
             self.assertFalse(campaign.ensure_store(self.spec))
         self.assertEqual(len(calls), 1)
-        self.assertIn("export_images", calls[0][1][-4])
+        self.assertIn("export_images", calls[0][1][-5])
 
     def test_store_must_be_bound_from_another_disk(self):
         src = Path(self.spec["store_source"])

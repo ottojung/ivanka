@@ -224,7 +224,9 @@ def write_bundle(target, files, images, manifest):
     with open(partial, "wb") as out:
         out.write(SHEBANG)
         members = [append_file(out, name, path) for name, path in files]
-        if images is not None:
+        if callable(images):
+            members.append(append_gzip(out, "images.tar.gz", images))
+        elif images is not None:
             members.append(append_stream(out, "images.tar.gz", *images))
         manifest = {**manifest, "members": members}
         zipped = io.BytesIO()
@@ -235,6 +237,166 @@ def write_bundle(target, files, images, manifest):
     partial.chmod(0o755)
     os.replace(partial, target)
     return manifest
+
+
+# --- images straight from a containers-storage overlay store ---------------
+#
+# `podman save` refuses a layer when a file its tar-split record names is
+# gone from the layer's folder. The exporter below rebuilds each layer's
+# exact tar from that record, taking any missing file from a folder of
+# recovered copies (each checked against the record's size and CRC64), and
+# refuses any layer whose SHA-256 is not its diff_id.
+
+def _crc64_table():
+    table = []
+    for i in range(256):
+        crc = i
+        for _ in range(8):
+            crc = (crc >> 1) ^ 0xD800000000000000 if crc & 1 else crc >> 1
+        table.append(crc)
+    return table
+
+
+CRC64_ISO = _crc64_table()
+
+
+def crc64(data):
+    """Go's hash/crc64 with the ISO table, as tar-split records it."""
+    crc = 0xFFFFFFFFFFFFFFFF
+    for byte in data:
+        crc = CRC64_ISO[(crc ^ byte) & 0xFF] ^ (crc >> 8)
+    return (crc ^ 0xFFFFFFFFFFFFFFFF).to_bytes(8, "big")
+
+
+def layer_chunks(store, layer, missing=None):
+    """The exact uncompressed tar of one layer, in pieces."""
+    import base64
+    import gzip
+    root = Path(store) / "overlay" / layer["id"] / "diff"
+    with gzip.open(Path(store) / "overlay-layers" / f"{layer['id']}.tar-split.gz", "rt") as records:
+        for line in records:
+            entry = json.loads(line)
+            if entry["type"] == 2:
+                yield base64.b64decode(entry["payload"])
+                continue
+            size = entry.get("size") or 0
+            if size == 0:
+                continue
+            name = base64.b64decode(entry["name_raw"]).decode("utf-8", "surrogateescape") \
+                if entry.get("name_raw") else entry["name"]
+            path = root / os.path.normpath(name)
+            if not path.is_file():
+                if missing is None:
+                    raise SystemExit(f"layer {layer['id'][:12]}: {name} is gone from the store; "
+                                     "pass a recovered copy with --missing-files")
+                path = Path(missing) / os.path.normpath(name)
+                data = path.read_bytes() if path.is_file() else b""
+                if len(data) != size or base64.b64encode(crc64(data)).decode() != entry["payload"]:
+                    raise SystemExit(f"layer {layer['id'][:12]}: no faithful copy of {name}")
+                yield data
+                continue
+            with open(path, "rb") as handle:
+                left = size
+                while left:
+                    block = handle.read(min(BLOCK, left))
+                    if not block:
+                        raise SystemExit(f"layer {layer['id'][:12]}: {name} is shorter than its record")
+                    left -= len(block)
+                    yield block
+
+
+def image_records(store, image_id):
+    """(config bytes, names, layers from the bottom) of one image in the store."""
+    import base64
+    store = Path(store)
+    image = next(i for i in json.loads((store / "overlay-images" / "images.json").read_text())
+                 if i["id"] == image_id)
+    key = "=" + base64.b64encode(f"sha256:{image_id}".encode()).decode()
+    config = (store / "overlay-images" / image_id / key).read_bytes()
+    if hashlib.sha256(config).hexdigest() != image_id:
+        raise SystemExit(f"image {image_id[:12]}: its config does not hash to its ID")
+    layers = {l["id"]: l for l in json.loads((store / "overlay-layers" / "layers.json").read_text())}
+    chain, top = [], image["layer"]
+    while top:
+        chain.append(layers[top])
+        top = layers[top].get("parent")
+    return config, image.get("names") or [], chain[::-1]
+
+
+class _Chunks(io.RawIOBase):
+    """A file-like reader over an iterator of byte chunks, hashing as it goes."""
+
+    def __init__(self, chunks):
+        self.chunks, self.rest = iter(chunks), b""
+        self.digest, self.length = hashlib.sha256(), 0
+
+    def readable(self):
+        return True
+
+    def readinto(self, buffer):
+        while not self.rest:
+            try:
+                self.rest = next(self.chunks)
+            except StopIteration:
+                return 0
+        n = min(len(buffer), len(self.rest))
+        buffer[:n], self.rest = self.rest[:n], self.rest[n:]
+        self.digest.update(buffer[:n])
+        self.length += n
+        return n
+
+
+def export_images(store, image_ids, sink, missing=None):
+    """Write a docker-archive of the images to sink(bytes), each layer once."""
+    class Writer:
+        def write(self, data):
+            sink(bytes(data))
+            return len(data)
+
+    manifest, written = [], set()
+    with tarfile.open(fileobj=Writer(), mode="w|", format=tarfile.GNU_FORMAT) as tar:
+        for image_id in image_ids:
+            config, names, chain = image_records(store, image_id)
+            diff_ids = json.loads(config)["rootfs"]["diff_ids"]
+            if [l["diff-digest"] for l in chain] != diff_ids:
+                raise SystemExit(f"image {image_id[:12]}: its layers differ from its config")
+            for layer in chain:
+                name = layer["diff-digest"].split(":")[1] + ".tar"
+                if name in written:
+                    continue
+                info = tarfile.TarInfo(name)
+                info.size = layer["diff-size"]
+                reader = _Chunks(layer_chunks(store, layer, missing))
+                tar.addfile(info, io.BufferedReader(reader, BLOCK))
+                if reader.rest or next(reader.chunks, None) is not None or reader.length != info.size \
+                        or "sha256:" + reader.digest.hexdigest() != layer["diff-digest"]:
+                    raise SystemExit(f"layer {layer['id'][:12]} does not rebuild to its digest")
+                written.add(name)
+            info = tarfile.TarInfo(image_id + ".json")
+            info.size = len(config)
+            tar.addfile(info, io.BytesIO(config))
+            manifest.append({"Config": image_id + ".json", "RepoTags": names,
+                             "Layers": [l["diff-digest"].split(":")[1] + ".tar" for l in chain]})
+        data = json.dumps(manifest).encode()
+        info = tarfile.TarInfo("manifest.json")
+        info.size = len(data)
+        tar.addfile(info, io.BytesIO(data))
+
+
+def append_gzip(out, name, produce, level=6):
+    """Gzip what produce(sink) emits into the bundle as it is produced."""
+    offset, digest, size = out.tell(), hashlib.sha256(), 0
+    packer = zlib.compressobj(level, zlib.DEFLATED, 31)
+
+    def put(packed):
+        nonlocal size
+        out.write(packed)
+        digest.update(packed)
+        size += len(packed)
+
+    produce(lambda block: put(packer.compress(block)))
+    put(packer.flush())
+    return {"name": name, "offset": offset, "size": size, "sha256": digest.hexdigest()}
 
 
 class _Window(io.RawIOBase):
@@ -258,6 +420,12 @@ def main():
     parser.add_argument("out", type=Path, help="the bundle file to write, e.g. ivanka-blind.pyz")
     parser.add_argument("--candidate", help="the candidate's Ivanka image ID (default: the last measured build)")
     parser.add_argument("--storage-conf", type=Path, help="podman storage.conf holding the seven images")
+    parser.add_argument("--store", type=Path,
+                        help="read the images straight from this containers-storage overlay store "
+                             "instead of podman save (exact layers rebuilt from their tar-split records)")
+    parser.add_argument("--missing-files", type=Path,
+                        help="with --store: recovered copies of files gone from a layer's folder, by path "
+                             "inside the layer; each must match its record's size and CRC64")
     parser.add_argument("--without-images", action="store_true",
                         help="leave the images out (a test bundle for a host whose store has them)")
     parser.add_argument("--cache", type=Path, default=Path.home() / ".cache" / "ivanka-blind",
@@ -282,7 +450,14 @@ def main():
         print("saving the seven images (shared layers once) ...", flush=True)
         save = ["podman", "save", "--multi-image-archive", "--format", "docker-archive",
                 *arms.values()]
-        manifest = write_bundle(out, files, None if args.without_images else (save, env), {
+        if args.without_images:
+            images = None
+        elif args.store is not None:
+            def images(sink):
+                export_images(args.store, list(arms.values()), sink, args.missing_files)
+        else:
+            images = (save, env)
+        manifest = write_bundle(out, files, images, {
             "schema": launcher.SCHEMA, "commit": commit, "arms": arms,
             "aligner": {"sha256": MINIMAP2["binary_sha256"], "version": MINIMAP2["version"],
                         "source": MINIMAP2["url"]},

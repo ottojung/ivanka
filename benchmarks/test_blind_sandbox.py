@@ -135,6 +135,78 @@ class ImageArchiveTest(unittest.TestCase):
         self.assertEqual(io.BufferedReader(bundle._Window(handle, 3)).read(), b"XYZ")
 
 
+def _store(root, files):
+    """A one-image overlay store with a tar-split record, as containers-storage keeps it."""
+    import base64
+    import hashlib
+    root = Path(root)
+    raw = io.BytesIO()
+    with tarfile.open(fileobj=raw, mode="w", format=tarfile.GNU_FORMAT) as tar:
+        for name, data in files.items():
+            info = tarfile.TarInfo(name)
+            info.size = len(data)
+            tar.addfile(info, io.BytesIO(data))
+    layer_tar = raw.getvalue()
+    records, pos = [], 0
+    with tarfile.open(fileobj=io.BytesIO(layer_tar)) as tar:
+        for member in tar.getmembers():
+            records.append({"type": 2, "payload": base64.b64encode(layer_tar[pos:member.offset_data]).decode()})
+            data = files[member.name]
+            records.append({"type": 1, "name": member.name, "size": len(data),
+                            "payload": base64.b64encode(bundle.crc64(data)).decode()})
+            pos = member.offset_data + len(data)
+    records.append({"type": 2, "payload": base64.b64encode(layer_tar[pos:]).decode()})
+    diff = "sha256:" + hashlib.sha256(layer_tar).hexdigest()
+    config = json.dumps({"rootfs": {"type": "layers", "diff_ids": [diff]}}).encode()
+    image = hashlib.sha256(config).hexdigest()
+    (root / "overlay" / "L1" / "diff").mkdir(parents=True)
+    for name, data in files.items():
+        target = root / "overlay" / "L1" / "diff" / name
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.write_bytes(data)
+    (root / "overlay-layers").mkdir()
+    with gzip.open(root / "overlay-layers" / "L1.tar-split.gz", "wt") as out:
+        out.write("".join(json.dumps(r) + "\n" for r in records))
+    (root / "overlay-layers" / "layers.json").write_text(json.dumps(
+        [{"id": "L1", "diff-digest": diff, "diff-size": len(layer_tar)}]))
+    (root / "overlay-images" / image).mkdir(parents=True)
+    key = "=" + base64.b64encode(f"sha256:{image}".encode()).decode()
+    (root / "overlay-images" / image / key).write_bytes(config)
+    (root / "overlay-images" / "images.json").write_text(json.dumps(
+        [{"id": image, "layer": "L1", "names": ["localhost/x:y"]}]))
+    return image
+
+
+class StoreExportTest(unittest.TestCase):
+    FILES = {"a/keep.txt": b"kept" * 300, "a/gone.fastq": b"@r\nACGT\n+\nIIII\n"}
+
+    def _export(self, store, image, missing=None):
+        out = io.BytesIO()
+        bundle.export_images(store, [image], out.write, missing)
+        return gzip.compress(out.getvalue())
+
+    def test_a_missing_file_is_taken_from_a_faithful_copy(self):
+        with tempfile.TemporaryDirectory() as root:
+            image = _store(Path(root) / "store", self.FILES)
+            archive = self._export(Path(root) / "store", image)
+            self.assertEqual(bundle.verify_image_archive(io.BytesIO(archive), [image]), [image])
+            (Path(root) / "store" / "overlay" / "L1" / "diff" / "a" / "gone.fastq").unlink()
+            with self.assertRaises(SystemExit):
+                self._export(Path(root) / "store", image)
+            copy = Path(root) / "missing" / "a" / "gone.fastq"
+            copy.parent.mkdir(parents=True)
+            copy.write_bytes(b"@r\nACGT\n+\nIIII!")  # same size, other bytes
+            with self.assertRaises(SystemExit):
+                self._export(Path(root) / "store", image, Path(root) / "missing")
+            copy.write_bytes(self.FILES["a/gone.fastq"])
+            again = self._export(Path(root) / "store", image, Path(root) / "missing")
+            self.assertEqual(bundle.verify_image_archive(io.BytesIO(again), [image]), [image])
+
+    def test_crc64_matches_go_iso(self):
+        # Go: crc64.Checksum([]byte("123456789"), crc64.MakeTable(crc64.ISO))
+        self.assertEqual(bundle.crc64(b"123456789").hex(), "b90956c775a41001")
+
+
 class DelegationTest(unittest.TestCase):
     def test_the_benchmark_host_layout_is_used_as_it_is(self):
         with tempfile.TemporaryDirectory() as mount:

@@ -202,6 +202,23 @@ class StoreExportTest(unittest.TestCase):
             again = self._export(Path(root) / "store", image, Path(root) / "missing")
             self.assertEqual(bundle.verify_image_archive(io.BytesIO(again), [image]), [image])
 
+    def test_a_layer_is_read_from_an_alternate_store_that_holds_it(self):
+        with tempfile.TemporaryDirectory() as root:
+            image = _store(Path(root) / "store", self.FILES)
+            _store(Path(root) / "backup", self.FILES)
+            # The primary store lost a file; the alternate still has the layer whole.
+            (Path(root) / "store" / "overlay" / "L1" / "diff" / "a" / "gone.fastq").unlink()
+            out = io.BytesIO()
+            bundle.export_images(Path(root) / "store", [image], out.write,
+                                 alternates=[Path(root) / "backup", Path(root) / "absent"])
+            archive = gzip.compress(out.getvalue())
+            self.assertEqual(bundle.verify_image_archive(io.BytesIO(archive), [image]), [image])
+            # A changed file in the alternate still fails the layer's digest.
+            (Path(root) / "backup" / "overlay" / "L1" / "diff" / "a" / "keep.txt").write_bytes(b"x" * 1200)
+            with self.assertRaises(SystemExit):
+                bundle.export_images(Path(root) / "store", [image], io.BytesIO().write,
+                                     alternates=[Path(root) / "backup"])
+
     def test_crc64_matches_go_iso(self):
         # Go: crc64.Checksum([]byte("123456789"), crc64.MakeTable(crc64.ISO))
         self.assertEqual(bundle.crc64(b"123456789").hex(), "b90956c775a41001")

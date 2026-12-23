@@ -19,6 +19,13 @@
 #                                       directory SOURCE, read-only, at
 #                                       /workspace/REL; for inputs kept on
 #                                       another disk, such as the backup)
+#   rw=REL:/SOURCE                     (optional, repeatable: show the real
+#                                       directory SOURCE, writable, at
+#                                       /workspace/REL; for what must run on
+#                                       the fast disk, such as the podman
+#                                       image store. A missing SOURCE is an
+#                                       error, never a silent fallback to the
+#                                       copy under the root)
 # IVANKA_STORAGE_FAST=REL[:REL...]       (optional: paths relative to the root,
 #                                       which may be nested, that this one run
 #                                       needs from the host's /workspace; both
@@ -74,6 +81,17 @@ sed -n 's/^ro=//p' "$CONF" | while IFS= read -r entry; do
   mkdir -p "/workspace/$rel"
   mount --bind "$src" "/workspace/$rel"
   mount -o remount,bind,ro "/workspace/$rel"
+done || exit 2
+sed -n 's/^rw=//p' "$CONF" | while IFS= read -r entry; do
+  rel=${entry%%:*}; src=${entry#*:}
+  if [ "$rel" = "$entry" ] || bad_rel "$rel"; then echo "storage_ns: bad rw entry $entry" >&2; exit 2; fi
+  case "$src" in /*) ;; *) echo "storage_ns: rw source must be absolute: $entry" >&2; exit 2 ;; esac
+  if [ ! -d "$src" ] || [ "$(readlink -f -- "$src")" != "$src" ]; then
+    echo "storage_ns: rw source $src must be a real directory" >&2; exit 2
+  fi
+  if [ -L "/workspace/$rel" ]; then echo "storage_ns: /workspace/$rel is a link" >&2; exit 2; fi
+  mkdir -p "/workspace/$rel"
+  mount --bind "$src" "/workspace/$rel"
 done || exit 2
 old_ifs=$IFS; IFS=:
 for rel in ${IVANKA_STORAGE_FAST:-}; do

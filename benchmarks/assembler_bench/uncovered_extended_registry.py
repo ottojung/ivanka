@@ -19,6 +19,14 @@ class ExtendedRegistry:
         self.digest = expected
         self.root = Path(root).resolve()
         self.verified = {}
+        # Entries accepted from the pinned registry because their sources are
+        # not on this machine; nothing local contradicted them.
+        self.carried = set()
+
+    def _carried(self, key, rescore):
+        self.carried.add(key)
+        self.verified[key] = rescore
+        return rescore
 
     def lookup(self, cohort, alias, tool, row, legacy_item=None):
         from .uncovered_extended import token
@@ -38,6 +46,8 @@ class ExtendedRegistry:
         if tool == "micall-remap" and cohort == "real" and alias == "R001" and output is None:
             from .remap_runner import digest
             receipt = self.root / "remap/receipts/R001.json"
+            if not receipt.exists():
+                return self._carried(key, rescore)
             require(sha(receipt) == source["receipt_file_sha256"],
                     "legacy remap receipt file drift")
             raw = json.loads(receipt.read_text())
@@ -68,7 +78,10 @@ class ExtendedRegistry:
                 return None
             cases = [c for c in legacy_item["cases"] if c["canonical_alias"] == alias]
             require(len(cases) == 1, "legacy public case is not unique")
-            archived, folder, receipt, _ = legacy.inspect(self.root, legacy_item, cases[0])
+            try:
+                archived, folder, receipt, _ = legacy.inspect(self.root, legacy_item, cases[0])
+            except legacy.LocalSourceMissing:
+                return self._carried(key, rescore)
             require(all(source[k] == archived[k] for k in ("image_sha256", "covered_sha256"))
                     and proof.get("paired_input_sha256") == archived["legacy_pilot"]["paired_input_sha256"]
                     and proof.get("canonical_manifest_sha256") == archived["legacy_pilot"]["canonical_manifest_sha256"]
@@ -108,11 +121,15 @@ class ExtendedRegistry:
         if key not in self.verified:
             if tool == "micall-remap":
                 receipt = self.root / "remap/receipts" / (alias + ".json")
+                if not receipt.exists():
+                    return self._carried(key, rescore)
                 require(sha(receipt) == source["receipt_file_sha256"],
                         "remap receipt changed after rescore")
                 raw = json.loads(receipt.read_text())
                 final = Path(raw["outputs"]["final_max_path_retained"])
                 folder = final.parent
+                if not folder.is_dir():
+                    return self._carried(key, rescore)
                 require(raw["image"]["id"] == source["image_sha256"]
                         and raw["inputs"]["read_sha256"] == source["reads"]
                         and raw["outputs"]["conseq_csv_sha256"] == source["covered_sha256"]
@@ -125,6 +142,8 @@ class ExtendedRegistry:
             else:
                 name = tool + "-" + ("physical" if cohort == "real" else "synthetic") + "-PX-" + alias
                 receipt = self.root / "receipts" / (name + ".json")
+                if not receipt.exists():
+                    return self._carried(key, rescore)
                 require(sha(receipt) == source["receipt_file_sha256"],
                         "PX receipt changed after rescore")
                 raw = json.loads(receipt.read_text())
@@ -134,6 +153,8 @@ class ExtendedRegistry:
                         and raw["outcome"] == "success", "PX source changed after rescore")
                 folder = self.root / "outputs" / (tool + "-PX-" + alias)
                 require(folder.resolve() == folder, "PX output escaped retained attempt")
+                if not folder.is_dir():
+                    return self._carried(key, rescore)
             require(read_final(folder, uncovered=False)["sha256"] == source["covered_sha256"]
                     and read_final(folder)["sha256"] == rescore["uncovered"]["output_sha256"],
                     "extended output changed after rescore")

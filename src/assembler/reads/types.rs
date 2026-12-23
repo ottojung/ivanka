@@ -1,3 +1,4 @@
+use super::dna::FastMap;
 use std::cell::{Cell, RefCell};
 use std::collections::HashMap;
 use std::rc::Rc;
@@ -18,7 +19,7 @@ pub(crate) type OverhangCache = RefCell<HashMap<Vec<u8>, Rc<ReadOverhangs>>>;
 
 /// Sampled seed k-mer counts and the occurrences a seed needs.
 pub(crate) struct SeedCounts {
-    pub(crate) counts: HashMap<u64, u32>,
+    pub(crate) counts: FastMap<u64, u32>,
     pub(crate) floor: u32,
 }
 
@@ -28,7 +29,7 @@ pub(crate) const SOLID: u32 = 15;
 impl Default for SeedCounts {
     fn default() -> Self {
         Self {
-            counts: HashMap::new(),
+            counts: FastMap::default(),
             floor: SOLID,
         }
     }

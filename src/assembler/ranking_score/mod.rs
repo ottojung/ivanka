@@ -1,4 +1,4 @@
-use super::reads::rolling_canonical_kmers;
+use super::reads::{rolling_canonical_kmers, FastMap};
 mod extension;
 mod order;
 mod rank;

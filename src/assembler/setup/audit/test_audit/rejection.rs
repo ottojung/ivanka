@@ -7,7 +7,7 @@ fn unobserved_and_multi_snv_sequences_never_become_nodes() {
         &path,
         &[(alt.clone(), 150)],
         std::slice::from_ref(&base),
-        &HashMap::new(),
+        &FastMap::default(),
         kmer,
     )
     .unwrap();
@@ -16,7 +16,7 @@ fn unobserved_and_multi_snv_sequences_never_become_nodes() {
     let mut wrong = alt.clone();
     wrong[145] = if wrong[145] == b'A' { b'C' } else { b'A' };
     let path = output_path("two");
-    let mut counts = HashMap::new();
+    let mut counts = FastMap::default();
     for k in wrong.windows(31).filter_map(kmer) {
         counts.insert(k, 10);
     }

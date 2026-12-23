@@ -1,9 +1,8 @@
-use super::dna::{base, rc, K};
+use super::dna::{base, rc, FastMap, K};
 use super::fastq::{mate_headers, FastqSeqReader};
 use super::index::build_index;
 use super::input::read_open;
 use super::types::{Reads, SeedCounts, SOLID};
-use std::collections::HashMap;
 use std::io;
 
 type LoadedPairs = (Vec<Vec<u8>>, usize);

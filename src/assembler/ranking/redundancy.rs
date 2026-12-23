@@ -42,7 +42,7 @@ pub(super) fn is_supported_alternative(
     support: usize,
     retained: &[Vec<u8>],
     retained_support: &[usize],
-    sampled: &super::HashMap<u64, u32>,
+    sampled: &super::FastMap<u64, u32>,
 ) -> bool {
     supported_snv_alternative(
         &seq,

@@ -1,6 +1,6 @@
 use super::ranking_score::{ranked_candidates, supported_snv_alternative};
-use super::reads::{encode, rolling_canonical_kmers, K};
-use std::collections::{HashMap, HashSet};
+use super::reads::{encode, rolling_canonical_kmers, FastMap, K};
+use std::collections::HashSet;
 mod evaluation;
 mod kmer;
 mod pair_shadow;
@@ -22,5 +22,5 @@ pub(super) fn select_supported_contigs(
     n: usize,
     protected: usize,
 ) -> Vec<Vec<u8>> {
-    select_supported_contigs_with_kmers(seqs, counts, n, protected, &HashMap::new(), None).0
+    select_supported_contigs_with_kmers(seqs, counts, n, protected, &FastMap::default(), None).0
 }

@@ -1,0 +1,72 @@
+# Commands for the v31 pair-prefix consumption increment
+# Host: marceline-dev (hostname verified). Repository:
+# https://github.com/ottojung/ivanka.git. Own isolated clone:
+# /tmp/opencode/LdpSdF-x0Ksvf-consume-v31-20261222/ivanka
+
+git clone https://github.com/ottojung/ivanka.git ivanka
+git switch -c work/x0Ksvf-pair-prefix-consumption-v31-20261222 \
+  origin/work/x0Ksvf-pair-prefix-tolerant-v30-20261222   # 6ede644a
+
+# Recovery-first, read only. No case regeneration for v27/v28 and no sealed arm.
+cd benchmarks/expanded/x0Ksvf-pair-prefix-tolerant-v30-20261222 && sha256sum -c SHA256SUMS
+sha256sum benchmarks/expanded/x0Ksvf-pair-prefix-tolerant-v30-20261222/SHA256SUMS
+# 910fb325881f4dd115007716a2dd5d1612781d3acaafbfaa7dff57ba5bc1e1e5
+sha256sum benchmarks/expanded/x0Ksvf-pair-prefix-production-v29-20261222/SHA256SUMS
+# b47f05879236727380778a803be838b07c3fc0ad6ca4e62e39e0b47ca8e1dfde
+sha256sum benchmarks/expanded/x0Ksvf-endpoint-multiplicity-v28-20261222/verdict-v28.json
+# dd48b5b56f67410756f4745decb65232e61fb8a7d0eef65555f599dba5da4f93
+
+# Cohort input identity (input generation only; no arm had run).
+# Worktree of the v18 tree 48f7a902 for its sealed generator, then:
+PYTHONPATH=. python3 - <<'PY'
+from benchmarks.expanded.synthetic import generate_case, PCR_JACKPOT_UMI_MODE
+root = '/tmp/opencode/LdpSdF-x0Ksvf-consume-v31-20261222/cases'
+for seed, pool in ((25146, 'jackpot'), (25650, 'clonal'), (25651, 'independent')):
+    generate_case(root, 'pcr_jackpot', seed, 40000,
+                  umi_mode=PCR_JACKPOT_UMI_MODE, umi_pool=pool, umi_molecules=520)
+PY
+# The 25146 manifest digest 0190208d... equals the sealed dense-25146 entry.
+# C has umi_molecule_count=1, I has 520.
+
+# Build and checks.
+export CARGO_TARGET_DIR=/tmp/opencode/LdpSdF-x0Ksvf-consume-v31-20261222/target
+export CARGO_INCREMENTAL=0 CARGO_PROFILE_DEV_DEBUG=0
+cargo fmt --all -- --check
+cargo test --locked
+cargo test --locked --features independent-pair-prefix-consumption-experiment
+cargo clippy --locked --all-targets -- -D correctness -D suspicious -D perf -D complexity
+cargo clippy --locked --all-targets --features independent-pair-prefix-consumption-experiment -- -D correctness -D suspicious -D perf -D complexity
+cargo build --locked --release --features independent-pair-prefix-consumption-experiment
+sha256sum target/release/ivanka
+# 37548c0333ea822d5c60ca54c38f7e2fc642aac08a7faddcf73d0d27bcb2cb20
+
+# The three declared arms, no retry, empty child environment, native limits.
+BIN=target/release/ivanka
+for arm in T C I; do
+  case $arm in
+    T) c=pcr_jackpot-jackpot-m520-s25146 ;;
+    C) c=pcr_jackpot-clonal-m520-s25650 ;;
+    I) c=pcr_jackpot-independent-m520-s25651 ;;
+  esac
+  ( ulimit -v 4000000; ulimit -t 2400; ulimit -c 0
+    timeout 900 env -i "$PWD/$BIN" \
+      --reads1 "cases/$c/reads/R1.fastq.gz" \
+      --reads2 "cases/$c/reads/R2.fastq.gz" \
+      --output "runs/ON-$arm.fasta" 2> "runs/ON-$arm.log" )
+  echo "ON-$arm rc=$?"
+done
+# ON-T rc=0, ON-C rc=0, ON-I rc=0.
+
+# Decision extraction (zero rows on every arm).
+python3 - <<'PY'
+import re
+for arm in 'TCI':
+    text = open(f'runs/ON-{arm}.log').read()
+    for line in text.splitlines():
+        m = re.search(r'PAIR_PREFIX_CONSUMPTION component=(\d+) pairs=(\d+) '
+                      r'fragments=(\d+) copies=(\d+) dominated=(\w+) '
+                      r'baseline=(\w+) selected=(\w+)', line)
+        if m:
+            print(f'ON-{arm}\t' + '\t'.join(m.groups()))
+PY
+# No line matched: decision.tsv holds only its header.

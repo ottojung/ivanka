@@ -795,8 +795,10 @@ def register_core_version(a):
     if getattr(a, "calibration_plan", None) is not None:
         # Candidate on calibrated replacement inputs (intent 024 cohort):
         # published as input variants of the parent aliases.
+        # A retained image is bound by its published measurement instead of
+        # a postbuild receipt, as for its original-input campaigns.
         return register_core_calibration(a.out, a.calibration_plan, a.calibration_plan_sha256,
-                                         portable_receipt=a.receipt)
+                                         portable_receipt=None if a.retained_image else a.receipt)
     if a.retained_image:
         return register_core_campaign(a.out)
     return register_core_campaign(a.out, portable_receipt=a.receipt)
@@ -940,8 +942,8 @@ def main(argv=None):
     if ((a.calibration_plan is None) != (a.calibration_plan_sha256 is None)
             or (a.calibration_plan is not None and sha(a.calibration_plan) != a.calibration_plan_sha256)):
         p.error("exact calibration plan and digest required")
-    if a.retained_image and (a.calibration_plan is not None or a.calibration_rival is not None):
-        p.error("retained integrated image requires original canonical candidate inputs")
+    if a.retained_image and a.calibration_rival is not None:
+        p.error("a retained integrated image is never a frozen rival")
     if a.register_core_version and a.calibration_rival is not None:
         p.error("candidate publication cannot register a frozen rival calibration")
     if a.calibration_rival is not None:

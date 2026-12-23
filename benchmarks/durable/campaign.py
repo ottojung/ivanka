@@ -34,6 +34,9 @@ except ``host_root``)::
    "host_root": "/workspace", "storage_root": "/mnt/slow-drive/workspace",
    "min_free_gb": 5}
 
+``"fast_store": false`` measures every row on the storage root's store (for
+an image whose store copy cannot be made).
+
 A lane file holds one case per line; a line ``case<TAB>plan_sha256`` runs a
 replacement-input (calibration) row.  ``done.tsv`` in the campaign root lists
 ``lane<TAB>case`` rows measured elsewhere that must not be run again.
@@ -111,6 +114,12 @@ def ns(spec, argv, fast_paths=(), **kw):
 # ---- the fast copy of the image store --------------------------------------
 
 STORE_LOCK = threading.Lock()
+# When making the fast store fails (for example a layer file is missing from
+# the shared store, so "podman save" cannot export the image), every lane
+# measures on the storage root's store; trying again before this many seconds
+# would only repeat a long failing copy before each attempt.
+STORE_RETRY_SECONDS = 6 * 3600
+STORE_FAILED = {}
 
 
 def store_ready(spec):
@@ -133,6 +142,11 @@ def ensure_store(spec):
     with STORE_LOCK:
         if store_ready(spec):
             return True
+        if spec.get("fast_store") is False:
+            return False
+        failed = STORE_FAILED.get(spec["image"])
+        if failed is not None and time.time() - failed < spec.get("store_retry_seconds", STORE_RETRY_SECONDS):
+            return False
         size = spec.get("image_gb", 4)
         if fast_room_gb(spec, size + spec.get("attempt_gb", 1)) < spec.get("margin_gb", 2):
             return False
@@ -156,6 +170,7 @@ def ensure_store(spec):
         if r.returncode != 0 or r.stdout.strip().splitlines()[-1:] != [spec["image"]]:
             log(spec, "fast store not made: %s" % (r.stderr or r.stdout).strip()[-300:])
             ns_rm(spec, dst)
+            STORE_FAILED[spec["image"]] = time.time()
             return False
         (dst / FAST_MARK).write_text(json.dumps({"image": spec["image"], "copied_utc": time.time()}) + "\n")
         register_fast(spec, dst, time.time() - start, "the image %s on the storage root" % spec["image"])
@@ -224,9 +239,13 @@ def campaign_argv(spec, case, plan_sha, owner, out):
     if spec.get("retained_image"):
         argv.append("--retained-image")
     if plan_sha:
+        # The candidate on a replacement (calibration) input, published as an
+        # input variant of its parent alias. (--register-calibration-version is
+        # for frozen original rivals only.)
         argv += ["--calibration-plan", spec["plans"][plan_sha],
-                 "--calibration-plan-sha256", plan_sha, "--register-calibration-version"]
-    else:
+                 "--calibration-plan-sha256", plan_sha]
+    if not spec.get("retained_image"):
+        # A retained image is registered by --retained-image itself.
         argv.append("--register-core-version")
     return argv
 
@@ -280,7 +299,10 @@ def attempt(spec, lane, case, plan_sha, n):
     out_real.mkdir(parents=True)
     wait_for_space(spec, spec["storage_root"], spec.get("min_free_gb", 5), "a measurement")
     on_fast = ensure_store(spec) and fast_room_gb(spec, spec.get("attempt_gb", 1)) >= 0
-    argv = campaign_argv(spec, case, plan_sha, owner, logical(rel))
+    # The harness makes its own output folder and refuses an existing one,
+    # while the attempt folder must exist to be mounted from the fast disk;
+    # so the harness writes into "run" inside the attempt folder.
+    argv = campaign_argv(spec, case, plan_sha, owner, logical(rel) + "/run")
     if on_fast:
         if out_fast.exists():
             set_aside_or_remove(spec, out_fast)
@@ -299,7 +321,7 @@ def attempt(spec, lane, case, plan_sha, n):
             raise RuntimeError("could not keep %s: %s" % (rel, copy.stderr[-300:]))
         ns_rm(spec, out_fast)
     text = Path(str(out_real) + ".log").read_text(errors="replace")
-    return classify(out_real, case, text, plan_sha), r.returncode, logical(rel)
+    return classify(out_real / "run", case, text, plan_sha), r.returncode, logical(rel) + "/run"
 
 
 # ---- lanes ------------------------------------------------------------------

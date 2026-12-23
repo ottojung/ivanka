@@ -89,6 +89,49 @@ class CampaignTests(unittest.TestCase):
         self.assertEqual(campaign.classify(out, "a", "", None), "deferred")
         self.assertEqual(campaign.classify(out, "a", "boom", None), "stopped")
 
+    def test_calibration_rows_register_the_candidate(self):
+        (Path(self.spec["storage_root"]) / "c" / "runner.py").write_text("x")
+        (Path(self.spec["storage_root"]) / "r.json").write_text("{}")
+        argv = campaign.campaign_argv(self.spec, "d", "p1", "o", "/workspace/c/out")
+        self.assertIn("--calibration-plan", argv)
+        self.assertIn("--register-core-version", argv)
+        self.assertNotIn("--register-calibration-version", argv)
+        self.spec["retained_image"] = True
+        argv = campaign.campaign_argv(self.spec, "d", "p1", "o", "/workspace/c/out")
+        self.assertIn("--retained-image", argv)
+        self.assertNotIn("--register-core-version", argv)
+
+    def test_failed_fast_store_is_not_retried_at_once(self):
+        calls = []
+        failed = mock.Mock(returncode=1, stdout="", stderr="no such file")
+        with mock.patch.object(campaign, "fast_room_gb", return_value=100), \
+                mock.patch.object(campaign, "ns", side_effect=lambda *a, **k: calls.append(a) or failed), \
+                mock.patch.object(campaign, "ns_rm"), mock.patch.dict(campaign.STORE_FAILED, clear=True):
+            self.assertFalse(campaign.ensure_store(self.spec))
+            self.assertFalse(campaign.ensure_store(self.spec))
+        self.assertEqual(len(calls), 1)
+
+    def test_attempt_leaves_the_harness_folder_to_the_harness(self):
+        root = Path(self.spec["storage_root"]) / "c"
+        (root / "runner.py").write_text("x")
+        (Path(self.spec["storage_root"]) / "r.json").write_text("{}")
+        seen = []
+
+        def fake_ns(spec, argv, **kw):
+            out = argv[argv.index("--out") + 1]
+            seen.append(out)
+            # The harness must be able to create its own folder.
+            self.assertFalse((root / "syn" / "a-try1" / "run").exists())
+            self.assertTrue((root / "syn" / "a-try1").is_dir())
+            return mock.Mock(returncode=0)
+        with mock.patch.object(campaign, "ensure_store", return_value=False), \
+                mock.patch.object(campaign, "wait_for_space"), \
+                mock.patch.object(campaign, "ns", side_effect=fake_ns):
+            state, rc, out = campaign.attempt(self.spec, "syn", "a", None, 1)
+        self.assertEqual(seen, ["/workspace/c/syn/a-try1/run"])
+        self.assertEqual(out, "/workspace/c/syn/a-try1/run")
+        self.assertEqual(state, "not_launched")
+
     def test_spec_needs_two_disks(self):
         path = Path(self.tmp.name) / "spec.json"
         spec = dict(self.spec, host_root=self.spec["storage_root"])

@@ -193,7 +193,7 @@ checkout of the candidate's commit:
 
     python -m benchmarks.blind.bundle ivanka-blind.pyz [--candidate IMAGE_ID]
 
-writes `ivanka-blind.pyz`: this source tree, a relocatable CPython 3.13 with
+writes `ivanka-blind.pyz` (about 1.5 GB): this source tree, a relocatable CPython 3.13 with
 the benchmark requirements, the minimap2 2.28-r1209 release binary (the
 open benchmark's aligner version; on sample R074 it gives the same
 alignments as the Guix build), and the seven images of a hidden run in one
@@ -201,6 +201,18 @@ podman archive whose shared layers are stored once. Every member's SHA-256
 is in the bundle's manifest; the builder checks each image's config and
 layers by digest before it finishes. The candidate defaults to the last
 measured build.
+
+On marceline-dev `podman save` cannot export the frozen images: 63 test
+FASTQ files (2.9 MB, test data that nothing runs) are gone from the folders
+of four layers, so those layers no longer match their records. `--store`
+reads the images straight from the overlay store instead and rebuilds each
+layer's exact tar from its tar-split record; `--missing-files` supplies the
+recovered files (from the uv git databases inside the same layers, MiCall
+8458f9e5 and the Debian spades 3.15.5+dfsg-2 package), each checked against
+the record's size and CRC64, and every layer against its diff_id:
+
+    python -m benchmarks.blind.bundle ivanka-blind.pyz \
+        --storage-conf CONF --store GRAPHROOT --missing-files RECOVERED
 
 Copy that one file to the sandbox host and run, as an ordinary user:
 
@@ -228,6 +240,12 @@ checks the digests and unpacks the bundled Python, source and aligner into
    checks its digest, and runs one short container under the counters.
 4. It runs `hidden_run` with every arm and `hidden_export` with the bundled
    aligner, and prints the gates and qualifications.
+
+The scorer's frozen MiCall `projects.json` and exact-coverage source come
+from the candidate image, checked against their digests
+(`IVANKA_MICALL_PROJECTS` and `PX_EXACT_COVERAGE_MODULE`). A harness fault
+stops the run as Intent 025 rule 7 says; it prints the cause, and the same
+command resumes with that arm's next grant.
 
 Only `./ivanka-blind-results-<commit>/` (verdicts.json, panel.json,
 missing.json, provenance.json) is meant to leave the host. Running the same

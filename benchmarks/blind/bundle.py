@@ -56,6 +56,9 @@ MINIMAP2 = {
 # requirements (hidden_run imports Biopython); a test keeps them equal.
 ARMS = ("ivanka", "iva", "abyss", "haploflow", "megahit", "spades", "velvet")
 REQUIREMENTS = ("benchmarks/requirements.txt", "benchmarks/requirements-acceleration.txt")
+# Left out of the bundled Python: mappy 2.31 has no wheel for CPython 3.13,
+# and only benchmarks/acceptance.py imports it, never the hidden run or export.
+WITHOUT = ("mappy",)
 BLOCK = 1 << 20
 
 
@@ -112,12 +115,14 @@ def build_python(cache, scratch):
     root.mkdir()
     launcher.safe_extract(fetch(PYTHON, cache), root)
     python = root / "python" / "bin" / "python3"
+    wanted = Path(scratch) / "requirements.txt"
+    wanted.write_text("".join(line for requirement in REQUIREMENTS
+                              for line in (REPO / requirement).read_text().splitlines(keepends=True)
+                              if line.split("==")[0].strip() not in WITHOUT))
     command = [str(python), "-m", "pip", "install", "--no-cache-dir", "--disable-pip-version-check",
-               "--no-warn-script-location", "--quiet"]
-    for requirement in REQUIREMENTS:
-        command += ["-r", str(REPO / requirement)]
+               "--no-warn-script-location", "--quiet", "--only-binary=:all:", "-r", str(wanted)]
     subprocess.run(command, check=True, env={**os.environ, "PYTHONNOUSERSITE": "1"})
-    check = "import Bio, numpy, parasail, scipy, mappy; print(Bio.__version__, numpy.__version__)"
+    check = "import Bio, numpy, parasail, scipy; print(Bio.__version__, numpy.__version__)"
     subprocess.run([str(python), "-I", "-c", check], check=True, stdout=subprocess.DEVNULL)
     archive = Path(scratch) / "python.tar.gz"
     with tarfile.open(archive, "w:gz") as tar:

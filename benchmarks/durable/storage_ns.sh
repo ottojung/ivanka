@@ -17,22 +17,32 @@
 #                                       data that must sit on the fast disk)
 # Usage: storage_ns.sh COMMAND [ARGS...]
 #
-# The namespace is the rootless-podman user namespace (podman unshare), so
-# podman keeps working inside with the same stores and identities.
+# It enters the rootless-podman user namespace (podman unshare), so podman
+# keeps working inside with the same stores and identities, and then a new
+# private mount namespace, so the mounts are seen only by this command and its
+# children: never by other podman users on the machine.
 set -eu
 CONF=${IVANKA_STORAGE_CONF:-$HOME/.config/ivanka/storage.conf}
-if [ "${IVANKA_STORAGE_NS:-}" != 1 ]; then
-  IVANKA_STORAGE_NS=1 IVANKA_STORAGE_CONF=$CONF exec podman unshare "$0" "$@"
-fi
+case "${IVANKA_STORAGE_NS:-}" in
+  "")
+    export IVANKA_STORAGE_CONF="$CONF"
+    export IVANKA_STORAGE_HOST="${XDG_RUNTIME_DIR:-/run/user/$(id -u)}/ivanka-storage-ns-host"
+    IVANKA_STORAGE_NS=user exec podman unshare "$0" "$@" ;;
+  user)
+    IVANKA_STORAGE_NS=mount exec unshare --mount --propagation private "$0" "$@" ;;
+  mount) ;;
+  *) echo "storage_ns: bad IVANKA_STORAGE_NS" >&2; exit 2 ;;
+esac
+export IVANKA_STORAGE_NS=done
 root=$(sed -n 's/^root=//p' "$CONF" | tail -1)
 case "$root" in /*) ;; *) echo "storage_ns: no absolute root= in $CONF" >&2; exit 2 ;; esac
 [ -d "$root" ] || { echo "storage_ns: root $root is not a directory" >&2; exit 2; }
 if [ "$(readlink -f -- "$root")" != "$root" ]; then
   echo "storage_ns: root $root must not go through a link" >&2; exit 2
 fi
-host=${XDG_RUNTIME_DIR:-/run/user/$(stat -c %u "$CONF")}/ivanka-storage-ns-host
+host=$IVANKA_STORAGE_HOST
 mkdir -p "$host"
-mountpoint -q "$host" || mount --bind /workspace "$host"
+mount --bind /workspace "$host"
 mount --bind "$root" /workspace
 for name in $(sed -n 's/^fast=//p' "$CONF"); do
   case "$name" in */*|.|..|"") echo "storage_ns: bad fast entry $name" >&2; exit 2 ;; esac

@@ -192,6 +192,27 @@ class CampaignTests(unittest.TestCase):
         with mock.patch.object(campaign.os, "stat", return_value=same):
             self.assertIsNone(campaign.watchdog_refusal(self.spec))
 
+    def test_idle_watchdog_is_restarted_onto_a_rebuilt_store(self):
+        claims = Path(self.spec["storage_root"]) / "ivanka-exploratory-ten-20261121" / "state" / "parallel-claims"
+        claims.mkdir(parents=True)
+        (claims / "busy").write_text("")
+        self.spec["watchdog_service"] = "/run/s6/w"
+        ran = mock.Mock(returncode=0, stdout="", stderr="")
+        stale = "the watchdog (pid 7) " + campaign.STALE_STORE
+        with mock.patch.object(campaign, "ensure_store", return_value=True), \
+                mock.patch.object(campaign, "watchdog_refusal", return_value=stale), \
+                mock.patch.object(campaign.subprocess, "run", return_value=ran) as run, \
+                mock.patch.object(campaign, "WATCHDOG_RESTARTED", [0.0]):
+            # A run still holds a reservation: the watchdog is left alone.
+            self.assertEqual(campaign.attempt(self.spec, "syn", "a", None, 1)[0], "not_launched")
+            run.assert_not_called()
+            (claims / "busy").unlink()
+            self.assertEqual(campaign.attempt(self.spec, "syn", "a", None, 2)[0], "not_launched")
+            self.assertEqual(run.call_args[0][0][-2:], ["-r", "/run/s6/w"])
+            # Not again at once.
+            campaign.attempt(self.spec, "syn", "a", None, 3)
+            self.assertEqual(run.call_count, 1)
+
     def test_attempt_leaves_the_harness_folder_to_the_harness(self):
         root = Path(self.spec["storage_root"]) / "c"
         (root / "runner.py").write_text("x")

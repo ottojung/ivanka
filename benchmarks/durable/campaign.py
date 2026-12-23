@@ -39,7 +39,10 @@ except ``host_root``)::
    "host_root": "/workspace", "storage_root": "/mnt/slow-drive/workspace",
    "min_free_gb": 5}
 
-``store_images`` (optional) are more images the runs inspect in the store,
+``watchdog_service`` (optional) is the watchdog's s6 service folder; when the
+janitor moves the fast-disk store and the campaign builds it again, the
+campaign restarts that service while no run holds a reservation, so the
+watchdog sees the new store.  ``store_images`` (optional) are more images the runs inspect in the store,
 such as the frozen parent image whose layers the candidate extends; the store
 holds the campaign's image and these.  ``store_alternates`` (optional, host paths) are other stores, such as the
 read-only backup on a faster disk, to read a layer from when they hold the
@@ -207,6 +210,12 @@ def lease_root_rel(spec):
     return str(Path(spec.get("store_conf", "ivanka-exploratory-ten-20261121/storage.conf")).parent)
 
 
+STALE_STORE = "sees another image store"
+# The watchdog is restarted at most once in this many seconds.
+WATCHDOG_RESTART_SECONDS = 600
+WATCHDOG_RESTARTED = [0.0]
+
+
 def watchdog_refusal(spec):
     """None when the running watchdog sees this same fast-disk store."""
     try:
@@ -222,8 +231,45 @@ def watchdog_refusal(spec):
     except OSError as exc:
         return "cannot compare the watchdog's image store with ours: %s" % exc
     if (seen.st_dev, seen.st_ino) != (ours.st_dev, ours.st_ino):
-        return "the watchdog (pid %d) sees another image store; restart it" % pid
+        return "the watchdog (pid %d) %s" % (pid, STALE_STORE)
     return None
+
+
+def live_claims(spec):
+    """Run reservations in the lease root (dead runs' ones are swept before each run)."""
+    folder = real(spec, lease_root_rel(spec)) / "state" / "parallel-claims"
+    try:
+        return sorted(entry.name for entry in folder.iterdir())
+    except OSError:
+        return []
+
+
+def restart_stale_watchdog(spec):
+    """Restart the watchdog when it still sees a store the janitor moved away.
+
+    The janitor may move the fast-disk store to its bin; the campaign then
+    builds it again, but the running watchdog keeps showing the moved folder
+    and would refuse every run. It is restarted only when no run holds a
+    reservation, so no measurement loses its watchdog.  True when restarted.
+    """
+    service = spec.get("watchdog_service")
+    if not service:
+        return False
+    with STORE_LOCK:
+        if time.time() - WATCHDOG_RESTARTED[0] < spec.get(
+                "watchdog_restart_seconds", WATCHDOG_RESTART_SECONDS):
+            return False
+        claims = live_claims(spec)
+        if claims:
+            log(spec, "the watchdog sees a moved image store; restarting it once %d "
+                "run reservations end" % len(claims))
+            return False
+        WATCHDOG_RESTARTED[0] = time.time()
+        r = subprocess.run([spec.get("s6_svc", "/package/admin/s6/command/s6-svc"), "-r", service],
+                           capture_output=True, text=True)
+        log(spec, "restarted the watchdog %s so it sees the rebuilt image store: %s"
+            % (service, "ok" if r.returncode == 0 else (r.stderr or r.stdout).strip()[-200:]))
+        return r.returncode == 0
 
 
 def ensure_store(spec):
@@ -395,6 +441,8 @@ def attempt(spec, lane, case, plan_sha, n):
     reason = watchdog_refusal(spec)
     if reason is not None:
         log(spec, "%s %s try%d waits: %s" % (lane, case, n, reason))
+        if STALE_STORE in reason:
+            restart_stale_watchdog(spec)
         return "not_launched", None, ""
     out_real.mkdir(parents=True)
     wait_for_space(spec, spec["storage_root"], spec.get("min_free_gb", 5), "a measurement")

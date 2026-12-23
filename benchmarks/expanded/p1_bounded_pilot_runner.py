@@ -1880,10 +1880,12 @@ def prepare(args, *, image_inspect=None, image_manifest=None,
     if (retained_path is None) != (retained_sha is None):
         raise ValueError("retained integrated image record and digest required together")
     if retained_path is not None:
-        if (rival is not None or calibration is not None
+        # The same retained image may also run pinned calibration-plan
+        # (replacement) inputs; never as a frozen rival or with a receipt.
+        if (rival is not None
                 or getattr(args, "portable_postbuild_receipt", None) is not None
                 or getattr(args, "portable_postbuild_receipt_sha256", None) is not None):
-            raise ValueError("retained integrated images require original canonical candidate inputs")
+            raise ValueError("retained integrated images are candidates without a build receipt")
         from . import retained_integrated_image
         retained, portable_candidate = retained_integrated_image.load(
             retained_path, retained_sha, args.commit, args.image)

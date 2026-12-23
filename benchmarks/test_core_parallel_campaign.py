@@ -497,6 +497,19 @@ class CampaignTests(unittest.TestCase):
                                              portable_receipt=args.receipt)
             ordinary.assert_not_called()
 
+    def test_retained_calibration_registers_without_a_build_receipt(self):
+        from unittest.mock import patch
+        from benchmarks.assembler_bench import version_publication
+        args = SimpleNamespace(retained_image=True, armed=True,
+                               register_core_version=False, out=Path("/campaign"),
+                               receipt=Path("/retained.json"),
+                               calibration_plan=Path("/plan.json"),
+                               calibration_plan_sha256="c" * 64, calibration_rival=None)
+        with patch.object(version_publication, "register_core_calibration") as register:
+            campaign.register_core_version(args)
+            register.assert_called_once_with(args.out, args.calibration_plan, "c" * 64,
+                                             portable_receipt=None)
+
     def test_waiting_producer_stops_after_ambiguous_failure(self):
         launched = []
         def worker(case):

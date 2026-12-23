@@ -111,6 +111,12 @@ def ns(spec, argv, fast_paths=(), **kw):
 # ---- the fast copy of the image store --------------------------------------
 
 STORE_LOCK = threading.Lock()
+# When making the fast store fails (for example a layer file is missing from
+# the shared store, so "podman save" cannot export the image), every lane
+# measures on the storage root's store; trying again before this many seconds
+# would only repeat a long failing copy before each attempt.
+STORE_RETRY_SECONDS = 6 * 3600
+STORE_FAILED = {}
 
 
 def store_ready(spec):
@@ -133,6 +139,9 @@ def ensure_store(spec):
     with STORE_LOCK:
         if store_ready(spec):
             return True
+        failed = STORE_FAILED.get(spec["image"])
+        if failed is not None and time.time() - failed < spec.get("store_retry_seconds", STORE_RETRY_SECONDS):
+            return False
         size = spec.get("image_gb", 4)
         if fast_room_gb(spec, size + spec.get("attempt_gb", 1)) < spec.get("margin_gb", 2):
             return False
@@ -156,6 +165,7 @@ def ensure_store(spec):
         if r.returncode != 0 or r.stdout.strip().splitlines()[-1:] != [spec["image"]]:
             log(spec, "fast store not made: %s" % (r.stderr or r.stdout).strip()[-300:])
             ns_rm(spec, dst)
+            STORE_FAILED[spec["image"]] = time.time()
             return False
         (dst / FAST_MARK).write_text(json.dumps({"image": spec["image"], "copied_utc": time.time()}) + "\n")
         register_fast(spec, dst, time.time() - start, "the image %s on the storage root" % spec["image"])
@@ -224,9 +234,13 @@ def campaign_argv(spec, case, plan_sha, owner, out):
     if spec.get("retained_image"):
         argv.append("--retained-image")
     if plan_sha:
+        # The candidate on a replacement (calibration) input, published as an
+        # input variant of its parent alias. (--register-calibration-version is
+        # for frozen original rivals only.)
         argv += ["--calibration-plan", spec["plans"][plan_sha],
-                 "--calibration-plan-sha256", plan_sha, "--register-calibration-version"]
-    else:
+                 "--calibration-plan-sha256", plan_sha]
+    if not spec.get("retained_image"):
+        # A retained image is registered by --retained-image itself.
         argv.append("--register-core-version")
     return argv
 

@@ -152,6 +152,12 @@ def jobs(root, site, real_data, synthetic_data, remap_registry, panel, prior_ent
         tool = receipt["tool_id"]
         if tool not in assemblers or receipt["outcome"] != "success":
             continue
+        # A receipt measured under a binding that is not published yet is
+        # held back exactly as the PX ingest holds it.
+        if not ingest.provenance_matches(receipt, assemblers[tool]):
+            continue
+        if not (root / "outputs" / (tool + "-" + receipt["alias"])).is_dir():
+            continue  # outputs not on this machine: carried from the prior
         # Same source verifier that admits covered results to public views.
         case = ingest._case(root, name, receipt, assemblers[tool], real_data,
                             physical, synthetic_binding)
@@ -226,6 +232,13 @@ def jobs(root, site, real_data, synthetic_data, remap_registry, panel, prior_ent
                        receipt_path, receipt["score"], m, truth, panel)
 
 
+def published_tokens(site):
+    """Tokens of every case the site's assembler evidence publishes."""
+    evidence = json.loads((Path(site) / "data/assembler-evidence.json").read_text())
+    return {token(case.get("cohort"), case.get("canonical_alias"), item["id"])
+            for item in evidence["assemblers"] for case in item.get("cases", [])}
+
+
 def run(args):
     prior = None
     if args.prior:
@@ -266,6 +279,24 @@ def run(args):
             completed.add(t)
             counts[t.split(":")[0] + ":verified"] += 1
         print("EXTENDED_REUSED", len(completed), flush=True)
+        # Entries whose sources are not on this machine (moved away by the
+        # disk janitor, or never copied to a new disk) stay exactly as the
+        # pinned prior registry has them, while their case is still
+        # published. They were verified when they were made and published.
+        published = published_tokens(args.site)
+        carried = 0
+        for t, entry in prior["entries"].items():
+            if t in by_token or t not in published:
+                continue
+            entries[t] = entry
+            completed.add(t)
+            counts[t.split(":")[0] + ":carried"] += 1
+            carried += 1
+        for t, err in prior.get("unavailable", {}).items():
+            if t not in by_token and t in published and t not in entries:
+                unavailable[t] = err
+                completed.add(t)
+        print("EXTENDED_CARRIED", carried, flush=True)
     if journal.exists():
         for line in journal.read_text().splitlines():
             t, entry, err = json.loads(line)

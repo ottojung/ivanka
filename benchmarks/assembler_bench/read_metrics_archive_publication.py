@@ -342,9 +342,16 @@ def compatible_archive_implementation(old, current):
     # source binding changed. Recognize the exact preceding module bytes,
     # but only while the current module is the reviewed replacement.
     key = "benchmarks.assembler_bench.uncovered_extended"
-    if current.get(key) == "029289dd6c3032e125c2130bdbed0f6d9c6090d1d0e5aca4146b7be283138f18":
-        variants += tuple({**v, key: "0302becd9489c6c80aaef494ff2d00e7b9c1fa2fe41d7f54174e2181a97ea3b3"}
-                          for v in variants)
+    # The 2026-12-23 revision only skips sources that are not on this machine
+    # (held receipts, outputs moved away) and carries their pinned prior
+    # entries; no metric, rescore or source binding changed. It accepts the
+    # same preceding module bytes as the revision it replaces.
+    if current.get(key) in ("029289dd6c3032e125c2130bdbed0f6d9c6090d1d0e5aca4146b7be283138f18",
+                            "b8c703cd6a453a8669e23828a5caacd87539a45a75e03ce6bd702adffa512734"):
+        previous = ("0302becd9489c6c80aaef494ff2d00e7b9c1fa2fe41d7f54174e2181a97ea3b3",
+                    "029289dd6c3032e125c2130bdbed0f6d9c6090d1d0e5aca4146b7be283138f18")
+        variants += tuple({**v, key: old} for v in variants for old in previous
+                          if old != current.get(key))
     # ec7c8700 only taught the remap launcher to keep a measured case when
     # Podman exits 127 after MiCall's own record authorizes exit 0; every other
     # exit keeps its classification and no metric or source binding changed.

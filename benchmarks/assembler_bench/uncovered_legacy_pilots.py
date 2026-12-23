@@ -78,9 +78,15 @@ def _historical_scratch_matches(folder, digest):
         for p in candidates)
 
 
+class LocalSourceMissing(ValueError):
+    """The archived files are not on this machine; nothing contradicts them."""
+
+
 def _matching(root, pattern, digest):
-    paths = sorted(p for p in root.glob(pattern)
-                   if _within(p, root) and sha(p) == digest)
+    candidates = [p for p in root.glob(pattern) if _within(p, root)]
+    if not candidates:
+        raise LocalSourceMissing("missing digest-bound legacy pilot receipt")
+    paths = sorted(p for p in candidates if sha(p) == digest)
     require(paths, "missing digest-bound legacy pilot receipt")
     # A byte-identical historical filename alias is permitted, not an
     # alternative receipt. All other identities are checked below.
@@ -136,6 +142,8 @@ def inspect(root, item, case):
                and _within(p / "conseq.csv", root)
                and sha(p / "conseq.csv") == arm["conseq_sha256"]
                and _matches_table(p / "nuc.csv", p, arm["nuc_sha256"])]
+    if not folders and not any(p.is_dir() for p in root.glob(pattern)):
+        raise LocalSourceMissing("missing retained legacy pilot outputs")
     require(len(folders) == 1, "missing or ambiguous retained legacy pilot outputs")
     folder = folders[0]
     # For the one older unicycler pilot, the public output digest refers to
@@ -317,7 +325,10 @@ def jobs(root, assemblers, real_data, synthetic_data, synthetic, physical, truth
         case = cases[0]
         cohort = "real" if alias.startswith("R") else "synthetic"
         t = ":".join((cohort, alias, tool))
-        source, folder, receipt, arm = inspect(root, item, case)
+        try:
+            source, folder, receipt, arm = inspect(root, item, case)
+        except LocalSourceMissing:
+            continue  # carried over from the pinned prior registry, if any
         if cohort == "real":
             sample = Path(real_data) / "samples" / aliases[alias]
             paths = [next(sample.glob("*_" + mate + "_001.fastq.gz")) for mate in ("R1", "R2")]

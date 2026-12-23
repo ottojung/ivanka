@@ -386,6 +386,33 @@ def _failed_case(root, name, receipt, provenance, cohort, alias):
     return fields
 
 
+PROVENANCE_KEYS = ("source_commit", "adapter_commit", "image_sha256")
+
+
+def provenance_matches(receipt, assembler):
+    """Whether a receipt was measured under the assembler's published binding."""
+    provenance = assembler.get("provenance", assembler)
+    return all(receipt.get(key) == provenance.get(key) for key in PROVENANCE_KEYS)
+
+
+def _hold_unbound(receipts, assemblers, *, quiet=False):
+    """Names of receipts measured under a binding that is not published yet.
+
+    A new image or adapter becomes publishable only through a verified
+    registry activation. Until then its receipts are held back: they are not
+    published, and they do not stop the publication of everything else. They
+    are joined on a later cycle once their activation verifies.
+    """
+    held = set()
+    for name, receipt in receipts.items():
+        item = assemblers.get(receipt.get("tool_id"))
+        if item is not None and not provenance_matches(receipt, item):
+            held.add(name)
+            if not quiet:
+                logging.warning("PX receipt held until its binding is activated: %s", name)
+    return held
+
+
 def _case(root, name, receipt, assembler, real_data, bindings=None,
           synthetic_bindings=None):
     """Validate one receipt and its post-hoc result/resource/diagnostic files."""
@@ -393,9 +420,8 @@ def _case(root, name, receipt, assembler, real_data, bindings=None,
     if tool != assembler["id"]:
         raise ValueError("PX case receipt tool mismatch")
     provenance = assembler.get("provenance", assembler)
-    for key in ("source_commit", "adapter_commit", "image_sha256"):
-        if receipt.get(key) != provenance.get(key):
-            raise ValueError("PX case provenance differs from registry")
+    if not provenance_matches(receipt, assembler):
+        raise ValueError("PX case provenance differs from registry")
     if receipt.get("schema") != CASE_SCHEMA or receipt.get("terminal") is not True:
         raise ValueError("PX case is not a terminal receipt")
     if timing.has_proof_keys(receipt) and not timing.attested(receipt):
@@ -850,6 +876,7 @@ def ingest(report, evidence, root, real_data, registry_path=None,
                 blocked[collision_name] = receipts.pop(collision_name)
                 logging.warning("Preserving corrected historical pilot; separate canonical receipt retained: %s", collision_name)
         incoming = []
+        incoming_names = []
         for name, receipt in receipts.items():
             if receipt.get("tool_id") not in assemblers:
                 continue
@@ -857,6 +884,7 @@ def ingest(report, evidence, root, real_data, registry_path=None,
             if not result_path.is_file():
                 continue
             row = _load(result_path).get("samples", [{}])[0]
+            incoming_names.append(name)
             incoming.append({"id": receipt["tool_id"], "cases": [{
                 "cohort": "real" if receipt.get("cohort") == "physical"
                 else receipt.get("cohort"),
@@ -871,11 +899,15 @@ def ingest(report, evidence, root, real_data, registry_path=None,
                 result, registry_path, handoff_dir, version_root=root, report=report)
         for tool in adopted:
             added.append(("registry", tool, "activation"))
+        held = _hold_unbound(receipts, assemblers, quiet=True)
+        incoming = [entry for entry, name in zip(incoming, incoming_names)
+                    if name not in held]
         assert_no_stale_scores(report, result, incoming)
     # Re-scope older evidence rows whose launcher-group reading was published
     # as a comparable peak. Only a hash-bound receipt may re-attest a case;
     # raw receipts are never rewritten.
     bound_receipts = {}
+    held = _hold_unbound(receipts, assemblers)
     bindings = _PhysicalBindings(real_data)
     synthetic_bindings = _SyntheticBindings()
     blocked_keys = set()
@@ -885,9 +917,9 @@ def ingest(report, evidence, root, real_data, registry_path=None,
             bound = _canonical_alias(receipt, real_data, bindings, synthetic_bindings)
             if bound is not None:
                 blocked_keys.add((tool, *bound))
-    for receipt in receipts.values():
+    for name, receipt in receipts.items():
         tool = receipt.get("tool_id")
-        if tool not in assemblers:
+        if tool not in assemblers or name in held:
             continue
         bound = _canonical_alias(receipt, real_data, bindings, synthetic_bindings)
         if bound is not None:
@@ -912,7 +944,7 @@ def ingest(report, evidence, root, real_data, registry_path=None,
             timing.normalize_case(case, bound_receipts.get(key))
     for name, receipt in receipts.items():
         tool = receipt.get("tool_id")
-        if tool not in assemblers:
+        if tool not in assemblers or name in held:
             continue
         case = _case(root, name, receipt, assemblers[tool], real_data, bindings,
                      synthetic_bindings)

@@ -40,7 +40,10 @@ fn supplement(
     }
     let counts = classify::classify(sequence, &contigs[i], reads, masks.len(), placed, exact, i);
     let repair_cycle = placed * 3 < masks.len() * 2;
-    threshold::supplement(counts, masks.len(), placed, exact, repair_cycle).then_some(Selected {
+    let selected = threshold::supplement(counts, masks.len(), placed, exact, repair_cycle);
+    #[cfg(feature = "independent-pair-prefix-consumption-experiment")]
+    let selected = pair_prefix::consume::selected(i, &Index::new(&contigs[i]), reads, selected);
+    selected.then_some(Selected {
         index: i,
         repair_cycle,
     })

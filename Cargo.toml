@@ -92,6 +92,10 @@ independent-pair-prefix-experiment = []
 # same pair-prefix keys, recovering copies split by one substitution. It
 # changes no decision and no assembled output.
 independent-pair-prefix-tolerant-experiment = ["independent-pair-prefix-experiment"]
+# Experiment: consume the tolerant pair-prefix multiplicity when selecting a
+# supplementary component, suppressing support dominated by few fragment
+# families. It can only remove a candidate the baseline accepted.
+independent-pair-prefix-consumption-experiment = ["independent-pair-prefix-tolerant-experiment"]
 # Diagnostic: record only the Hamming-1 UMI collapse merges on stderr. It
 # changes no decision and no assembled output.
 umi-collapse-trace = ["umi-extension-umi-collapse-experiment"]

@@ -4,6 +4,8 @@
 //! largest such group separates amplification bias from independent
 //! fragment evidence without a UMI, molecule label, truth span or reference.
 
+#[cfg(feature = "independent-pair-prefix-consumption-experiment")]
+pub(super) mod consume;
 mod endpoint;
 mod report;
 mod summary;

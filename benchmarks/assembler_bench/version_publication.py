@@ -18,6 +18,7 @@ import subprocess
 import tempfile
 
 from . import run_storage
+from . import storage_root
 from .public_metrics import CATALOG
 from .public_case_metrics import synthetic
 from .public_view import assert_clean_object
@@ -57,14 +58,14 @@ def encode(value):
 
 
 def _source_path(path, pin):
-    path=Path(path)
+    path=storage_root.locate(path)
     require(path.is_absolute() and path.resolve()==path
             and not path.is_symlink() and HEX.fullmatch(pin),"invalid evidence path or pin")
     return path
 
 
 def _pinned_bytes(path, pin, *, max_bytes=None):
-    path=_source_path(path,pin)
+    path=_source_path(path,pin)  # physical path under the configured storage root
 
     def identity(info):
         return (info.st_dev, info.st_ino, info.st_size,
@@ -1190,6 +1191,7 @@ def _collect(registry, *, request=None):
 
 
 def collect(registry, *, request=None):
+    registry=storage_root.locate(registry)
     from .alignment_replay import exact_alignment_replay_cache
     with exact_alignment_replay_cache() as cache_info:
         _collect(registry,request=request)

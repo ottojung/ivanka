@@ -80,6 +80,22 @@ class CampaignTests(unittest.TestCase):
         self.assertTrue((self.lane_dir / "repl" / "d.done").exists())
         self.assertTrue((self.lane_dir / "repl" / "e.review").exists())
 
+    def test_waiting_for_capacity_never_uses_up_tries(self):
+        n = []
+
+        def fake_attempt(spec, lane, case, plan, k):
+            (self.lane_dir / lane / ("%s-try%d" % (case, k))).mkdir(parents=True)
+            n.append((case, k))
+            if case == "d" and k <= campaign.MAX_TRIES + 5:
+                return "deferred" if k % 2 else "not_launched", 2, "x"
+            return "terminal", 0, "x"
+
+        with mock.patch.object(campaign, "attempt", fake_attempt), \
+                mock.patch.object(campaign, "published", return_value=("published", "ok")):
+            campaign.run_lane(self.spec, "repl", set())
+        self.assertIn(("d", campaign.MAX_TRIES + 6), n)
+        self.assertTrue((self.lane_dir / "repl" / "d.done").exists())
+
     def test_classify(self):
         out = Path(self.tmp.name) / "o"
         self.assertEqual(campaign.classify(out, "a", "x controller_terminal", None), "terminal")

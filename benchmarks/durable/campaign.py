@@ -386,6 +386,9 @@ def run_lane(spec, lane, skip):
                 log(spec, "%s %s publication check failed try%d, needs review: %s" % (lane, case, n, detail))
                 break
             if state in ("not_launched", "deferred"):
+                # Waiting for capacity or a ready watchdog is not an attempt:
+                # a busy pool must never make a lane give up on a row.
+                tries -= 1
                 log(spec, "%s %s %s try%d, waiting" % (lane, case, state.replace("_", " "), n))
                 time.sleep(WAIT)
                 continue

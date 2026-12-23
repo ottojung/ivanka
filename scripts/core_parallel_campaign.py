@@ -284,6 +284,9 @@ def run_one(a, case, contract, *, attempt=0):
     check = home / "check"
     result = home / "result"
     with (home / "controller.log").open("x") as log:
+        # A dead earlier arm's claim must not make the watchdog refuse this
+        # one; clear provably dead claims before the preflight observes them.
+        recover_dead_claims(a.lease_root, log)
         preflight = subprocess.run(base + ["--check", "--out", str(check)],
                                    stdout=log, stderr=subprocess.STDOUT)
         if preflight.returncode:
@@ -439,6 +442,53 @@ def retained_watchdog_refusal(root):
     return None
 
 
+# The ordinary dead-claim sweep holds the pool lock and lists containers, so
+# the polling loops run it at most this often; run_one runs it every time.
+DEAD_CLAIM_SWEEP_SECONDS = 60
+_last_dead_claim_sweep = [None]
+
+
+def recover_dead_claims(root, log=None, *, force=True, sweep=None,
+                        monotonic=time.monotonic):
+    """Run the ordinary exact dead-claim sweep before a run (never raises).
+
+    A controller that dies before its arm finishes (killed campaign, host
+    restart, startup abort) leaves a parallel claim and lease behind, and the
+    watchdog then refuses every new arm. The separate recovery monitor service
+    is not always running, so every campaign runs the same reviewed sweep
+    itself. The sweep touches only claims whose recorded controller identity
+    is absent, repeats every absence proof, and archives; anything ambiguous
+    is left in place and only logged. Operator-only cases stay operator-only.
+    """
+    now = monotonic()
+    last = _last_dead_claim_sweep[0]
+    if not force and last is not None and now - last < DEAD_CLAIM_SWEEP_SECONDS:
+        return []
+    _last_dead_claim_sweep[0] = now
+    try:
+        from benchmarks.fail_closed_guard import parallel_recovery, store
+        root = Path(root)
+        conf = root / "storage.conf"
+        if sweep is None:
+            from benchmarks.fail_closed_guard import parallel_recovery_sweep
+            sweep = parallel_recovery_sweep.sweep
+        rows = sweep(root, graphroot=store._configured_graphroot(conf),
+                     storage_sha=parallel_recovery.digest(conf))
+    except (_GuardExceeded, OSError, ValueError, TypeError, KeyError) as exc:
+        rows = [{"state": "refused",
+                 "reason": getattr(exc, "reason", type(exc).__name__)}]
+    done = [row for row in rows if row.get("state") != "refused"]
+    rows_to_log = rows if log is not None else done
+    if rows_to_log:
+        try:
+            (log or sys.stderr).write("DEAD_CLAIM_SWEEP " + json.dumps(
+                rows_to_log, sort_keys=True, default=str) + "\n")
+            (log or sys.stderr).flush()
+        except (OSError, ValueError):
+            pass
+    return rows
+
+
 def retire_finished_stop(root, log=None):
     """Run the one shared terminal STOP consumer before any grant.
 
@@ -586,6 +636,7 @@ def wait_pregrant_capacity(root, seconds, *, hint=capacity_hint, drain=lambda: F
         if seconds and monotonic() >= deadline:
             return "pregrant_capacity_deferred"
         retire_finished_stop(root)
+        recover_dead_claims(root, force=False)
         if hint(root):
             if drain():
                 return "not_launched_after_local_drain"
@@ -705,6 +756,7 @@ def run_calibration_with_retry(a, case, contract, *, worker=run_one, hint=capaci
                 return stopped("admission_wait_expired")
             # A finished or expired terminal STOP must not hold the wait.
             retire_finished_stop(a.lease_root)
+            recover_dead_claims(a.lease_root, force=False)
             if hint(a.lease_root):
                 break
             before = monotonic()

@@ -107,6 +107,25 @@ class ArchivedReadMetricTests(unittest.TestCase):
         registry.entries={"real:R001:ivanka":self.proof}
         return registry
 
+    def test_carried_r001_row_binds_its_historical_receipt_digest(self):
+        proof=deepcopy(self.proof)
+        proof["source"]["tool"]=pub.REMAP
+        proof["archive"]["receipt_sha256"]="e"*64
+        src=proof["source"]
+        evidence={"historical_original_receipt_sha256":"e"*64,
+                  "original_receipt_sha256":src["receipt_file_sha256"],
+                  "read_sha256":src["reads"],"output_sha256":src["covered_sha256"],
+                  "image_sha256":src["image_sha256"]}
+        row={"alias":"R001","score":{pub.REMAP:100.0},"failures":[],
+             "diagnostics":{pub.REMAP:{"covered_alignment_score":100.0}},
+             "measurement_evidence":{pub.REMAP:evidence}}
+        run={"cohort":"real","images":{pub.REMAP:src["image_sha256"]}}
+        with patch.object(pub,"values",return_value={}):
+            self.assertEqual(pub.validate_row(run,row,pub.REMAP,proof),{})
+            evidence["historical_original_receipt_sha256"]="f"*64
+            with self.assertRaisesRegex(ValueError,"archive remap proof differs"):
+                pub.validate_row(run,row,pub.REMAP,proof)
+
     def test_remap_uncovered_completion_preserves_exact_prior(self):
         from benchmarks.assembler_bench.read_metrics_cache import Cache
         report=deepcopy(self.report)

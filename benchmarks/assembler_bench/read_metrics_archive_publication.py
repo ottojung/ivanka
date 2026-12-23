@@ -267,7 +267,13 @@ def validate_row(run,row,tool,proof):
     require(covered==archive["covered_score"],"archive covered score differs")
     if tool==REMAP:
         evidence=row.get("measurement_evidence",{}).get(tool,{})
-        require(evidence.get("receipt_sha256")==archive["receipt_sha256"]
+        # The adopted historical R001 row keeps its declared receipt digest
+        # as historical_original_receipt_sha256 (remap_public_evidence.
+        # complete_adopted_r001); a row carried from the published snapshot
+        # has no separate receipt_sha256 field.
+        declared=evidence.get("receipt_sha256",
+                              evidence.get("historical_original_receipt_sha256"))
+        require(declared==archive["receipt_sha256"]
                 and evidence.get("original_receipt_sha256")==src["receipt_file_sha256"]
                 and evidence.get("read_sha256")==src["reads"]
                 and evidence.get("output_sha256")==src["covered_sha256"]

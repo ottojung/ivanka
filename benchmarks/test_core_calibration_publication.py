@@ -38,7 +38,7 @@ class CoreCalibrationPublicationTests(unittest.TestCase):
 
     def test_registration_binds_campaign_plan_and_measured_image(self):
         with patch.object(rb.execution, "load_plan") as load, patch.object(
-                v, "_published_ivanka_images", return_value={"b" * 64}):
+                v, "_ivanka_image_published", return_value=True):
             request = self.register()
         self.assertEqual(load.call_args.args[-1], self.doc["explicit_case_list"])
         req = json.loads((self.root / "requests" / (request + ".json")).read_bytes())
@@ -63,16 +63,16 @@ class CoreCalibrationPublicationTests(unittest.TestCase):
                     {"calibration_plan_sha256": "d" * 64}, {"explicit_case_list": []}):
             self.campaign.write_bytes(v.encode({**self.doc, **bad}))
             with patch.object(rb.execution, "load_plan"), patch.object(
-                    v, "_published_ivanka_images", return_value={"b" * 64}), \
+                    v, "_ivanka_image_published", return_value=True), \
                     self.assertRaises(ValueError, msg=json.dumps(bad)):
                 self.register()
         self.campaign.write_bytes(v.encode(self.doc))
         with patch.object(rb.execution, "load_plan"), patch.object(
-                v, "_published_ivanka_images", return_value=set()), \
+                v, "_ivanka_image_published", return_value=False), \
                 self.assertRaisesRegex(ValueError, "no published measurement"):
             self.register()
         self.plan.write_text('{"changed":true}')
-        with patch.object(v, "_published_ivanka_images", return_value={"b" * 64}), \
+        with patch.object(v, "_ivanka_image_published", return_value=True), \
                 self.assertRaisesRegex(ValueError, "digest"):
             self.register()
         self.assertFalse((self.root / "requests").exists())

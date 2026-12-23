@@ -1,0 +1,79 @@
+# Commands for the v32 pair-prefix consumption cohort
+# Host: marceline-dev (hostname verified). Repository:
+# https://github.com/ottojung/ivanka.git. Own isolated clone:
+# /tmp/opencode/PtPif-x0Ksvf-v32-20261223/ivanka
+
+git clone https://github.com/ottojung/ivanka.git ivanka
+git checkout -b work/x0Ksvf-pair-prefix-consumption-v32-20261223 \
+  origin/work/x0Ksvf-pair-prefix-consumption-v31-20261222   # 17b0f796
+git fetch origin && git rev-parse origin/main
+# f1b41dd5dacd38753144d8fb3e328dee9e880a1c
+git show origin/main:AGENTS.md | sha256sum
+# d2e351462d4ad42800ec5b743377bdaa1f86c611a35b0140960de7e50bb2ea5a
+git show origin/main:docs/intents/021-alignment-ram-qualification.md | sha256sum
+# 9205af5026c9ea514da49920c5df528c945310be70f961b926ebe315bcada747
+
+# Recovery-first, read only. No v31 cohort reuse and no sealed arm rerun.
+(cd benchmarks/expanded/x0Ksvf-pair-prefix-consumption-v31-20261222 && sha256sum -c SHA256SUMS)
+sha256sum benchmarks/expanded/x0Ksvf-pair-prefix-consumption-v31-20261222/SHA256SUMS
+# 574934e37a22a0c7e12094f561266ad17e81194b410abf69b3211c86ef66d3e8
+sha256sum benchmarks/expanded/x0Ksvf-pair-prefix-tolerant-v30-20261222/SHA256SUMS
+# 910fb325881f4dd115007716a2dd5d1612781d3acaafbfaa7dff57ba5bc1e1e5
+sha256sum benchmarks/expanded/x0Ksvf-pair-prefix-production-v29-20261222/SHA256SUMS
+# b47f05879236727380778a803be838b07c3fc0ad6ca4e62e39e0b47ca8e1dfde
+sha256sum benchmarks/expanded/x0Ksvf-endpoint-multiplicity-v28-20261222/verdict-v28.json
+# dd48b5b56f67410756f4745decb65232e61fb8a7d0eef65555f599dba5da4f93
+
+# Builds (no source change on this branch).
+cargo build --release --locked --features independent-pair-prefix-consumption-experiment
+cp target/release/ivanka /tmp/opencode/PtPif-x0Ksvf-v32-20261223/bin/ivanka-on
+cargo build --release --locked
+cp target/release/ivanka /tmp/opencode/PtPif-x0Ksvf-v32-20261223/bin/ivanka-off
+sha256sum bin/ivanka-on bin/ivanka-off
+# 37548c0333ea822d5c60ca54c38f7e2fc642aac08a7faddcf73d0d27bcb2cb20  ivanka-on
+# 5510251943c9a66912789cd4a778270f60c536b5376752b1c7e8e65a705187d6  ivanka-off
+
+# Validation gates.
+cargo fmt --all -- --check
+cargo test --locked
+# 224 unit tests plus the unchanged 51 contract, 13 experiments, 6 source-lint tests.
+cargo test --locked --features independent-pair-prefix-consumption-experiment
+# 274 unit tests plus the same unchanged integration suites.
+cargo clippy --locked --all-targets -- -D correctness -D suspicious -D perf -D complexity
+cargo clippy --locked --all-targets --features independent-pair-prefix-consumption-experiment -- -D correctness -D suspicious -D perf -D complexity
+# rc 0 both ways.
+
+# Cohort identity: canonical 464-case P1 synthetic cohort. The two complete
+# 15% mixed-viral families are pinned from their manifests after re-hashing
+# the actual reads and truth.
+python3 tools/build_cohort.py \
+  /mnt/slow-drive/workspace/ivanka-synthetic-abundance15-464-20261117 \
+  hcv_v3_15pct hcv_hiv_15pct > cohort.tsv
+sha256sum cohort.tsv
+# c0ac3ab51ed8c452ad6d6d4441f6011d5bce9bcc1ac6d81965a12b7d7b2b933a
+sha256sum /mnt/slow-drive/workspace/ivanka-synthetic-abundance15-464-20261117/cohort.json
+# 90990f6109553347d37f7754cde63398a4dce57c388f90c2ce4b648530bfdfe4
+
+# Disclosed reachability screen (not a v32 arm): the ON binary once per case.
+python3 tools/reachability.py . cohort-cases.txt > reachability.tsv
+sha256sum reachability.tsv
+# ba6f7a01509f64904c2e0ffcc93a665def879f69569479d8c3ac2a3a46817949
+
+# Predeclaration hash, before any binding arm.
+sha256sum benchmarks/expanded/PREDECLARATION-pair-prefix-consumption-v32-20261223.md
+# 8a58e13557ba68f1601c403d0071a8e02d5d23ed238674f0396bd4e8d57d7d84
+
+# The 64 binding arms, no retry, empty child environment, native limits:
+# for every case in cohort.tsv order, OFF then ON, at most eight concurrent.
+bash run_v32_arms.sh    # arms.list holds the exact 64 "ARM case" pairs
+# Each arm is exactly:
+#   ( ulimit -v 4000000; ulimit -t 2400; ulimit -c 0
+#     timeout 900 env -i BIN \
+#       --reads1 CASE/reads/R1.fastq.gz \
+#       --reads2 CASE/reads/R2.fastq.gz \
+#       --output arms/ARM-CASE.fasta ) > arms/ARM-CASE.log 2>&1
+# All 64 rc=0; arms/*.result records arm, case, rc, seconds, log and FASTA digests.
+
+# Decision extraction and gate evaluation.
+python3 evaluate_v32.py . > decision.tsv
+# 21 ON rows, all dominated=false baseline=true selected=true; gates pass.

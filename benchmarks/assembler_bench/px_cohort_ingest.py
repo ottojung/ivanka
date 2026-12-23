@@ -940,8 +940,18 @@ def ingest(report, evidence, root, real_data, registry_path=None,
             # execution of the same alias. Keep that snapshot verbatim.
             if distinct.is_pilot(case):
                 continue
-            normalize_case(case, bound_receipts.get(key))
-            timing.normalize_case(case, bound_receipts.get(key))
+            bound = bound_receipts.get(key)
+            if bound is None:
+                # No local receipt for this arm: keep the observation exactly as
+                # the signed prior snapshot published it. Publication reads its
+                # evidence from that snapshot, so a receipt file missing from
+                # this machine (moved by the disk janitor, or never copied to a
+                # new disk) must neither withdraw nor re-attest it. Legacy rows
+                # were already normalized by earlier publications, so leaving
+                # them alone changes nothing.
+                continue
+            normalize_case(case, bound)
+            timing.normalize_case(case, bound)
     for name, receipt in receipts.items():
         tool = receipt.get("tool_id")
         if tool not in assemblers or name in held:

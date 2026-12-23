@@ -72,4 +72,8 @@ if [ -n "${IVANKA_RUNTIME_DIR:-}" ] && [ -d "$IVANKA_RUNTIME_DIR" ] && [ "$IVANK
   mount --bind "$keep" "$IVANKA_RUNTIME_DIR"
   mount --bind "$keep" /run/user/0
 fi
+here=$(cd "$(dirname "$0")" && pwd)
+if command -v python3 >/dev/null 2>&1; then
+  exec python3 -I "$here/reap.py" "$@"
+fi
 exec "$@"

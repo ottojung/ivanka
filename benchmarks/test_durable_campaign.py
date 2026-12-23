@@ -1,5 +1,6 @@
 """The durable campaign runs each row once and keeps going through waits."""
 import json
+import os
 import tempfile
 import unittest
 from pathlib import Path
@@ -19,7 +20,8 @@ def make_spec(tmp):
     return {"name": "t", "root": "c", "commit": "0" * 40, "image": "1" * 64,
             "receipt": "/workspace/r.json", "harness": "/workspace/h", "python": "/py",
             "lanes": {"syn": "syn.txt", "repl": "repl.tsv"}, "plans": {"p1": "/workspace/p.json"},
-            "store": "store", "host_root": str(host), "storage_root": str(root)}
+            "store": "store", "store_source": str(Path(tmp) / "fast-store"),
+            "host_root": str(host), "storage_root": str(root)}
 
 
 class CampaignTests(unittest.TestCase):
@@ -119,13 +121,56 @@ class CampaignTests(unittest.TestCase):
 
     def test_failed_fast_store_is_not_retried_at_once(self):
         calls = []
+        Path(self.spec["store_source"]).mkdir()
         failed = mock.Mock(returncode=1, stdout="", stderr="no such file")
-        with mock.patch.object(campaign, "fast_room_gb", return_value=100), \
+        with mock.patch.object(campaign, "store_refusal", return_value=None), \
                 mock.patch.object(campaign, "ns", side_effect=lambda *a, **k: calls.append(a) or failed), \
-                mock.patch.object(campaign, "ns_rm"), mock.patch.dict(campaign.STORE_FAILED, clear=True):
+                mock.patch.dict(campaign.STORE_FAILED, clear=True):
             self.assertFalse(campaign.ensure_store(self.spec))
             self.assertFalse(campaign.ensure_store(self.spec))
         self.assertEqual(len(calls), 1)
+        self.assertIn("export_images", calls[0][1][-4])
+
+    def test_store_must_be_bound_from_another_disk(self):
+        src = Path(self.spec["store_source"])
+        self.assertIn("not a real directory", campaign.store_refusal(self.spec))
+        src.mkdir()
+        # The temporary folders are on one disk: the storage root's disk.
+        self.assertIn("storage root's disk", campaign.store_refusal(self.spec))
+        conf = Path(self.tmp.name) / "storage.conf"
+        conf.write_text("root=%s\n" % self.spec["storage_root"])
+        real_stat = campaign.os.stat
+
+        def other_disk(path, *a, **k):
+            st = real_stat(path, *a, **k)
+            if Path(path) == src and not a and not k:
+                return os.stat_result((st.st_mode, st.st_ino, st.st_dev + 1, st.st_nlink,
+                                       st.st_uid, st.st_gid, st.st_size, 0, 0, 0))
+            return st
+        with mock.patch.dict(campaign.os.environ, {"IVANKA_STORAGE_CONF": str(conf)}), \
+                mock.patch.object(campaign.os, "stat", side_effect=other_disk):
+            self.assertIn("rw=store:%s" % src, campaign.store_refusal(self.spec))
+            conf.write_text(conf.read_text() + "rw=store:%s\n" % src)
+            self.assertIsNone(campaign.store_refusal(self.spec))
+
+    def test_podman_never_runs_without_the_fast_store(self):
+        with mock.patch.object(campaign, "ensure_store", return_value=False), \
+                mock.patch.object(campaign, "ns") as ns:
+            state, rc, out = campaign.attempt(self.spec, "syn", "a", None, 1)
+        self.assertEqual(state, "not_launched")
+        ns.assert_not_called()
+        self.assertFalse((self.lane_dir / "syn" / "a-try1").exists())
+
+    def test_watchdog_must_see_the_same_store(self):
+        lease = Path(self.spec["storage_root"]) / "ivanka-exploratory-ten-20261121"
+        lease.mkdir()
+        self.assertIsNone(campaign.watchdog_refusal(self.spec))
+        (lease / ".watchdog-alive.json").write_text(json.dumps({"pid": campaign.os.getpid()}))
+        Path(self.spec["store_source"], "store").mkdir(parents=True)
+        self.assertIsNotNone(campaign.watchdog_refusal(self.spec))
+        same = os.stat(self.tmp.name)
+        with mock.patch.object(campaign.os, "stat", return_value=same):
+            self.assertIsNone(campaign.watchdog_refusal(self.spec))
 
     def test_attempt_leaves_the_harness_folder_to_the_harness(self):
         root = Path(self.spec["storage_root"]) / "c"
@@ -140,7 +185,9 @@ class CampaignTests(unittest.TestCase):
             self.assertFalse((root / "syn" / "a-try1" / "run").exists())
             self.assertTrue((root / "syn" / "a-try1").is_dir())
             return mock.Mock(returncode=0)
-        with mock.patch.object(campaign, "ensure_store", return_value=False), \
+        with mock.patch.object(campaign, "ensure_store", return_value=True), \
+                mock.patch.object(campaign, "watchdog_refusal", return_value=None), \
+                mock.patch.object(campaign, "fast_room_gb", return_value=-1), \
                 mock.patch.object(campaign, "wait_for_space"), \
                 mock.patch.object(campaign, "ns", side_effect=fake_ns):
             state, rc, out = campaign.attempt(self.spec, "syn", "a", None, 1)

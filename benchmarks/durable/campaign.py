@@ -7,16 +7,19 @@ scripts did, with these differences:
 * Every path it keeps is under the configured storage root, shown at
   /workspace by ``storage_ns.sh``; nothing it keeps sits on the host's
   /workspace, so the disk janitor cannot erase it.
-* Each attempt measures on the fast disk when there is room above the
-  janitor's limit: a store holding just the campaign's image and the
-  attempt's own folder are mounted from the host's /workspace for that one
-  run, and the finished folder is copied to the storage root before anything
-  reads it.  The fast copies are cheap to lose: if the janitor takes one, it
-  is rebuilt and the attempt is retried on the same terms (intent 025: a
-  harness fault, not a measurement).  Each attempt's disk is in campaign.log.
-* Low space never stops it.  Without room on the fast disk it measures on
-  the storage root; when the storage root is short, it waits.  A restart resumes from the folders on the
-  storage root: a row with a ``.done`` marker is never run again.
+* Podman never runs on the storage root's disk.  The image store sits in
+  ``store_source`` on the fast disk and is shown at /workspace/<store> to
+  every service by an ``rw=`` line in storage.conf (see "the image store on
+  the fast disk" below); without it, or when the watchdog sees another store,
+  rows wait.  The store is cheap to lose: it is rebuilt from the storage
+  root's copy with the exact layer bytes and the attempt retried on the same
+  terms (intent 025: a harness fault, not a measurement).
+* An attempt's own folder is on the fast disk when there is room above the
+  janitor's limit, and is copied to the storage root before anything reads it;
+  otherwise it is on the storage root.
+* Low space never stops it: when the storage root is short, it waits.  A
+  restart resumes from the folders on the storage root: a row with a
+  ``.done`` marker is never run again.
 
 Usage: python3 -m benchmarks.durable.campaign SPEC.json
 
@@ -31,11 +34,15 @@ except ``host_root``)::
    "lanes": {"syn-a": "syn-a.txt", "repl": "repl-rows.tsv"},
    "plans": {"<plan sha256>": "/workspace/...plan.json"},
    "store": "ivanka-exploratory-podman-20261121",
+   "store_source": "/home/me/.local/share/ivanka-podman-fast/ivanka-exploratory-podman-20261121",
+   "missing_layer_files": "/mnt/slow-drive/workspace/ivanka-durable-state/missing-layer-files",
    "host_root": "/workspace", "storage_root": "/mnt/slow-drive/workspace",
    "min_free_gb": 5}
 
-``"fast_store": false`` measures every row on the storage root's store (for
-an image whose store copy cannot be made).
+``missing_layer_files`` (optional, a host path) holds recovered copies of files
+gone from a layer's folder on the storage root, by path inside the layer; each
+must match its tar-split record, and every rebuilt layer must hash to its
+digest.
 
 A lane file holds one case per line; a line ``case<TAB>plan_sha256`` runs a
 replacement-input (calibration) row.  ``done.tsv`` in the campaign root lists
@@ -111,70 +118,129 @@ def ns(spec, argv, fast_paths=(), **kw):
     return subprocess.run([str(NS), *argv], env=env, **kw)
 
 
-# ---- the fast copy of the image store --------------------------------------
+# ---- the image store on the fast disk --------------------------------------
+#
+# Podman never runs on the storage root's disk: the storage root (a USB hard
+# disk on marceline-dev) holds benchmark data only. The campaign's image store
+# lives in ``store_source``, a real directory on the fast disk outside
+# /workspace, and ``storage_ns.sh`` shows it at /workspace/<store> to every
+# service through an ``rw=<store>:<store_source>`` line in storage.conf, so the
+# controller, the watchdog and the collector all see one store at the logical
+# path their records pin. It holds just the campaign's image, rebuilt from the
+# copy on the storage root with the exact layer bytes (each layer must hash to
+# its digest), so image and layer identities are the same.
 
 STORE_LOCK = threading.Lock()
-# When making the fast store fails (for example a layer file is missing from
-# the shared store, so "podman save" cannot export the image), every lane
-# measures on the storage root's store; trying again before this many seconds
-# would only repeat a long failing copy before each attempt.
-STORE_RETRY_SECONDS = 6 * 3600
+# A failed rebuild is not repeated before this many seconds.
+STORE_RETRY_SECONDS = 1800
 STORE_FAILED = {}
-
-
-def store_ready(spec):
-    return (fast(spec, spec["store"]) / FAST_MARK).is_file()
-
 
 def fast_room_gb(spec, need_gb):
     """Space left on the fast disk above the janitor's own limit after using need_gb."""
     return free_gb(spec["host_root"]) - need_gb - spec.get("janitor_limit_gb", 70)
 
 
-def ensure_store(spec):
-    """Make a fast-disk store holding just the campaign's image, if there is room.
+EXPORT = """
+import sys
+from benchmarks.blind.bundle import export_images
+store, image, missing = sys.argv[1], sys.argv[2], sys.argv[3] or None
+export_images(store, [image], sys.stdout.buffer.write, missing)
+sys.stdout.buffer.flush()
+"""
 
-    Returns True when the fast store is ready. The copy holds one image, loaded
-    from the store on the storage root, so its image and layer identities are
-    the same. When the fast disk has no room above the janitor's limit, the
-    campaign measures on the storage root's store instead of stopping.
-    """
+
+def store_conf_path():
+    return Path(os.environ.get("IVANKA_STORAGE_CONF")
+                or Path.home() / ".config" / "ivanka" / "storage.conf")
+
+
+def store_source(spec):
+    if "store_source" not in spec:
+        raise SystemExit("spec lacks store_source: podman never runs on the storage root's disk")
+    return Path(spec["store_source"])
+
+
+def store_refusal(spec):
+    """Why the fast-disk store cannot be used, or None when it can."""
+    src = store_source(spec)
+    if not src.is_absolute() or src.resolve() != src or not src.is_dir():
+        return "store_source %s is not a real directory" % src
+    if os.stat(src).st_dev == os.stat(spec["storage_root"]).st_dev:
+        return "store_source %s is on the storage root's disk" % src
+    line = "rw=%s:%s" % (spec["store"], src)
+    try:
+        lines = store_conf_path().read_text().splitlines()
+    except OSError:
+        lines = []
+    if line not in lines:
+        return "%s does not show %s at /workspace/%s (needs the line %s)" % (
+            store_conf_path(), src, spec["store"], line)
+    return None
+
+
+def store_ready(spec):
+    return store_refusal(spec) is None and (store_source(spec) / FAST_MARK).is_file()
+
+
+def lease_root_rel(spec):
+    return str(Path(spec.get("store_conf", "ivanka-exploratory-ten-20261121/storage.conf")).parent)
+
+
+def watchdog_refusal(spec):
+    """None when the running watchdog sees this same fast-disk store."""
+    try:
+        alive = json.loads((real(spec, lease_root_rel(spec)) / ".watchdog-alive.json").read_text())
+    except (OSError, ValueError):
+        return None  # no live watchdog: the runner's own preflight refuses
+    pid = alive.get("pid")
+    if type(pid) is not int or pid <= 0:
+        return None
+    try:
+        seen = os.stat("/proc/%d/root/workspace/%s/store" % (pid, spec["store"]))
+        ours = os.stat(store_source(spec) / "store")
+    except OSError as exc:
+        return "cannot compare the watchdog's image store with ours: %s" % exc
+    if (seen.st_dev, seen.st_ino) != (ours.st_dev, ours.st_ino):
+        return "the watchdog (pid %d) sees another image store; restart it" % pid
+    return None
+
+
+def ensure_store(spec):
+    """Make the fast-disk store hold the campaign's image; True when it is ready."""
     with STORE_LOCK:
         if store_ready(spec):
             return True
-        if spec.get("fast_store") is False:
+        reason = store_refusal(spec)
+        if reason is not None:
+            log(spec, "image store not usable: %s" % reason)
             return False
         failed = STORE_FAILED.get(spec["image"])
         if failed is not None and time.time() - failed < spec.get("store_retry_seconds", STORE_RETRY_SECONDS):
             return False
-        size = spec.get("image_gb", 4)
-        if fast_room_gb(spec, size + spec.get("attempt_gb", 1)) < spec.get("margin_gb", 2):
-            return False
-        dst = fast(spec, spec["store"])
-        if dst.exists():
-            set_aside_or_remove(spec, dst)
+        src = store_source(spec)
+        for name in ("store", "run"):
+            if (src / name).exists():
+                subprocess.run(["podman", "unshare", "rm", "-rf", "--one-file-system", str(src / name)],
+                               check=True)
+            (src / name).mkdir()
         start = time.time()
-        log(spec, "loading image %s into a fast-disk store" % spec["image"][:12])
-        (dst / "store").mkdir(parents=True)
-        (dst / "run").mkdir()
-        # The marker is written last, so a half-made store is never used.
-        # Inside the namespace /workspace is the storage root; the host's own
-        # /workspace is at $IVANKA_STORAGE_HOST.
-        load = ('d="$IVANKA_STORAGE_HOST/$2"; '
-                'podman save "$1" | podman --root "$d/store" --runroot "$d/run" load -q && '
-                'podman --root "$d/store" --runroot "$d/run" image inspect --format "{{.Id}}" "$1"')
-        r = ns(spec, ["sh", "-c", 'export CONTAINERS_STORAGE_CONF="$3"; ' + load, "-",
-                      spec["image"], spec["store"],
-                      logical(spec.get("store_conf", "ivanka-exploratory-ten-20261121/storage.conf"))],
+        log(spec, "loading image %s into the fast-disk store %s" % (spec["image"][:12], src))
+        missing = spec.get("missing_layer_files", "")
+        load = ('export CONTAINERS_STORAGE_CONF="$1"; cd "$2" && '
+                'PYTHONPATH="$PWD:$PWD/benchmarks" "$3" -c "$4" "$5" "$6" "$7" | podman load -q && '
+                'podman image inspect --format "{{.Id}}" "$6"')
+        r = ns(spec, ["sh", "-c", load, "-",
+                      logical(spec.get("store_conf", "ivanka-exploratory-ten-20261121/storage.conf")),
+                      spec["harness"], spec["python"], EXPORT,
+                      str(real(spec, spec["store"]) / "store"), spec["image"], missing],
                capture_output=True, text=True)
         if r.returncode != 0 or r.stdout.strip().splitlines()[-1:] != [spec["image"]]:
-            log(spec, "fast store not made: %s" % (r.stderr or r.stdout).strip()[-300:])
-            ns_rm(spec, dst)
+            log(spec, "fast-disk store not made: %s" % (r.stderr or r.stdout).strip()[-300:])
             STORE_FAILED[spec["image"]] = time.time()
             return False
-        (dst / FAST_MARK).write_text(json.dumps({"image": spec["image"], "copied_utc": time.time()}) + "\n")
-        register_fast(spec, dst, time.time() - start, "the image %s on the storage root" % spec["image"])
-        log(spec, "fast store ready in %.0f s" % (time.time() - start))
+        (src / FAST_MARK).write_text(json.dumps({"image": spec["image"], "copied_utc": time.time()}) + "\n")
+        register_fast(spec, src, time.time() - start, "the image %s on the storage root" % spec["image"])
+        log(spec, "fast-disk store ready in %.0f s" % (time.time() - start))
         return True
 
 
@@ -296,9 +362,17 @@ def attempt(spec, lane, case, plan_sha, n):
     rel = "%s/%s/%s-try%d" % (spec["root"], lane, case, n)
     out_real, out_fast = real(spec, rel), fast(spec, rel)
     owner = "durable-%s-%s-%s-t%d" % (spec["name"], lane, case, n)
+    if not ensure_store(spec):
+        log(spec, "%s %s try%d waits: podman never runs on the storage root's disk, "
+            "and the fast-disk store is not ready" % (lane, case, n))
+        return "not_launched", None, ""
+    reason = watchdog_refusal(spec)
+    if reason is not None:
+        log(spec, "%s %s try%d waits: %s" % (lane, case, n, reason))
+        return "not_launched", None, ""
     out_real.mkdir(parents=True)
     wait_for_space(spec, spec["storage_root"], spec.get("min_free_gb", 5), "a measurement")
-    on_fast = ensure_store(spec) and fast_room_gb(spec, spec.get("attempt_gb", 1)) >= 0
+    on_fast = fast_room_gb(spec, spec.get("attempt_gb", 1)) >= 0
     # The harness makes its own output folder and refuses an existing one,
     # while the attempt folder must exist to be mounted from the fast disk;
     # so the harness writes into "run" inside the attempt folder.
@@ -307,12 +381,13 @@ def attempt(spec, lane, case, plan_sha, n):
         if out_fast.exists():
             set_aside_or_remove(spec, out_fast)
         out_fast.mkdir(parents=True)
-    log(spec, "%s %s try%d measures on the %s disk" % (lane, case, n, "fast" if on_fast else "storage"))
+    log(spec, "%s %s try%d measures with the fast-disk image store; its folder is on the %s disk"
+        % (lane, case, n, "fast" if on_fast else "storage"))
     with open(str(out_real) + ".log", "w") as f:
-        r = ns(spec, argv, fast_paths=(spec["store"], rel) if on_fast else (),
+        r = ns(spec, argv, fast_paths=(rel,) if on_fast else (),
                stdout=f, stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL)
     if on_fast:
-        if taken(out_fast) or not store_ready(spec):
+        if taken(out_fast):
             raise RuntimeError("the janitor moved a fast copy during the run")
         # Keep the attempt on the storage root before anything else looks at it.
         copy = subprocess.run(["podman", "unshare", "cp", "-a", str(out_fast) + "/.", str(out_real) + "/"],
@@ -407,7 +482,7 @@ def main(argv=None):
         return 2
     spec = json.loads(Path(argv[0]).read_text())
     for key in ("name", "root", "commit", "image", "receipt", "harness", "python", "lanes",
-                "store", "host_root", "storage_root"):
+                "store", "store_source", "host_root", "storage_root"):
         if key not in spec:
             raise SystemExit("spec lacks %s" % key)
     if Path(spec["host_root"]).resolve() == Path(spec["storage_root"]).resolve():

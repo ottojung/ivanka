@@ -24,6 +24,8 @@ sys.path[:0] = [str(BASE), str(BASE / "benchmarks")]
 from benchmarks.expanded import p1_bounded_pilot_runner as runner  # noqa: E402
 from benchmarks.expanded import p1_sanctioned_retry as retry  # noqa: E402
 from benchmarks.fail_closed_guard import resource_pool  # noqa: E402
+from benchmarks.fail_closed_guard import terminal as stop_terminal  # noqa: E402
+from benchmarks.fail_closed_guard.errors import GuardExceeded as _GuardExceeded  # noqa: E402
 from benchmarks.assembler_bench import build_drain_claim  # noqa: E402
 
 
@@ -307,6 +309,9 @@ def run_one(a, case, contract, *, attempt=0):
             return {"case": case, "status": "global_preflight_refused",
                     "returncode": 2, "global_preflight_reason": reason}
         drain = lambda: (a.out / "DRAIN").exists() or (a.out / "DRAIN").is_symlink()
+        # Retire a finished or expired terminal STOP reservation before the
+        # existing boundary/hold checks observe it (never raises).
+        retire_finished_stop(a.lease_root, log)
         if getattr(a, "register_calibration_version", False):
             # A known-full shared pool must not consume a permanent
             # single-issuance grant. This hint is not a reservation; the
@@ -434,6 +439,38 @@ def retained_watchdog_refusal(root):
     return None
 
 
+def retire_finished_stop(root, log=None):
+    """Run the one shared terminal STOP consumer before any grant.
+
+    ``terminal.consume_all`` retires only a STOP whose current reservation is
+    finished or has expired, under the existing non-blocking worker lock and
+    with no active lease; anything ambiguous stays and is merely logged. This
+    makes sure a consumer always runs before measurements even when the PX
+    supervisor is down. It never raises: a refusal must not crash or block the
+    campaign, whose existing boundary checks still run next.
+    """
+    try:
+        rows = stop_terminal.consume_all(Path(root))
+    except (_GuardExceeded, OSError, ValueError, TypeError) as exc:
+        rows = [{"status": "refused",
+                 "reason": getattr(exc, "reason", type(exc).__name__)}]
+    if log is None:
+        # Polling callers: report only real retirements and refusals, not the
+        # normal "still deferred" answer repeated every second.
+        rows_to_log = [row for row in rows if row.get("status") != "deferred"]
+        log = sys.stderr
+    else:
+        rows_to_log = rows
+    if rows_to_log:
+        try:
+            log.write("PREGRANT_STOP_CONSUME " + json.dumps(
+                rows_to_log, sort_keys=True, default=str) + "\n")
+            log.flush()
+        except (OSError, ValueError):
+            pass
+    return rows
+
+
 def shared_boundary_marker(root):
     """Observe existing shared admission boundary markers; never modify them."""
     root = Path(root)
@@ -548,6 +585,7 @@ def wait_pregrant_capacity(root, seconds, *, hint=capacity_hint, drain=lambda: F
             return "not_launched_after_local_drain"
         if seconds and monotonic() >= deadline:
             return "pregrant_capacity_deferred"
+        retire_finished_stop(root)
         if hint(root):
             if drain():
                 return "not_launched_after_local_drain"
@@ -665,6 +703,8 @@ def run_calibration_with_retry(a, case, contract, *, worker=run_one, hint=capaci
                 return stopped("not_launched_after_local_drain")
             if monotonic() >= deadline:
                 return stopped("admission_wait_expired")
+            # A finished or expired terminal STOP must not hold the wait.
+            retire_finished_stop(a.lease_root)
             if hint(a.lease_root):
                 break
             before = monotonic()

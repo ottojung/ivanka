@@ -266,3 +266,30 @@ class KernelAccountingTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class HostRootTests(unittest.TestCase):
+    """A user-namespace root mapping an ordinary user is not host root."""
+
+    def check(self, euid, text):
+        import tempfile
+        from unittest import mock
+        from benchmarks.kernel_accounting import attempt
+        with tempfile.NamedTemporaryFile("w", suffix=".map") as f:
+            f.write(text)
+            f.flush()
+            with mock.patch.object(attempt.os, "geteuid", return_value=euid):
+                return attempt._host_root(Path(f.name))
+
+    def test_ordinary_user_is_not_root(self):
+        self.assertFalse(self.check(1001, "0 0 4294967295\n"))
+
+    def test_initial_namespace_root_is_root(self):
+        self.assertTrue(self.check(0, "         0          0 4294967295\n"))
+
+    def test_podman_unshare_root_is_the_ordinary_user(self):
+        self.assertFalse(self.check(0, "0 1001 1\n1 100000 65536\n"))
+
+    def test_unreadable_or_unmapped_is_root(self):
+        self.assertTrue(self.check(0, "garbage\n"))
+        self.assertTrue(self.check(0, "1 100000 65536\n"))

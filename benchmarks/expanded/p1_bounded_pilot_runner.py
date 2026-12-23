@@ -475,7 +475,9 @@ PARALLEL_GUARD_DIGESTS = {
     'fail_closed_guard/parallel_p1_reservation.py': 'bcb34a0ad232be0a7b439f891bfa37508be18909036159b6383f41681716bcec',
     'fail_closed_guard/parallel_recovery.py': '8e2140cea2a90063be3ac0803e2ac049b19525f385b7b23aad0249725054ecb1',
     'kernel_accounting/profile.py': '690784c9766e43397b796e805b949f3d84c119de26da34a0ec9d9424f339e7b4',
-    'kernel_accounting/attempt.py': '281c7e2534763601f35b9e2fe34ca21ffb827cc699fc97c30c57ad139b30bfb3',
+    # Amendment (Dec 23 2026): a user-namespace root that maps to the
+    # ordinary cgroup owner (storage runner, podman unshare) is not host root.
+    'kernel_accounting/attempt.py': 'f065a5bd4e2019d5b21b6895d3a64b300acf4bba9b934ab65942628596056990',
 }
 
 

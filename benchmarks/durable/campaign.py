@@ -39,7 +39,9 @@ except ``host_root``)::
    "host_root": "/workspace", "storage_root": "/mnt/slow-drive/workspace",
    "min_free_gb": 5}
 
-``store_alternates`` (optional, host paths) are other stores, such as the
+``store_images`` (optional) are more images the runs inspect in the store,
+such as the frozen parent image whose layers the candidate extends; the store
+holds the campaign's image and these.  ``store_alternates`` (optional, host paths) are other stores, such as the
 read-only backup on a faster disk, to read a layer from when they hold the
 very same layer.  ``missing_layer_files`` (optional, a host path) holds recovered copies of files
 gone from a layer's folder on the storage root, by path inside the layer; each
@@ -145,9 +147,9 @@ def fast_room_gb(spec, need_gb):
 EXPORT = """
 import sys
 from benchmarks.blind.bundle import export_images
-store, image, missing = sys.argv[1], sys.argv[2], sys.argv[3] or None
+store, images, missing = sys.argv[1], sys.argv[2].split(","), sys.argv[3] or None
 alternates = [path for path in sys.argv[4].split(":") if path]
-export_images(store, [image], sys.stdout.buffer.write, missing, alternates)
+export_images(store, images, sys.stdout.buffer.write, missing, alternates)
 sys.stdout.buffer.flush()
 """
 
@@ -181,8 +183,24 @@ def store_refusal(spec):
     return None
 
 
+def store_images(spec):
+    """The images the fast-disk store must hold: the campaign's image first."""
+    images = [spec["image"]]
+    for image in spec.get("store_images", []):
+        if image not in images:
+            images.append(image)
+    return images
+
+
 def store_ready(spec):
-    return store_refusal(spec) is None and (store_source(spec) / FAST_MARK).is_file()
+    if store_refusal(spec) is not None:
+        return False
+    try:
+        mark = json.loads((store_source(spec) / FAST_MARK).read_text())
+    except (OSError, ValueError):
+        return False
+    held = mark.get("images") or [mark.get("image")]
+    return all(image in held for image in store_images(spec))
 
 
 def lease_root_rel(spec):
@@ -217,7 +235,8 @@ def ensure_store(spec):
         if reason is not None:
             log(spec, "image store not usable: %s" % reason)
             return False
-        failed = STORE_FAILED.get(spec["image"])
+        images = store_images(spec)
+        failed = STORE_FAILED.get(tuple(images))
         if failed is not None and time.time() - failed < spec.get("store_retry_seconds", STORE_RETRY_SECONDS):
             return False
         src = store_source(spec)
@@ -227,23 +246,26 @@ def ensure_store(spec):
                                check=True)
             (src / name).mkdir()
         start = time.time()
-        log(spec, "loading image %s into the fast-disk store %s" % (spec["image"][:12], src))
+        log(spec, "loading images %s into the fast-disk store %s"
+            % (", ".join(image[:12] for image in images), src))
         missing = spec.get("missing_layer_files", "")
         load = ('export CONTAINERS_STORAGE_CONF="$1"; cd "$2" && '
                 'PYTHONPATH="$PWD:$PWD/benchmarks" "$3" -c "$4" "$5" "$6" "$7" "$8" | podman load -q && '
-                'podman image inspect --format "{{.Id}}" "$6"')
+                'for image in $(echo "$6" | tr , " "); do '
+                'podman image inspect --format "{{.Id}}" "$image" || exit 1; done')
         r = ns(spec, ["sh", "-c", load, "-",
                       logical(spec.get("store_conf", "ivanka-exploratory-ten-20261121/storage.conf")),
                       spec["harness"], spec["python"], EXPORT,
-                      str(real(spec, spec["store"]) / "store"), spec["image"], missing,
+                      str(real(spec, spec["store"]) / "store"), ",".join(images), missing,
                       ":".join(spec.get("store_alternates", []))],
                capture_output=True, text=True)
-        if r.returncode != 0 or r.stdout.strip().splitlines()[-1:] != [spec["image"]]:
+        held = [line.removeprefix("sha256:") for line in r.stdout.strip().splitlines()[-len(images):]]
+        if r.returncode != 0 or held != images:
             log(spec, "fast-disk store not made: %s" % (r.stderr or r.stdout).strip()[-300:])
-            STORE_FAILED[spec["image"]] = time.time()
+            STORE_FAILED[tuple(images)] = time.time()
             return False
-        (src / FAST_MARK).write_text(json.dumps({"image": spec["image"], "copied_utc": time.time()}) + "\n")
-        register_fast(spec, src, time.time() - start, "the image %s on the storage root" % spec["image"])
+        (src / FAST_MARK).write_text(json.dumps({"images": images, "copied_utc": time.time()}) + "\n")
+        register_fast(spec, src, time.time() - start, "the images %s on the storage root" % ", ".join(images))
         log(spec, "fast-disk store ready in %.0f s" % (time.time() - start))
         return True
 

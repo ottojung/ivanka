@@ -131,6 +131,26 @@ class CampaignTests(unittest.TestCase):
         self.assertEqual(len(calls), 1)
         self.assertIn("export_images", calls[0][1][-5])
 
+    def test_store_holds_the_parent_image_the_runs_inspect(self):
+        src = Path(self.spec["store_source"])
+        src.mkdir()
+        self.spec["store_images"] = ["2" * 64, "1" * 64]
+        self.assertEqual(campaign.store_images(self.spec), ["1" * 64, "2" * 64])
+        calls = []
+        loaded = mock.Mock(returncode=0, stdout="%s\nsha256:%s\n" % ("1" * 64, "2" * 64), stderr="")
+        with mock.patch.object(campaign, "store_refusal", return_value=None), \
+                mock.patch.object(campaign, "register_fast"), \
+                mock.patch.object(campaign, "ns", side_effect=lambda *a, **k: calls.append(a) or loaded), \
+                mock.patch.object(campaign.subprocess, "run"), \
+                mock.patch.dict(campaign.STORE_FAILED, clear=True):
+            # A store made for the candidate alone is made again with the parent.
+            (src / campaign.FAST_MARK).write_text(json.dumps({"image": "1" * 64}))
+            self.assertFalse(campaign.store_ready(self.spec))
+            self.assertTrue(campaign.ensure_store(self.spec))
+            self.assertTrue(campaign.store_ready(self.spec))
+        self.assertEqual(len(calls), 1)
+        self.assertIn("1" * 64 + "," + "2" * 64, calls[0][1])
+
     def test_store_must_be_bound_from_another_disk(self):
         src = Path(self.spec["store_source"])
         self.assertIn("not a real directory", campaign.store_refusal(self.spec))

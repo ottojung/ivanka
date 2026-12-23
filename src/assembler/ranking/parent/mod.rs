@@ -47,3 +47,6 @@ pub(super) fn low_share(
         && !unique_supported
         && support.saturating_mul(100) < parent_support.saturating_mul(15)
 }
+
+#[cfg(test)]
+mod tests;

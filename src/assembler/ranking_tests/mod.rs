@@ -10,6 +10,7 @@ mod end_snv;
 mod end_snv_negatives;
 #[cfg(feature = "u-shadow-experiment")]
 mod pair_shadow;
+mod parent_seed;
 mod parent_share;
 mod parent_share_negatives;
 

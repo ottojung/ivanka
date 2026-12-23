@@ -24,6 +24,8 @@ haplotype-cluster-experiment = []
 component-near-copy-experiment = []
 closed-cycle-linearization-experiment = []
 haplotype-owner-experiment = []
+haplotype-owner-exchange = []
+haplotype-owner-margin = ["haplotype-owner-exchange"]
 gap-bridge-experiment = []
 
 [dependencies]

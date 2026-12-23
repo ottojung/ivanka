@@ -144,9 +144,17 @@ class ExtendedRegistry:
                 receipt = self.root / "receipts" / (name + ".json")
                 if not receipt.exists():
                     return self._carried(key, rescore)
+                raw = json.loads(receipt.read_text())
+                if (sha(receipt) != source["receipt_file_sha256"]
+                        and (raw.get("image_sha256") != source["image_sha256"]
+                             or raw.get("outcome") != "success")):
+                    # A later attempt (another image, or one that did not
+                    # succeed) now holds this receipt name. It is not this
+                    # entry's source, so keep the pinned entry; ingest holds
+                    # such a receipt until its binding is activated.
+                    return self._carried(key, rescore)
                 require(sha(receipt) == source["receipt_file_sha256"],
                         "PX receipt changed after rescore")
-                raw = json.loads(receipt.read_text())
                 require(raw["image_sha256"] == source["image_sha256"]
                         and raw["input_sha256"] == source["reads"]
                         and raw["output_sha256"] == source["covered_sha256"]

@@ -50,4 +50,14 @@ for name in $(sed -n 's/^fast=//p' "$CONF"); do
     mount --bind "$host/$name" "/workspace/$name"
   fi
 done
+# Inside the user namespace we run as uid 0, and OpenSSH looks for its keys in
+# the passwd home of that uid, not in $HOME. Point git's ssh at the real ones.
+if [ -z "${GIT_SSH_COMMAND:-}" ] && [ -d "${HOME:-}/.ssh" ]; then
+  ssh="ssh -o UserKnownHostsFile=$HOME/.ssh/known_hosts"
+  [ -f "$HOME/.ssh/config" ] && ssh="$ssh -F $HOME/.ssh/config"
+  for key in "$HOME"/.ssh/id_ed25519 "$HOME"/.ssh/id_ecdsa "$HOME"/.ssh/id_rsa; do
+    [ -f "$key" ] && ssh="$ssh -i $key"
+  done
+  export GIT_SSH_COMMAND="$ssh"
+fi
 exec "$@"

@@ -19,6 +19,8 @@ use super::Entry;
 
 #[cfg(test)]
 mod helpers;
+mod join;
+pub(super) use join::join_collinear;
 mod overlap;
 mod search;
 mod shared;

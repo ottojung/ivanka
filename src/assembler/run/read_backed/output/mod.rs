@@ -35,9 +35,11 @@ pub(super) fn report(count: usize, chosen: usize, statistics: &super::scoring::S
     );
 }
 
-/// Append read-supported novel paths within `cap`.
+/// Append read-supported novel paths within `cap`, then join collinear
+/// overlapping pieces of one haplotype within the same cap.
 pub(super) fn augment(entries: &mut Vec<Entry>, cap: usize, novel: Vec<(Vec<u8>, bool)>) {
     phase_variants::append_novel(entries, novel, cap);
+    repeat_join::join_collinear(entries, cap);
 }
 
 /// Final bounded output shaping: repeat-collapsed joins first, then the

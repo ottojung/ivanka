@@ -46,7 +46,9 @@ fn replacement_that_discards_established_pairs() {
     let seqs = vec![vec![b'A'; 1000], vec![b'C'; 1000], vec![b'T'; 1000]];
     let hist = [(1u16, 1), (2, 5), (3, 11), (4, 11), (6, 10), (7, 12)];
     let masks: Vec<u16> = hist.iter().flat_map(|&(m, n)| vec![m; n]).collect();
-    let expected = if cfg!(feature = "haplotype-owner-experiment") {
+    let expected = if cfg!(feature = "haplotype-owner-experiment")
+        && !cfg!(feature = "haplotype-owner-exchange")
+    {
         (0, 2)
     } else {
         (1, 2)

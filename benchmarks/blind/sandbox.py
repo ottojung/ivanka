@@ -389,15 +389,13 @@ def exact_coverage_source(env, image, work):
     target = Path(work) / "pins" / "exact_coverage.py"
     target.parent.mkdir(parents=True, exist_ok=True)
     if not target.is_file() or hidden_run.sha256(target) != SOURCE_SHA256:
-        name = f"ivanka-blind-pin-{os.getpid()}"
-        subprocess.run(["podman", "create", "--pull=never", "--name", name, image], env=env,
-                       check=True, stdout=subprocess.DEVNULL)
-        try:
-            subprocess.run(["podman", "cp", f"{name}:{EXACT_COVERAGE_IN_IMAGE}", str(target)],
-                           env=env, check=True)
-        finally:
-            subprocess.run(["podman", "rm", "--force", name], env=env, stdout=subprocess.DEVNULL,
-                           stderr=subprocess.DEVNULL)
+        out = subprocess.run(["podman", "run", "--rm", "--pull=never", "--network=none",
+                              "--entrypoint", "cat", image, EXACT_COVERAGE_IN_IMAGE],
+                             env=env, capture_output=True)
+        if out.returncode != 0:
+            raise Problem("could not read the exact-coverage source from the candidate image: "
+                          + (out.stderr.decode(errors="replace").strip().splitlines() or ["?"])[-1])
+        target.write_bytes(out.stdout)
         if hidden_run.sha256(target) != SOURCE_SHA256:
             raise Problem("the candidate image's exact-coverage source differs from its pin")
     return target

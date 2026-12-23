@@ -490,6 +490,65 @@ def _published_ivanka_images(registry):
     return images
 
 
+READY_NAME = re.compile(r"[0-9a-f]{64}\.json\Z")
+
+
+def _image_hints_path():
+    """A cache, on the user's own disk, of which readback last held an image.
+
+    It only says where to look first; the answer always comes from the
+    readback itself, so a lost or stale cache costs one full scan.
+    """
+    base = os.environ.get("XDG_CACHE_HOME") or str(Path.home() / ".cache")
+    return Path(base) / "ivanka" / "published-ivanka-image-hints.json"
+
+
+def _holds_ivanka_image(path, image):
+    try:
+        values = json.loads(path.read_bytes())
+    except (OSError, ValueError):
+        return False
+    return isinstance(values, list) and any(
+        isinstance(v, dict) and v.get("tool") == "ivanka"
+        and v.get("container_image_id") == image for v in values)
+
+
+def _ivanka_image_published(registry, image):
+    """True when a ready readback holds a published measurement of this exact image.
+
+    Reading every readback takes many minutes on a busy storage disk, so the
+    readback that last held the image is read first, and a full scan stops
+    at the first readback that holds it.
+    """
+    ready = Path(registry) / "ready"
+    if not ready.is_dir() or ready.is_symlink() or not HEX.fullmatch(image or ""):
+        return False
+    hints_path = _image_hints_path()
+    try:
+        hints = json.loads(hints_path.read_text())
+    except (OSError, ValueError):
+        hints = {}
+    if not isinstance(hints, dict):
+        hints = {}
+    key = str(ready.absolute()) + "|" + image
+    name = hints.get(key)
+    if isinstance(name, str) and READY_NAME.fullmatch(name):
+        path = ready / name
+        if path.is_file() and not path.is_symlink() and _holds_ivanka_image(path, image):
+            return True
+    for path in sorted(ready.glob("*.json")):
+        if _holds_ivanka_image(path, image):
+            if READY_NAME.fullmatch(path.name):
+                hints[key] = path.name
+                try:
+                    hints_path.parent.mkdir(parents=True, exist_ok=True)
+                    run_storage.atomic_write(hints_path, json.dumps(hints, sort_keys=True).encode())
+                except OSError:
+                    pass
+            return True
+    return False
+
+
 def register_core_campaign(root, *, registry=DEFAULT, portable_receipt=None):
     """Archive an exact armed ordinary campaign source before any grant is issued.
 
@@ -527,7 +586,7 @@ def register_core_campaign(root, *, registry=DEFAULT, portable_receipt=None):
         else:
             require(case_id in known, "noncanonical synthetic arm")
     if portable_receipt is None:
-        require(image in _published_ivanka_images(registry),
+        require(_ivanka_image_published(registry, image),
                 "candidate image has no published measurement")
     else:
         from benchmarks.expanded.p1_bounded_pilot_runner import (
@@ -814,7 +873,7 @@ def register_core_calibration(root, plan, plan_sha, *, registry=DEFAULT, portabl
     _pinned_bytes(plan, plan_sha)
     execution.load_plan(plan, plan_sha, Path(DEFAULT_DATA), selected)
     if portable_receipt is None:
-        require(image in _published_ivanka_images(registry),
+        require(_ivanka_image_published(registry, image),
                 "candidate image has no published measurement")
     else:
         from benchmarks.expanded.p1_bounded_pilot_runner import (

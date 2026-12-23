@@ -131,6 +131,26 @@ class CampaignTests(unittest.TestCase):
         self.assertEqual(len(calls), 1)
         self.assertIn("export_images", calls[0][1][-5])
 
+    def test_store_holds_the_parent_image_the_runs_inspect(self):
+        src = Path(self.spec["store_source"])
+        src.mkdir()
+        self.spec["store_images"] = ["2" * 64, "1" * 64]
+        self.assertEqual(campaign.store_images(self.spec), ["1" * 64, "2" * 64])
+        calls = []
+        loaded = mock.Mock(returncode=0, stdout="%s\nsha256:%s\n" % ("1" * 64, "2" * 64), stderr="")
+        with mock.patch.object(campaign, "store_refusal", return_value=None), \
+                mock.patch.object(campaign, "register_fast"), \
+                mock.patch.object(campaign, "ns", side_effect=lambda *a, **k: calls.append(a) or loaded), \
+                mock.patch.object(campaign.subprocess, "run"), \
+                mock.patch.dict(campaign.STORE_FAILED, clear=True):
+            # A store made for the candidate alone is made again with the parent.
+            (src / campaign.FAST_MARK).write_text(json.dumps({"image": "1" * 64}))
+            self.assertFalse(campaign.store_ready(self.spec))
+            self.assertTrue(campaign.ensure_store(self.spec))
+            self.assertTrue(campaign.store_ready(self.spec))
+        self.assertEqual(len(calls), 1)
+        self.assertIn("1" * 64 + "," + "2" * 64, calls[0][1])
+
     def test_store_must_be_bound_from_another_disk(self):
         src = Path(self.spec["store_source"])
         self.assertIn("not a real directory", campaign.store_refusal(self.spec))
@@ -171,6 +191,27 @@ class CampaignTests(unittest.TestCase):
         same = os.stat(self.tmp.name)
         with mock.patch.object(campaign.os, "stat", return_value=same):
             self.assertIsNone(campaign.watchdog_refusal(self.spec))
+
+    def test_idle_watchdog_is_restarted_onto_a_rebuilt_store(self):
+        claims = Path(self.spec["storage_root"]) / "ivanka-exploratory-ten-20261121" / "state" / "parallel-claims"
+        claims.mkdir(parents=True)
+        (claims / "busy").write_text("")
+        self.spec["watchdog_service"] = "/run/s6/w"
+        ran = mock.Mock(returncode=0, stdout="", stderr="")
+        stale = "the watchdog (pid 7) " + campaign.STALE_STORE
+        with mock.patch.object(campaign, "ensure_store", return_value=True), \
+                mock.patch.object(campaign, "watchdog_refusal", return_value=stale), \
+                mock.patch.object(campaign.subprocess, "run", return_value=ran) as run, \
+                mock.patch.object(campaign, "WATCHDOG_RESTARTED", [0.0]):
+            # A run still holds a reservation: the watchdog is left alone.
+            self.assertEqual(campaign.attempt(self.spec, "syn", "a", None, 1)[0], "not_launched")
+            run.assert_not_called()
+            (claims / "busy").unlink()
+            self.assertEqual(campaign.attempt(self.spec, "syn", "a", None, 2)[0], "not_launched")
+            self.assertEqual(run.call_args[0][0][-2:], ["-r", "/run/s6/w"])
+            # Not again at once.
+            campaign.attempt(self.spec, "syn", "a", None, 3)
+            self.assertEqual(run.call_count, 1)
 
     def test_attempt_leaves_the_harness_folder_to_the_harness(self):
         root = Path(self.spec["storage_root"]) / "c"

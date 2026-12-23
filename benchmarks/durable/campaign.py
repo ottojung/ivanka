@@ -34,6 +34,9 @@ except ``host_root``)::
    "host_root": "/workspace", "storage_root": "/mnt/slow-drive/workspace",
    "min_free_gb": 5}
 
+``"fast_store": false`` measures every row on the storage root's store (for
+an image whose store copy cannot be made).
+
 A lane file holds one case per line; a line ``case<TAB>plan_sha256`` runs a
 replacement-input (calibration) row.  ``done.tsv`` in the campaign root lists
 ``lane<TAB>case`` rows measured elsewhere that must not be run again.
@@ -139,6 +142,8 @@ def ensure_store(spec):
     with STORE_LOCK:
         if store_ready(spec):
             return True
+        if spec.get("fast_store") is False:
+            return False
         failed = STORE_FAILED.get(spec["image"])
         if failed is not None and time.time() - failed < spec.get("store_retry_seconds", STORE_RETRY_SECONDS):
             return False
@@ -294,7 +299,10 @@ def attempt(spec, lane, case, plan_sha, n):
     out_real.mkdir(parents=True)
     wait_for_space(spec, spec["storage_root"], spec.get("min_free_gb", 5), "a measurement")
     on_fast = ensure_store(spec) and fast_room_gb(spec, spec.get("attempt_gb", 1)) >= 0
-    argv = campaign_argv(spec, case, plan_sha, owner, logical(rel))
+    # The harness makes its own output folder and refuses an existing one,
+    # while the attempt folder must exist to be mounted from the fast disk;
+    # so the harness writes into "run" inside the attempt folder.
+    argv = campaign_argv(spec, case, plan_sha, owner, logical(rel) + "/run")
     if on_fast:
         if out_fast.exists():
             set_aside_or_remove(spec, out_fast)
@@ -313,7 +321,7 @@ def attempt(spec, lane, case, plan_sha, n):
             raise RuntimeError("could not keep %s: %s" % (rel, copy.stderr[-300:]))
         ns_rm(spec, out_fast)
     text = Path(str(out_real) + ".log").read_text(errors="replace")
-    return classify(out_real, case, text, plan_sha), r.returncode, logical(rel)
+    return classify(out_real / "run", case, text, plan_sha), r.returncode, logical(rel) + "/run"
 
 
 # ---- lanes ------------------------------------------------------------------

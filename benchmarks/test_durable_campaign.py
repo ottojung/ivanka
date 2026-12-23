@@ -111,6 +111,27 @@ class CampaignTests(unittest.TestCase):
             self.assertFalse(campaign.ensure_store(self.spec))
         self.assertEqual(len(calls), 1)
 
+    def test_attempt_leaves_the_harness_folder_to_the_harness(self):
+        root = Path(self.spec["storage_root"]) / "c"
+        (root / "runner.py").write_text("x")
+        (Path(self.spec["storage_root"]) / "r.json").write_text("{}")
+        seen = []
+
+        def fake_ns(spec, argv, **kw):
+            out = argv[argv.index("--out") + 1]
+            seen.append(out)
+            # The harness must be able to create its own folder.
+            self.assertFalse((root / "syn" / "a-try1" / "run").exists())
+            self.assertTrue((root / "syn" / "a-try1").is_dir())
+            return mock.Mock(returncode=0)
+        with mock.patch.object(campaign, "ensure_store", return_value=False), \
+                mock.patch.object(campaign, "wait_for_space"), \
+                mock.patch.object(campaign, "ns", side_effect=fake_ns):
+            state, rc, out = campaign.attempt(self.spec, "syn", "a", None, 1)
+        self.assertEqual(seen, ["/workspace/c/syn/a-try1/run"])
+        self.assertEqual(out, "/workspace/c/syn/a-try1/run")
+        self.assertEqual(state, "not_launched")
+
     def test_spec_needs_two_disks(self):
         path = Path(self.tmp.name) / "spec.json"
         spec = dict(self.spec, host_root=self.spec["storage_root"])

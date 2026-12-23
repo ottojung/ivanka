@@ -47,6 +47,10 @@ FREE_FOR_IMAGES = 9 * GB  # the archive while it loads, plus the loaded store
 FREE_PER_SAMPLE = 6 * GB  # seven MiCall folders, kept until the export
 FREE_FLOOR = 10 * GB
 EXACT_COVERAGE_IN_IMAGE = "/opt/micall/micall/utils/exact_coverage.py"
+PROJECTS_IN_IMAGE = "/opt/micall/micall/projects.json"
+# The frozen MiCall projects.json the open physical scorer reads; its panel
+# digest (p1_physical_score.PANEL) is checked again when each arm is scored.
+PROJECTS_SHA256 = "f5a5cfeb99c1b8f5b497cd7f416846b49141640de2a6b4b12293a3307c1790cd"
 PERF_FIX = ["sysctl -w kernel.perf_event_paranoid=0",
             "echo kernel.perf_event_paranoid=0 > /etc/sysctl.d/90-ivanka-blind.conf"]
 
@@ -383,22 +387,33 @@ def ensure_images(bundle, manifest, env, work):
     return arms
 
 
+def pinned_file(env, image, inside, target, digest, what):
+    """A frozen MiCall file read from the candidate image, checked against its pin."""
+    target = Path(target)
+    target.parent.mkdir(parents=True, exist_ok=True)
+    if not target.is_file() or hidden_run.sha256(target) != digest:
+        out = subprocess.run(["podman", "run", "--rm", "--pull=never", "--network=none",
+                              "--entrypoint", "cat", image, inside], env=env, capture_output=True)
+        if out.returncode != 0:
+            raise Problem(f"could not read the {what} from the candidate image: "
+                          + (out.stderr.decode(errors="replace").strip().splitlines() or ["?"])[-1])
+        target.write_bytes(out.stdout)
+        if hidden_run.sha256(target) != digest:
+            raise Problem(f"the candidate image's {what} differs from its pin")
+    return target
+
+
 def exact_coverage_source(env, image, work):
     """The frozen MiCall exact-coverage module, from the candidate image."""
     from benchmarks.assembler_bench.exact_cache import SOURCE_SHA256
-    target = Path(work) / "pins" / "exact_coverage.py"
-    target.parent.mkdir(parents=True, exist_ok=True)
-    if not target.is_file() or hidden_run.sha256(target) != SOURCE_SHA256:
-        out = subprocess.run(["podman", "run", "--rm", "--pull=never", "--network=none",
-                              "--entrypoint", "cat", image, EXACT_COVERAGE_IN_IMAGE],
-                             env=env, capture_output=True)
-        if out.returncode != 0:
-            raise Problem("could not read the exact-coverage source from the candidate image: "
-                          + (out.stderr.decode(errors="replace").strip().splitlines() or ["?"])[-1])
-        target.write_bytes(out.stdout)
-        if hidden_run.sha256(target) != SOURCE_SHA256:
-            raise Problem("the candidate image's exact-coverage source differs from its pin")
-    return target
+    return pinned_file(env, image, EXACT_COVERAGE_IN_IMAGE, Path(work) / "pins" / "exact_coverage.py",
+                       SOURCE_SHA256, "exact-coverage source")
+
+
+def projects_file(env, image, work):
+    """The frozen MiCall projects.json, which builds the open physical reference panel."""
+    return pinned_file(env, image, PROJECTS_IN_IMAGE, Path(work) / "pins" / "projects.json",
+                       PROJECTS_SHA256, "projects.json")
 
 
 def smoke_test(env, image):
@@ -560,6 +575,7 @@ def main(argv=None):
     try:
         arms = ensure_images(args.bundle, manifest, env, args.work)
         exact = exact_coverage_source(env, arms["ivanka"], args.work)
+        env["IVANKA_MICALL_PROJECTS"] = str(projects_file(env, arms["ivanka"], args.work))
         smoke_test(env, arms["ivanka"])
     except Problem as problem:
         raise SystemExit(f"Not ready: {problem}" + (f": {problem.fix}" if problem.fix else ""))

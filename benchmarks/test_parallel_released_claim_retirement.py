@@ -671,6 +671,21 @@ class ProcessReferenceScanTests(unittest.TestCase):
             self.assertEqual(retirement.process_references(
                 ["needle"], root=proc, exclude={10, 11}), [])
 
+    def test_zombie_with_unreadable_roster_is_skipped(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            proc = Path(tmp)
+            entry = proc/"13"
+            entry.mkdir()
+            (entry/"cmdline").write_bytes(b"")
+            (entry/"stat").write_text("13 (git) Z 12 13 13 0 -1 0")
+            (entry/"fd").symlink_to("/missing")
+            self.assertEqual(retirement.process_references(
+                ["needle"], root=proc, exclude=set()), [])
+            (entry/"stat").write_text("13 (git) S 12 13 13 0 -1 0")
+            with self.assertRaises(GuardExceeded):
+                retirement.process_references(["needle"], root=proc,
+                                              exclude=set())
+
     def test_unreadable_roster_fails_closed(self):
         with tempfile.TemporaryDirectory() as tmp:
             proc = Path(tmp)

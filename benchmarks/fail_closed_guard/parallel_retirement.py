@@ -213,6 +213,21 @@ def _caller_ancestry(root="/proc"):
     return pids
 
 
+def _zombie(entry):
+    """True only when a fresh stat read shows a zombie (Z) or dead (X) task.
+
+    A zombie has already released its memory and every open file, so the
+    kernel refuses its fd roster (EACCES) although it can reference nothing.
+    Unrelated agents on a shared host routinely leave such unreaped children;
+    an unreadable roster of any other task still fails closed.
+    """
+    try:
+        state = (entry / "stat").read_text().rsplit(")", 1)[1].split()[0]
+    except (OSError, ValueError, IndexError):
+        return False
+    return state in ("Z", "X")
+
+
 def process_references(needles, root="/proc", exclude=None):
     """PIDs whose command line or open file names one of the identities.
 
@@ -242,10 +257,12 @@ def process_references(needles, root="/proc", exclude=None):
         except FileNotFoundError:
             # The entry can vanish between the cmdline read and this scan; a
             # still-present process with no readable fd roster is an error.
-            if entry.exists():
+            if entry.exists() and not _zombie(entry):
                 raise GuardExceeded("parallel_retirement_scan_unavailable")
             continue
         except OSError as exc:
+            if _zombie(entry):
+                continue
             raise GuardExceeded("parallel_retirement_scan_unavailable") from exc
         for descriptor in descriptors:
             try:

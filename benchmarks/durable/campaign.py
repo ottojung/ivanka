@@ -7,14 +7,15 @@ scripts did, with these differences:
 * Every path it keeps is under the configured storage root, shown at
   /workspace by ``storage_ns.sh``; nothing it keeps sits on the host's
   /workspace, so the disk janitor cannot erase it.
-* Each attempt measures on the fast disk: the image store copy and the
+* Each attempt measures on the fast disk when there is room above the
+  janitor's limit: a store holding just the campaign's image and the
   attempt's own folder are mounted from the host's /workspace for that one
-  run, and the finished folder is copied to the storage root before it is
-  registered for publication.  The fast copies are cheap to lose: if the
-  janitor takes one, it is rebuilt from the storage root and the attempt is
-  retried on the same terms (intent 025: a harness fault, not a measurement).
-* Low space never stops it.  When the fast disk is short, it waits; when the
-  storage root is short, it waits.  A restart resumes from the folders on the
+  run, and the finished folder is copied to the storage root before anything
+  reads it.  The fast copies are cheap to lose: if the janitor takes one, it
+  is rebuilt and the attempt is retried on the same terms (intent 025: a
+  harness fault, not a measurement).  Each attempt's disk is in campaign.log.
+* Low space never stops it.  Without room on the fast disk it measures on
+  the storage root; when the storage root is short, it waits.  A restart resumes from the folders on the
   storage root: a row with a ``.done`` marker is never run again.
 
 Usage: python3 -m benchmarks.durable.campaign SPEC.json
@@ -116,42 +117,50 @@ def store_ready(spec):
     return (fast(spec, spec["store"]) / FAST_MARK).is_file()
 
 
+def fast_room_gb(spec, need_gb):
+    """Space left on the fast disk above the janitor's own limit after using need_gb."""
+    return free_gb(spec["host_root"]) - need_gb - spec.get("janitor_limit_gb", 70)
+
+
 def ensure_store(spec):
-    """Make the host's copy of the image store, unless a complete one is there."""
+    """Make a fast-disk store holding just the campaign's image, if there is room.
+
+    Returns True when the fast store is ready. The copy holds one image, loaded
+    from the store on the storage root, so its image and layer identities are
+    the same. When the fast disk has no room above the janitor's limit, the
+    campaign measures on the storage root's store instead of stopping.
+    """
     with STORE_LOCK:
         if store_ready(spec):
-            return
-        src = real(spec, spec["store"])
-        size = du_gb(src)
-        wait_for_space(spec, spec["host_root"], size + spec.get("min_free_gb", 5),
-                       "the image store copy")
+            return True
+        size = spec.get("image_gb", 4)
+        if fast_room_gb(spec, size + spec.get("attempt_gb", 1)) < spec.get("margin_gb", 2):
+            return False
         dst = fast(spec, spec["store"])
-        stage = dst.with_name(dst.name + ".ivanka-fast-stage")
-        if dst.exists() and not store_ready(spec):
+        if dst.exists():
             set_aside_or_remove(spec, dst)
-        if stage.exists():
-            ns_rm(spec, stage)
         start = time.time()
-        log(spec, "copying the image store (%.1f GB) to the fast disk" % size)
-        stage.mkdir(parents=True)
-        # Copy as the namespace's root so container files keep their owners.
-        # The run directory holds live state of one podman process; never copy it.
-        script = ('set -e; cd "$1"; for e in * .[!.]*; do [ -e "$e" ] || continue; '
-                  '[ "$e" = run ] && continue; cp -a --reflink=auto "$e" "$2/"; done; mkdir -p "$2/run"')
-        r = subprocess.run(["podman", "unshare", "sh", "-c", script, "-", str(src), str(stage)],
-                           capture_output=True, text=True)
-        if r.returncode != 0:
-            raise RuntimeError("image store copy failed: " + (r.stderr or r.stdout)[-300:])
-        os.rename(stage, dst)
-        (dst / FAST_MARK).write_text(json.dumps({"source": str(src), "copied_utc": time.time()}) + "\n")
-        register_fast(spec, dst, time.time() - start, "a copy of %s" % src)
-        log(spec, "image store copy ready in %.0f s" % (time.time() - start))
-
-
-def du_gb(path):
-    r = subprocess.run(["podman", "unshare", "du", "-s", "--block-size=1", str(path)],
-                       capture_output=True, text=True, check=True)
-    return int(r.stdout.split()[0]) / 1e9
+        log(spec, "loading image %s into a fast-disk store" % spec["image"][:12])
+        (dst / "store").mkdir(parents=True)
+        (dst / "run").mkdir()
+        # The marker is written last, so a half-made store is never used.
+        # Inside the namespace /workspace is the storage root; the host's own
+        # /workspace is at $IVANKA_STORAGE_HOST.
+        load = ('d="$IVANKA_STORAGE_HOST/$2"; '
+                'podman save "$1" | podman --root "$d/store" --runroot "$d/run" load -q && '
+                'podman --root "$d/store" --runroot "$d/run" image inspect --format "{{.Id}}" "$1"')
+        r = ns(spec, ["sh", "-c", 'export CONTAINERS_STORAGE_CONF="$3"; ' + load, "-",
+                      spec["image"], spec["store"],
+                      logical(spec.get("store_conf", "ivanka-exploratory-ten-20261121/storage.conf"))],
+               capture_output=True, text=True)
+        if r.returncode != 0 or r.stdout.strip().splitlines()[-1:] != [spec["image"]]:
+            log(spec, "fast store not made: %s" % (r.stderr or r.stdout).strip()[-300:])
+            ns_rm(spec, dst)
+            return False
+        (dst / FAST_MARK).write_text(json.dumps({"image": spec["image"], "copied_utc": time.time()}) + "\n")
+        register_fast(spec, dst, time.time() - start, "the image %s on the storage root" % spec["image"])
+        log(spec, "fast store ready in %.0f s" % (time.time() - start))
+        return True
 
 
 def ns_rm(spec, path):
@@ -269,23 +278,26 @@ def attempt(spec, lane, case, plan_sha, n):
     out_real, out_fast = real(spec, rel), fast(spec, rel)
     owner = "durable-%s-%s-%s-t%d" % (spec["name"], lane, case, n)
     out_real.mkdir(parents=True)
-    wait_for_space(spec, spec["host_root"], spec.get("min_free_gb", 5), "a measurement")
-    ensure_store(spec)
-    if out_fast.exists():
-        set_aside_or_remove(spec, out_fast)
-    out_fast.mkdir(parents=True)
+    wait_for_space(spec, spec["storage_root"], spec.get("min_free_gb", 5), "a measurement")
+    on_fast = ensure_store(spec) and fast_room_gb(spec, spec.get("attempt_gb", 1)) >= 0
     argv = campaign_argv(spec, case, plan_sha, owner, logical(rel))
+    if on_fast:
+        if out_fast.exists():
+            set_aside_or_remove(spec, out_fast)
+        out_fast.mkdir(parents=True)
+    log(spec, "%s %s try%d measures on the %s disk" % (lane, case, n, "fast" if on_fast else "storage"))
     with open(str(out_real) + ".log", "w") as f:
-        r = ns(spec, argv, fast_paths=(spec["store"], rel), stdout=f, stderr=subprocess.STDOUT,
-               stdin=subprocess.DEVNULL)
-    if taken(out_fast) or not store_ready(spec):
-        raise RuntimeError("the janitor moved a fast copy during the run")
-    # Keep the attempt on the storage root before anything else looks at it.
-    copy = subprocess.run(["podman", "unshare", "cp", "-a", str(out_fast) + "/.", str(out_real) + "/"],
-                          capture_output=True, text=True)
-    if copy.returncode != 0:
-        raise RuntimeError("could not keep %s: %s" % (rel, copy.stderr[-300:]))
-    ns_rm(spec, out_fast)
+        r = ns(spec, argv, fast_paths=(spec["store"], rel) if on_fast else (),
+               stdout=f, stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL)
+    if on_fast:
+        if taken(out_fast) or not store_ready(spec):
+            raise RuntimeError("the janitor moved a fast copy during the run")
+        # Keep the attempt on the storage root before anything else looks at it.
+        copy = subprocess.run(["podman", "unshare", "cp", "-a", str(out_fast) + "/.", str(out_real) + "/"],
+                              capture_output=True, text=True)
+        if copy.returncode != 0:
+            raise RuntimeError("could not keep %s: %s" % (rel, copy.stderr[-300:]))
+        ns_rm(spec, out_fast)
     text = Path(str(out_real) + ".log").read_text(errors="replace")
     return classify(out_real, case, text, plan_sha), r.returncode, logical(rel)
 

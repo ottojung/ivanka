@@ -1,6 +1,6 @@
 # Statistical Core of M2 Milestone 2 (packet #506)
 
-**Exactly epsilon = 1/20; estimator knows neither h nor B; N_A <= C N*(B,L,delta) uniformly in B >= L and 0 < delta <= 1/8; worst-case O(nL) time.**
+**Exactly epsilon = 1/20; estimator knows neither h nor B; N_A <= C N*(B,L,delta) uniformly in B>=L and 0<delta<=1/8; worst-case O(nL) time.**
 
 This packet separates the statistical core of M2 from its running-time clause. It is a high-level, holistic step, not a hunt for small mistakes.
 
@@ -29,7 +29,7 @@ The composition3 promise composition theorem (Theorem 3.1'' in composition3-prom
 > Pr[ A is not a rotation of S ] <= delta,
 > in worst-case O(nL) word-RAM work.
 
-**The hypothesis is the full home class.** The conclusion holds only under X6'-X10' as stated, i.e. (P-complete) on the whole H_q and (P-sound) for every branch. If only a subclass H_q^0 ⊊ H_q is proved correct, then a truth in H_q \ H_q^0 is outside every proved home class, and the selector has no proved error bound on it: a wrong verified word, if produced, is returned silently.
+**The hypothesis is the full home class.** The conclusion holds only under X6'-X10' as stated, i.e. (P-complete) on the whole H_q and (P-sound) for every branch. If only a subclass H_q^0 ⊊ H_q is proved correct, then a truth in H_q \\ H_q^0 is outside every proved home class, and the selector has no proved error bound on it: a wrong verified word, if produced, is returned silently.
 
 ### 2.2 Present status of X6'-X10'
 
@@ -57,7 +57,7 @@ The composition3 promise composition theorem (Theorem 3.1'' in composition3-prom
 
 ## 3. The Obstruction: Why the Target is Not Known
 
-The obstruction to proving the statistical target with a length-blind estimator is the **(P-sound) clause for each of the five branch obligations X6'-X10'**. 
+The obstruction to proving the statistical target with a length-blind estimator is the **(P-sound) clause for each of the five branch obligations X6'-X10'.**
 
 ### 3.1 What (P-sound) requires
 
@@ -107,9 +107,9 @@ The smallest remaining open set is the five promise branches, with the P-sound h
 
 ## 6. Ledger
 
-**Question:** After reading the composition3 promise composition note (Theorem 3.1'', Definition 3.1, §5-§7), the shared verify composition audit, and the route reviews, does the merged notes already prove the statistical target with unbounded running time (cite the theorem), prove it conditionally (on what), or leave it open? Quote the exact statements.
+**Question:** After reading the composition3 promise composition note (Theorem 3.1'', Definition 3.1, §5-§7), the shared verify composition audit, and the route reviews, does the merged notes already prove the statistical target with unbounded running time (cite the theorem), prove it conditionally (on what), or leave it open?
 
-**Result:** The statistical target is NOT proved with unbounded running time. The composition3 theorem (Theorem 3.1'') gives the target T conditional on X6'-X10' holding on their full home classes, but those five branch obligations are NOT proved in general — only on subclasses. The (P-sound) clause is open for every branch. The theorem does NOT need cross-length (US); it uses only the lower bound of X5 (items 1-4). Quote: "If only a subclass H_q^0 ⊊ H_q is proved correct, then a truth in H_q \ H_q^0 is outside every proved home class, and the selector has no proved error bound on it: a wrong verified word, if produced, is returned silently." (Theorem 3.1'' remark). Also: "no branch has a proved (P-sound) clause, and every (P-complete) clause is proved only on a subclass" (Sec. 7 introduction).
+**Result:** The statistical target is NOT proved with unbounded running time. The composition3 theorem (Theorem 3.1'') gives the target T conditional on X6'-X10' holding on their full home classes, but those five branch obligations are NOT proved in general — only on subclasses. The (P-sound) clause is open for every branch. The theorem does NOT need cross-length (US); it uses only the lower bound of X5 (items 1-4). Quote: "If only a subclass H_q^0 ⊊ H_q is proved correct, then a truth in H_q \\ H_q^0 is outside every proved home class, and the selector has no proved error bound on it: a wrong verified word, if produced, is returned silently." (Theorem 3.1'' remark). Also: "no branch has a proved (P-sound) clause, and every (P-complete) clause is proved only on a subclass" (Sec. 7 introduction).
 
 **Epistemic class:** Composition of analytical results. The promise selector and composition theorem are proofs (re-derived from the audited interface); the dispatch, union bound and partition are proofs building on audited notes; the branch statements are analytical results, audited or unaudited as marked, and none is proved in general. The nstar6/nstar7 lower bounds are audited analytical theorems, not Lean claims of this note. Finite checks are exact computations, not proofs.
 
@@ -122,5 +122,3 @@ The smallest remaining open set is the five promise branches, with the P-sound h
 **Recommended next packet:** (i) Attack the shared (P-sound) obligation first: design an O(nL) certificate self-check with a proved B-scaled separation lemma (spectrum-count goodness-of-fit at the candidate length, or a two-sided comparison against a computable reference law), and dispose of (O3) and |g| <= B. In parallel, X10'/X8' have audited O(nL) positives and only need the self-check; X7' needs a correct general branch before any certificate. Audit this note before relying on it.
 
 **Branch and commit:** research/506-s50-m2stat-20261223; this note and the Ledger are committed on it (see the branch history below).
-
-[content continues...]

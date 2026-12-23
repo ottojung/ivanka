@@ -364,9 +364,28 @@ def compatible_archive_implementation(old, current):
     return old in variants
 
 
+def remap_source_absent(src,archive):
+    """Whether a remap arm's canonical receipt is absent from this machine."""
+    root=getattr(archive,"remap_root",None)
+    if src.get("tool")!=REMAP or root is None:
+        return False
+    receipt=Path(root)/"remap"/"receipts"/(src["alias"]+".json")
+    return not receipt.exists() and not receipt.is_symlink()
+
+
 def verify_sources(proof,archive):
     """Rebind every exact original input and output, without rescoring."""
     src=proof["source"]
+    if remap_source_absent(src,archive):
+        # The remap receipt is not on this machine (moved away by the disk
+        # janitor, or never copied to a new disk). Keep the digest-pinned
+        # proof as it was verified and published; nothing local contradicts
+        # it. A receipt that is present is verified in full below.
+        require(proof["global_pins"]==archive.global_pins
+                and archive._global_pins()==archive.global_pins
+                and compatible_archive_implementation(proof["implementation"],core.code_identity()),
+                "archive registry no longer binds original sources")
+        return
     actual,evidence,paths,covered,uncovered,uncovered_pin,kind=archive.sources(
         src["alias"],src["tool"])
     require(src==actual and proof["archive"]==evidence

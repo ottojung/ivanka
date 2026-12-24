@@ -304,7 +304,7 @@ def _in_parent_user_namespace(entry, own):
     is still scanned. A host task is still matched by its command line, which
     stays readable. Anything else that refuses its roster still fails closed.
     """
-    if own is None or own == INITIAL_USERNS or len(own) % 3:
+    if not own or own == INITIAL_USERNS or len(own) % 3:
         return False
     return _uid_map(entry / "uid_map") == INITIAL_USERNS_FROM_CHILD
 

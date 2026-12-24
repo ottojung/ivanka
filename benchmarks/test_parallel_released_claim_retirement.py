@@ -1,5 +1,6 @@
 """A released, never-bound claim is archived only on complete absence proof."""
 import json
+import os
 import tempfile
 import unittest
 from dataclasses import asdict
@@ -836,5 +837,30 @@ class StorageRunnerScanTests(unittest.TestCase):
                 entry = self.make(proc, 40, theirs or "")
                 if theirs is None:
                     (entry/"uid_map").unlink()
+                with self.assertRaises(GuardExceeded):
+                    retirement.process_references(["needle"], root=proc, exclude=set())
+
+    def test_listed_roster_with_refused_links_as_the_kernel_does(self):
+        """The kernel lists a host task's fd directory but refuses each readlink."""
+        with tempfile.TemporaryDirectory() as tmp:
+            proc = Path(tmp)
+            self.runner(proc)
+            host = self.make(proc, 24, "0 4294967295 4294967295\n")
+            (host/"fd").unlink()
+            (host/"fd").mkdir()
+            (host/"fd/3").symlink_to("/tmp/needle-claim")
+            inner = self.make(proc, 31, "0 1001 1\n1 100000 65536\n")
+            (inner/"fd").unlink()
+            (inner/"fd").mkdir()
+            (inner/"fd/4").symlink_to("/tmp/needle-claim")
+            real = os.readlink
+
+            def readlink(path):
+                if "/24/" in str(path):
+                    raise PermissionError(13, "Permission denied")
+                return real(path)
+            with patch.object(retirement.os, "readlink", readlink):
+                self.assertEqual(retirement.process_references(["needle"], root=proc, exclude=set()), [31])
+                (proc/"self/uid_map").write_text("")
                 with self.assertRaises(GuardExceeded):
                     retirement.process_references(["needle"], root=proc, exclude=set())

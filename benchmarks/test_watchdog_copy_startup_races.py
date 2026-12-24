@@ -42,13 +42,50 @@ class CopyStartupRaces(unittest.TestCase):
                          storage_conf_sha256=hashlib.sha256(self.conf.read_bytes()).hexdigest())
 
     def observe(self, **kw):
+        kw.setdefault("snapshot", lambda: {})
         return watchdog.check_once(self.root, self.ident, storage_conf=self.conf,
-                                   graphroot=self.graph, snapshot=lambda: {}, **kw)
+                                   graphroot=self.graph, **kw)
+
+    def test_copy_controller_writes_its_heartbeat_before_spawning(self):
+        # The pending-heartbeat observation relies on this order in run().
+        import inspect
+        from fail_closed_guard import copy_overlay
+        src = inspect.getsource(copy_overlay.run)
+        self.assertLess(src.index("emitter.before_spawn()"), src.index("handle = maker("))
+        self.assertLess(src.index("handle = maker("), src.index("lease.bind_group("))
+        self.assertLess(src.index("lease.bind_group("), src.index('(permission or os.write)(write_fd, b"G")'))
 
     def test_missing_first_heartbeat_before_bind_is_observed(self):
         event = self.observe()
         self.assertEqual((event["result"], event["reason"]), ("observing", "copy_heartbeat_pending"))
         self.assertEqual(event["lease_state"], "pending_group")
+
+    def test_pending_heartbeat_observation_grants_no_readiness(self):
+        self.observe()
+        watchdog.heartbeat.advertise.assert_not_called()
+        self.assertEqual(watchdog.read_evidence(self.root)[-1]["result"], "observing")
+
+    def test_zombie_leader_through_check_once_is_observing_but_unknown_fails(self):
+        self.bind()
+        zombie = {17: {"pid": 17, "pgid": 17, "starttime": 11, "pid_ns": 22, "state": "Z",
+                       "rss": None, "structural_unavailable": False}}
+        unknown = {99: {"pid": 99, "pgid": None, "starttime": None, "pid_ns": None,
+                        "structural_unavailable": True}}
+        beat = {"pid": 42, "cid": None, "age_seconds": 0.1}
+        common = [patch.object(watchdog, "read_heartbeat", return_value=beat),
+                  patch.object(watchdog, "observe_controller", return_value={"pid": 42}),
+                  patch.object(watchdog, "verify_bound",
+                               side_effect=GuardExceeded("measurement_unavailable"))]
+        for p in common:
+            p.start()
+            self.addCleanup(p.stop)
+        event = self.observe(snapshot=lambda: zombie)
+        self.assertEqual(event["reason"], "copy_group_exit_pending_receipt")
+        with patch.object(watchdog, "teardown_group_if_owned", return_value={
+                "action": "teardown", "cid": None, "process_group": 17, "teardown": None}):
+            with self.assertRaises(GuardExceeded) as cm:
+                self.observe(snapshot=lambda: {**zombie, **unknown})
+        self.assertEqual(cm.exception.reason, "measurement_unavailable")
 
     def test_missing_heartbeat_after_the_grace_still_fails_closed(self):
         start = watchdog.bound_from_lease(self.root, self.ident, self.env)["durable_start"]
@@ -75,7 +112,10 @@ class CopyStartupRaces(unittest.TestCase):
         with patch.object(watchdog, "observe_controller", return_value={"pid": 42}):
             self.assertTrue(watchdog.pending_copy_exit(self.root, self.ident, bound, self.env,
                             self.graph, {"pid": 42}, lambda: table, table))
+        unknown = {99: {"pid": 99, "pgid": None, "starttime": None, "pid_ns": None,
+                        "structural_unavailable": True}}
         for bad in ({17: dict(zombie[17], state="R")}, {17: dict(zombie[17], rss=4096)},
+                    {**zombie, **unknown},
                     {17: dict(zombie[17], starttime=99)},
                     {**zombie, 18: {"pid": 18, "pgid": 17, "starttime": 5, "pid_ns": 22,
                                     "state": "S", "rss": 100, "structural_unavailable": False}}):

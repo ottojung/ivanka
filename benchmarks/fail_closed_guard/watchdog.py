@@ -865,6 +865,12 @@ def _copy_group_exited(bound, table):
     """
     if bound["pid"] not in table:
         return group_absence_proven(bound, table)
+    # group_quiesced looks only at records whose stat names the bound group;
+    # a record whose group is unknown could be a live member, so it fails here
+    # exactly as it fails the absence proof.
+    if any(item.get("structural_unavailable") and _possible_member(bound, item)
+           for item in table.values()):
+        return False
     return group_quiesced(bound, table)
 
 

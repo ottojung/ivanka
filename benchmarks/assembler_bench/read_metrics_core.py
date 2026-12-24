@@ -5,9 +5,11 @@ identifiers are never emitted. No reconstruction, scoring with truth, or
 modification of archived files is performed by the metric evaluator.
 """
 import argparse
+from contextlib import contextmanager
 from dataclasses import asdict
 import hashlib
 import json
+import os
 from pathlib import Path
 
 from benchmarks import read_metrics_oracle as oracle
@@ -30,8 +32,41 @@ def require(condition, message):
         raise ValueError(message)
 
 
+# While a registry is being verified, each file is hashed once. A digest is
+# reused only while the file keeps the same device, inode, size, change time
+# and modification time, so any rewrite during the pass is hashed again.
+_MEMO = None
+
+
+@contextmanager
+def digest_memo():
+    """Hash each unchanged file once for the duration of the block."""
+    global _MEMO
+    outer = _MEMO
+    if outer is None:
+        _MEMO = {}
+    try:
+        yield
+    finally:
+        _MEMO = outer
+
+
+def _stat_key(path):
+    info = os.stat(path, follow_symlinks=False)
+    return (os.path.realpath(path), info.st_dev, info.st_ino, info.st_size,
+            info.st_mtime_ns, info.st_ctime_ns)
+
+
 def sha(path):
-    return px.sha(path)
+    if _MEMO is None:
+        return px.sha(path)
+    before = _stat_key(path)
+    digest = _MEMO.get(before)
+    if digest is None:
+        digest = px.sha(path)
+        if _stat_key(path) == before:
+            _MEMO[before] = digest
+    return digest
 
 
 def load(path):

@@ -459,10 +459,13 @@ class Registry:
                 versions is not None and proof["source"]["tool"]==REMAP),
                 "unexpected archive registry version")
             groups.setdefault(pin,[]).append(proof)
-        for pin,proofs in groups.items():
-            selected=archive if pin==archive.global_pins["extended_registry"] else versions.archive(archive,pin)
-            for proof in proofs:
-                verify_sources(proof,selected)
+        # Every proof rebinds the same global pins, code and read files, so
+        # hash each unchanged file once across the whole registry.
+        with core.digest_memo():
+            for pin,proofs in groups.items():
+                selected=archive if pin==archive.global_pins["extended_registry"] else versions.archive(archive,pin)
+                for proof in proofs:
+                    verify_sources(proof,selected)
         if versions is not None:
             versions.check()
 

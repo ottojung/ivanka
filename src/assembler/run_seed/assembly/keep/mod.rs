@@ -14,15 +14,6 @@ pub(super) fn contained(contigs: &[Vec<u8>], seq: &[u8]) -> bool {
         .any(|c| c.len() >= seq.len() && c.windows(seq.len()).any(|w| w == seq))
 }
 
-/// True when `seed` already lies inside an accepted contig. Growing it again
-/// mostly re-walks represented sequence; the extension is deterministic, so
-/// the result is contained unless a fork separates the two walks.
-pub(super) fn represented(contigs: &[Vec<u8>], seed: u64) -> bool {
-    contigs
-        .iter()
-        .any(|c| rolling_canonical_kmers(c).any(|k| k == seed))
-}
-
 /// True when a revisit output has a length a genuine haplotype can have
 /// relative to the accepted contig it was deferred from: full-length
 /// (>=95%) like a second haplotype hidden in a mosaic, or clearly shorter

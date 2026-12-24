@@ -1,13 +1,6 @@
 use super::*;
 
 #[test]
-fn represented_requires_an_accepted_contig() {
-    let contigs = vec![b"ACGT".repeat(10)];
-    let inside = rolling_canonical_kmers(&contigs[0]).next().unwrap();
-    assert!(represented(&contigs, inside) && !represented(&contigs, u64::MAX));
-}
-
-#[test]
 fn defer_keeps_the_best_seed_per_contig() {
     let mut walked = Walked::default();
     walked.add(&b"ACGT".repeat(200), 0);

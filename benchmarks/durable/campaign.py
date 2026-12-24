@@ -331,6 +331,9 @@ def ensure_store(spec):
                               "a guarded COPY build of %s" % spec["commit"], unique=images[0])
                 log(spec, "fast-disk store already holds %s; kept" % ", ".join(i[:12] for i in images))
                 return True
+        # The mark goes first: an emptied or half-loaded store must never
+        # claim the images it held before.
+        (src / FAST_MARK).unlink(missing_ok=True)
         for name in ("store", "run"):
             if (src / name).exists():
                 subprocess.run(["podman", "unshare", "rm", "-rf", "--one-file-system", str(src / name)],

@@ -200,6 +200,21 @@ class CampaignTests(unittest.TestCase):
         self.assertIn("export_images", " ".join(calls[1][1]))
         self.assertNotIn("unique", reg.call_args.kwargs)
 
+    def test_emptied_store_never_keeps_its_old_mark(self):
+        src = self._store_with_layer()
+        self.spec["store_images"] = ["9" * 64]
+        # The old mark names the image; it is gone from the store.
+        (src / campaign.FAST_MARK).write_text(json.dumps({"images": ["1" * 64, "9" * 64]}))
+        self.spec["image"] = "8" * 64
+        missing = mock.Mock(returncode=1, stdout="missing %s 1\n" % ("8" * 64), stderr="")
+        failed_load = mock.Mock(returncode=1, stdout="", stderr="no such image")
+        ok, ready, _, _, _, _ = self._ensure([missing, failed_load],
+                                             rm=lambda argv, **k: shutil.rmtree(argv[-1]))
+        self.assertFalse(ok)
+        self.assertFalse((src / campaign.FAST_MARK).exists())
+        self.spec["image"] = "1" * 64
+        self.assertFalse(campaign.store_ready(self.spec))
+
     def test_store_check_without_an_answer_empties_nothing(self):
         for answer in (mock.Mock(returncode=125, stdout="missing %s 125\n" % ("1" * 64), stderr="lock"),
                        mock.Mock(returncode=1, stdout="", stderr="storage_ns.sh failed"),

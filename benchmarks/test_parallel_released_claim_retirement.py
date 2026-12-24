@@ -1,5 +1,6 @@
 """A released, never-bound claim is archived only on complete absence proof."""
 import json
+import os
 import tempfile
 import unittest
 from dataclasses import asdict
@@ -788,3 +789,78 @@ class ProcessReferenceScanTests(unittest.TestCase):
             with self.assertRaises(GuardExceeded):
                 retirement.process_references(["needle"], root=proc,
                                               exclude=set())
+
+
+class StorageRunnerScanTests(unittest.TestCase):
+    """Inside the storage runner, host tasks refuse their fd roster."""
+
+    def make(self, proc, pid, uid_map, cmdline=b"host\0", state="S"):
+        entry = proc/str(pid)
+        entry.mkdir()
+        (entry/"cmdline").write_bytes(cmdline)
+        (entry/"stat").write_text(f"{pid} (x) {state} 1 {pid} {pid} 0 -1 0")
+        (entry/"uid_map").write_text(uid_map)
+        (entry/"fd").write_text("not a directory: the roster is refused")
+        return entry
+
+    def runner(self, proc):
+        (proc/"self").mkdir()
+        (proc/"self/uid_map").write_text("0 1001 1\n1 100000 65536\n")
+
+    def test_host_task_is_matched_by_command_line_only(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            proc = Path(tmp)
+            self.runner(proc)
+            self.make(proc, 24, "0 4294967295 4294967295\n")
+            self.assertEqual(retirement.process_references(["needle"], root=proc, exclude=set()), [])
+            self.make(proc, 25, "0 4294967295 4294967295\n", cmdline=b"cat\0needle.cid\0")
+            self.assertEqual(retirement.process_references(["needle"], root=proc, exclude=set()), [25])
+
+    def test_runner_task_with_refused_roster_still_fails_closed(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            proc = Path(tmp)
+            self.runner(proc)
+            self.make(proc, 30, "0 1001 1\n1 100000 65536\n")
+            with self.assertRaises(GuardExceeded):
+                retirement.process_references(["needle"], root=proc, exclude=set())
+
+    def test_other_namespace_or_unknown_map_fails_closed(self):
+        for own, theirs in (("0 0 4294967295\n", "0 4294967295 4294967295\n"),
+                            (None, "0 4294967295 4294967295\n"),
+                            ("0 1001 1\n", "0 2002 1\n"),
+                            ("0 1001 1\n", None)):
+            with self.subTest(own=own, theirs=theirs), tempfile.TemporaryDirectory() as tmp:
+                proc = Path(tmp)
+                if own is not None:
+                    (proc/"self").mkdir()
+                    (proc/"self/uid_map").write_text(own)
+                entry = self.make(proc, 40, theirs or "")
+                if theirs is None:
+                    (entry/"uid_map").unlink()
+                with self.assertRaises(GuardExceeded):
+                    retirement.process_references(["needle"], root=proc, exclude=set())
+
+    def test_listed_roster_with_refused_links_as_the_kernel_does(self):
+        """The kernel lists a host task's fd directory but refuses each readlink."""
+        with tempfile.TemporaryDirectory() as tmp:
+            proc = Path(tmp)
+            self.runner(proc)
+            host = self.make(proc, 24, "0 4294967295 4294967295\n")
+            (host/"fd").unlink()
+            (host/"fd").mkdir()
+            (host/"fd/3").symlink_to("/tmp/needle-claim")
+            inner = self.make(proc, 31, "0 1001 1\n1 100000 65536\n")
+            (inner/"fd").unlink()
+            (inner/"fd").mkdir()
+            (inner/"fd/4").symlink_to("/tmp/needle-claim")
+            real = os.readlink
+
+            def readlink(path):
+                if "/24/" in str(path):
+                    raise PermissionError(13, "Permission denied")
+                return real(path)
+            with patch.object(retirement.os, "readlink", readlink):
+                self.assertEqual(retirement.process_references(["needle"], root=proc, exclude=set()), [31])
+                (proc/"self/uid_map").write_text("")
+                with self.assertRaises(GuardExceeded):
+                    retirement.process_references(["needle"], root=proc, exclude=set())

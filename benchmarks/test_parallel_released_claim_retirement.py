@@ -351,7 +351,7 @@ class ReleasedClaimRetirementTests(unittest.TestCase):
         kw = self.kw | dict(ident=ident, claim_sha=recovery.digest(claim))
         return ident, claim, stop, kw
 
-    def abort(self, ident, cid, proof=True):
+    def abort(self, ident, cid, proof=True, owner=None, cidfile=None):
         """A startup abort that tore its exact CID down, as p1_harness writes it."""
         teardown = {"cid": cid, "container_removed": True, "fresh_absence_check": True,
                     "kernel_enforcement": False, "method": "exact_cid_inspect",
@@ -359,7 +359,8 @@ class ReleasedClaimRetirementTests(unittest.TestCase):
                                       "inspected_after": False, "inspected_before": True,
                                       "observed_absent": True}}
         event = {"schema": lease.SCHEMA, "event": "startup_abort", "lease_id": ident,
-                 "owner": ident, "cid": cid, "lease_state": "active_unreleased",
+                 "owner": owner or ident, "cid": cid, "lease_state": "active_unreleased",
+                 "cidfile": str(cidfile or self.root/("pilot-"+ident+".cid")),
                  "reason": "watchdog_failed", "teardown_result": "proven"}
         if proof:
             event["teardown"] = teardown
@@ -407,6 +408,18 @@ class ReleasedClaimRetirementTests(unittest.TestCase):
                 self.assertTrue(claim.exists())
                 self.assertTrue(stop.exists())
                 self.assertEqual(lease.latest(lease.events(self.root))[ident]["state"], "active")
+
+    def test_abort_of_another_owner_or_cidfile_refuses(self):
+        for bad in (dict(owner="someone-else"), dict(cidfile="/elsewhere/x.cid")):
+            with self.subTest(bad=bad):
+                ident, claim, stop, kw = self.p1_lease()
+                self.abort(ident, "e"*64, **bad)
+                with self.assertRaises(GuardExceeded) as cm:
+                    retirement.retire_unbound(self.root, **(kw | dict(inspect=lambda env, cid: False)))
+                self.assertEqual(cm.exception.reason, "parallel_retirement_abort_identity")
+                self.assertTrue(claim.exists())
+                claim.unlink()
+                stop.unlink()
 
     def test_sweep_refuses_abort_without_a_valid_teardown_proof(self):
         ident, claim, stop, kw = self.p1_lease()

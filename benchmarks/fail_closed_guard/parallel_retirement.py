@@ -214,10 +214,21 @@ def aborted_cids(events, ident):
     return found
 
 
-def require_aborted_absent(pinned, events, ident, inspect):
-    """Each proven-aborted CID of this lease is absent now, by exact inspect."""
+def require_aborted_absent(pinned, events, ident, inspect, owner, recorded_cidfiles):
+    """Each proven-aborted CID of this lease is absent now, by exact inspect.
+
+    The abort must name this claim's owner, and any cidfile it names must be
+    one the lease recorded, so the process and inventory checks above cover
+    the same spawn identity."""
     cids = aborted_cids(events, ident)
     require(cids is not None, "parallel_retirement_bound_cid")
+    allowed = {str(path) for path in recorded_cidfiles}
+    for event in events:
+        if event.get("event") == "startup_abort" and event.get("lease_id") == str(ident) \
+                and event.get("cid") is not None:
+            require(event.get("owner") == owner
+                    and (event.get("cidfile") is None or event.get("cidfile") in allowed),
+                    "parallel_retirement_abort_identity")
     for cid in cids:
         require(_observed(lambda cid=cid: inspect(pinned, cid),
                           "parallel_retirement_scan_unavailable") is False,
@@ -503,7 +514,8 @@ def retire_released(root, *, ident, claim_sha, storage_sha, graphroot,
 
         def prove_dead():
             dead_task(owner["pid"], owner["fingerprint"], snapshot(), probe)
-            require_aborted_absent(pinned, events, ident, inspect)
+            require_aborted_absent(pinned, events, ident, inspect,
+                                   row["lease_owner"], recorded_cidfiles)
 
         prove_dead()
         require(namespace(pinned, graphroot) == str(graphroot)
@@ -654,7 +666,8 @@ def close_dead_unbound(root, *, ident, claim_sha, storage_sha, graphroot,
             # A startup abort that tore its exact CID down with a proof
             # leaves a CID in the journal: that exact container must be
             # absent now, by a fresh inspect, not only by the abort's word.
-            require_aborted_absent(pinned, events, ident, inspect)
+            require_aborted_absent(pinned, events, ident, inspect,
+                                   row["lease_owner"], recorded_cidfiles)
             listed, foreign = foreign_inventory(
                 pinned, needles, recorded_cidfiles, list_containers, describe)
             require(_observed(lambda: references(needles),

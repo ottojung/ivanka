@@ -33,7 +33,7 @@ way MiCall runs it), on the plain copies, and with eight option sets on the
 `--mas-anchor`, `--mas-anchor`, `--max-contigs 1` and `3`, and
 `--max-pairs 400` and `120`. `manifest.tsv` records the SHA-256 of every
 input file, and the exit code and the SHA-256 of every output file of all
-1,972 runs. A changed input digest means the generator changed, and the check
+2,052 runs. A changed input digest means the generator changed, and the check
 stops before comparing outputs.
 
 ```sh
@@ -100,6 +100,7 @@ other 394 was run against the lock as it grew:
 | Seeded retest: seeds 2 to 21 of every family, 500 and 2,000 pairs (1,000 cases) | 1 | 197 |
 | Second seeded retest: seeds 22 to 41 of every family, 500 and 2,000 pairs (1,160 cases) | 7 | 190 |
 | Third seeded retest: seeds 42 to 61 of every family, 500 and 2,000 pairs (1,160 cases) | 8 | 182 |
+| Fourth seeded retest: seeds 62 to 81 of every family, 500 and 2,000 pairs (1,160 cases) | 1 | 181 |
 
 The cohort's catches came from complex mixtures (29), equal strains (5),
 coverage holes (4), clonal (3) and 30% minorities (2) at 10,000 pairs. The
@@ -116,11 +117,14 @@ minorities (seed 58) at 2,000 pairs, one each with coverage holes (seed 49)
 and amplicon hotspots (seed 47) at 2,000 pairs, and one with discordant
 pairs at 500 pairs (seed 42). So the lock now holds seeds 2 to 61 of every
 mixture family and of coverage holes and amplicon hotspots at 2,000 pairs,
-and of discordant pairs at 500 pairs (1,972 runs in all), and a fourth seeded
-retest, on seeds 62 to 81, checks that no family or size is still missing.
+and of discordant pairs at 500 pairs. The fourth seeded retest, on seeds 62
+to 81, caught one more, with a 500-pair overlapping mates case (seed 73), so
+the lock also holds seeds 2 to 81 of overlapping mates at 500 pairs (2,052
+runs in all). A fifth seeded retest, on seeds 82 to 101, checks that no
+family or size is still missing.
 
-The 182 changes that no input catches are recorded below as unobservable
-code (169 on lines the corpus executes): 106 in
+The 181 changes that no input catches are recorded below as unobservable
+code (168 on lines the corpus executes): 105 in
 `src/assembler/run/read_backed`, 22 in `run/native_fragments`, 10 in
 `reads`, 9 in `extension_helpers`, 8 each in `ranking` and `run_seed`, 7 in
 `ranking_score`, 5 each in `run/finish` and `setup`, and 1 each in

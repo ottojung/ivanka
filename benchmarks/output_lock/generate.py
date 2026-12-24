@@ -21,16 +21,21 @@ SEEDS = (0, 1)
 PAIRS = (250, 500, 1000, 2000, 4000)
 # 90,000 pairs: more than 65,535 oriented reads, which uses the wide index.
 EXTRA = (("ultradeep", 0, 30000),)
-# Mixture families get 20 more seeds at 2000 pairs: on a 1160-case seeded
+# Mixture families get 40 more seeds at 2000 pairs: on a 1160-case seeded
 # retest of the mutation audit's survivors, only mixture cases caught
 # changes that the rest of the corpus missed (benchmarks/output_lock/README.md).
 MIXTURES = ("minority_5pct", "minority_30pct", "complex_mixture", "equal_strains",
             "hcv_hiv_15pct", "hcv_hiv_30pct", "hcv_v3_15pct", "hcv_v3_30pct")
-MIXTURE_SEEDS = range(2, 22)
+MIXTURE_SEEDS = range(2, 42)
 # Discordant pairs get 20 more seeds at 500 pairs: in the second seeded
 # retest, only discordant_pairs-s017-p00500 caught a change the rest of the
 # lock missed (benchmarks/output_lock/README.md).
-EXTRA_SEEDS = (("discordant_pairs", range(2, 22), 500),)
+EXTRA_SEEDS = (("discordant_pairs", range(2, 22), 500),
+               # The seeded retest on seeds 22 to 41 caught changes with
+               # 2,000-pair homopolymer slippage and ultradeep cases, and with
+               # complex mixture and equal strains cases beyond seed 21.
+               ("homopolymer_slippage", range(2, 42), 2000),
+               ("ultradeep", range(2, 42), 2000))
 # The whole 464-case synthetic benchmark cohort (cohort.json: 16 seeds per
 # family, 10,000 normal pairs). The generator rebuilds it byte for byte, and it
 # is the only generated set where 13 of the special-case stages change output.

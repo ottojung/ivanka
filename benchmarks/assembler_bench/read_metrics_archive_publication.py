@@ -4,11 +4,13 @@ The original seven and remap use archive provenance distinct from PX indexed
 receipts. The existing qualification and score fields remain untouched.
 """
 import argparse
+from contextlib import contextmanager
 from dataclasses import asdict
 from functools import lru_cache
 import hashlib
 import json
 import math
+import os
 from pathlib import Path
 import re
 
@@ -433,6 +435,45 @@ def build(archive, reports):
     return {"schema": SCHEMA, "entries": entries}
 
 
+def _stat_key(path):
+    info = os.stat(path, follow_symlinks=False)
+    return (os.path.realpath(path), info.st_dev, info.st_ino, info.st_size,
+            info.st_mtime_ns, info.st_ctime_ns)
+
+
+@contextmanager
+def digest_memo():
+    """Hash each unchanged file once while the block runs.
+
+    The memo replaces ``core.sha`` for the block only, so the bytes of
+    read_metrics_core.py, which every archived proof binds as its
+    implementation, stay unchanged. A digest is reused only while the file
+    keeps its device, inode, size, change time and modification time, so a
+    file rewritten during the block is hashed again; a symlink is still
+    refused by the original function.
+    """
+    original = core.sha
+    if getattr(original, "memoized", False):
+        yield
+        return
+    memo = {}
+
+    def sha(path):
+        before = _stat_key(path)
+        digest = memo.get(before)
+        if digest is None:
+            digest = original(path)
+            if _stat_key(path) == before:
+                memo[before] = digest
+        return digest
+    sha.memoized = True
+    core.sha = sha
+    try:
+        yield
+    finally:
+        core.sha = original
+
+
 class Registry:
     def __init__(self,path,expected,archive,cache=None,versions=None):
         raw=Path(path).read_bytes()
@@ -461,7 +502,7 @@ class Registry:
             groups.setdefault(pin,[]).append(proof)
         # Every proof rebinds the same global pins, code and read files, so
         # hash each unchanged file once across the whole registry.
-        with core.digest_memo():
+        with digest_memo():
             for pin,proofs in groups.items():
                 selected=archive if pin==archive.global_pins["extended_registry"] else versions.archive(archive,pin)
                 for proof in proofs:

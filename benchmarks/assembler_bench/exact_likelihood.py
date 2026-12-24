@@ -240,7 +240,7 @@ class Cache:
         require(path.resolve() == path and stat.S_ISREG(info.st_mode)
                 and info.st_uid == os.getuid() and not info.st_mode & 0o077,
                 "unsafe exact likelihood cache file")
-        doc = json.loads(path.read_bytes())
+        doc = json.loads(cache.read_entry(path))
         require(set(doc) == {"proof","proof_sha256"} and digest(doc["proof"]) == doc["proof_sha256"],
                 "exact likelihood cache digest differs")
         validate(doc["proof"],base,stage)

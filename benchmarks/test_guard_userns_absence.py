@@ -10,7 +10,7 @@ import unittest
 from pathlib import Path
 from unittest.mock import patch
 
-from fail_closed_guard import copy_overlay, copy_recover, watchdog
+from fail_closed_guard import copy_recover, watchdog
 from fail_closed_guard.errors import GuardExceeded
 
 BOUND = {"state": "bound_group", "pid": 500, "pgid": 500, "fingerprint": [77, 4026532737]}

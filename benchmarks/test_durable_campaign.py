@@ -1,5 +1,6 @@
 """The durable campaign runs each row once and keeps going through waits."""
 import json
+import shutil
 import os
 import tempfile
 import unittest
@@ -150,6 +151,86 @@ class CampaignTests(unittest.TestCase):
             self.assertTrue(campaign.store_ready(self.spec))
         self.assertEqual(len(calls), 1)
         self.assertIn("1" * 64 + "," + "2" * 64, calls[0][1])
+
+    def _store_with_layer(self):
+        src = Path(self.spec["store_source"])
+        (src / "store").mkdir(parents=True)
+        (src / "store" / "keep").write_text("layer")
+        (src / campaign.FAST_MARK).write_text(json.dumps({"images": ["9" * 64]}))
+        self.spec["store_images"] = ["2" * 64]
+        return src
+
+    def _ensure(self, answers, rm=None):
+        calls = []
+        answers = iter(answers)
+        with mock.patch.object(campaign, "store_refusal", return_value=None), \
+                mock.patch.object(campaign, "register_fast") as reg, \
+                mock.patch.object(campaign, "ns", side_effect=lambda *a, **k: calls.append(a) or next(answers)), \
+                mock.patch.object(campaign.subprocess, "run", side_effect=rm) as run, \
+                mock.patch.dict(campaign.STORE_FAILED, clear=True):
+            ok = campaign.ensure_store(self.spec)
+            ready = campaign.store_ready(self.spec)
+            failed = dict(campaign.STORE_FAILED)
+        return ok, ready, calls, reg, run, failed
+
+    def test_store_that_already_holds_the_images_is_kept(self):
+        # A guarded COPY build wrote the candidate into the fast-disk store;
+        # the storage root's copy lacks it, so emptying the store would lose it.
+        src = self._store_with_layer()
+        held = mock.Mock(returncode=0, stdout="held\n", stderr="")
+        ok, ready, calls, reg, run, _ = self._ensure([held])
+        self.assertTrue(ok)
+        self.assertTrue(ready)
+        run.assert_not_called()
+        self.assertEqual(len(calls), 1)
+        self.assertIn("1" * 64 + "," + "2" * 64, calls[0][1])
+        self.assertNotIn("export_images", " ".join(calls[0][1]))
+        self.assertTrue((src / "store" / "keep").exists())
+        # Registered as the only copy of the candidate, not as cheap to lose.
+        self.assertEqual(reg.call_args.kwargs["unique"], "1" * 64)
+
+    def test_store_missing_an_image_is_made_again(self):
+        self._store_with_layer()
+        missing = mock.Mock(returncode=1, stdout="missing %s 1\n" % ("2" * 64), stderr="")
+        loaded = mock.Mock(returncode=0, stdout="%s\n%s\n" % ("1" * 64, "2" * 64), stderr="")
+        ok, _, calls, reg, _, _ = self._ensure([missing, loaded],
+                                               rm=lambda argv, **k: shutil.rmtree(argv[-1]))
+        self.assertTrue(ok)
+        self.assertEqual(len(calls), 2)
+        self.assertIn("export_images", " ".join(calls[1][1]))
+        self.assertNotIn("unique", reg.call_args.kwargs)
+
+    def test_emptied_store_never_keeps_its_old_mark(self):
+        src = self._store_with_layer()
+        self.spec["store_images"] = ["9" * 64]
+        # The old mark names the image; it is gone from the store.
+        (src / campaign.FAST_MARK).write_text(json.dumps({"images": ["1" * 64, "9" * 64]}))
+        self.spec["image"] = "8" * 64
+        missing = mock.Mock(returncode=1, stdout="missing %s 1\n" % ("8" * 64), stderr="")
+        failed_load = mock.Mock(returncode=1, stdout="", stderr="no such image")
+        ok, ready, _, _, _, _ = self._ensure([missing, failed_load],
+                                             rm=lambda argv, **k: shutil.rmtree(argv[-1]))
+        self.assertFalse(ok)
+        self.assertFalse((src / campaign.FAST_MARK).exists())
+        self.spec["image"] = "1" * 64
+        self.assertFalse(campaign.store_ready(self.spec))
+
+    def test_store_check_without_an_answer_empties_nothing(self):
+        for answer in (mock.Mock(returncode=125, stdout="missing %s 125\n" % ("1" * 64), stderr="lock"),
+                       mock.Mock(returncode=1, stdout="", stderr="storage_ns.sh failed"),
+                       mock.Mock(returncode=0, stdout="noise\n", stderr="")):
+            with self.subTest(answer=answer.stdout):
+                src = Path(self.spec["store_source"])
+                if src.exists():
+                    shutil.rmtree(src)
+                src = self._store_with_layer()
+                ok, ready, calls, _, run, failed = self._ensure([answer])
+                self.assertFalse(ok)
+                self.assertFalse(ready)
+                self.assertEqual(len(calls), 1)
+                run.assert_not_called()
+                self.assertTrue((src / "store" / "keep").exists())
+                self.assertIn(("1" * 64, "2" * 64), failed)
 
     def test_store_must_be_bound_from_another_disk(self):
         src = Path(self.spec["store_source"])

@@ -40,7 +40,10 @@ EXTRA_SEEDS = (("discordant_pairs", range(2, 62), 500),
                # coverage hole and amplicon hotspot cases, with 500-pair
                # discordant pairs and with mixtures beyond seed 41.
                ("coverage_hole", range(2, 62), 2000),
-               ("amplicon_hotspots", range(2, 62), 2000))
+               ("amplicon_hotspots", range(2, 62), 2000),
+               # The fourth, on seeds 62 to 81, caught one change with a
+               # 500-pair overlapping mates case (seed 73).
+               ("overlapping_mates", range(2, 82), 500))
 # The whole 464-case synthetic benchmark cohort (cohort.json: 16 seeds per
 # family, 10,000 normal pairs). The generator rebuilds it byte for byte, and it
 # is the only generated set where 13 of the special-case stages change output.

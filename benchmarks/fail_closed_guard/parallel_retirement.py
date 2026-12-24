@@ -278,6 +278,37 @@ def _zombie(entry):
     return state in ("Z", "X")
 
 
+# /proc/<pid>/uid_map of a task in the initial user namespace, as a task in a
+# child user namespace reads it (the whole range, unmapped here).
+INITIAL_USERNS_FROM_CHILD = ("0", "4294967295", "4294967295")
+INITIAL_USERNS = ("0", "0", "4294967295")
+
+
+def _uid_map(path):
+    try:
+        return tuple(Path(path).read_text().split())
+    except (OSError, UnicodeDecodeError):
+        return None
+
+
+def _in_parent_user_namespace(entry, own):
+    """True only when the scanner runs in a child user namespace and this task
+    is in the initial one.
+
+    Inside the storage runner (``podman unshare``) the kernel refuses the fd
+    roster of every host task (a ptrace check across user namespaces), though
+    the same tasks are readable from the host; observed 2026-12-24 on
+    marceline-dev, where 222 host tasks made every retirement scan fail. Every
+    arm the runner launches (its controller, podman, conmon, the container)
+    lives in the runner's own namespace, where the roster stays readable and
+    is still scanned. A host task is still matched by its command line, which
+    stays readable. Anything else that refuses its roster still fails closed.
+    """
+    if own is None or own == INITIAL_USERNS or len(own) % 3:
+        return False
+    return _uid_map(entry / "uid_map") == INITIAL_USERNS_FROM_CHILD
+
+
 def process_references(needles, root="/proc", exclude=None):
     """PIDs whose command line or open file names one of the identities.
 
@@ -287,6 +318,7 @@ def process_references(needles, root="/proc", exclude=None):
     closed instead of returning a partial result.
     """
     ignored = _caller_ancestry(root) if exclude is None else set(exclude)
+    own = _uid_map(Path(root) / "self" / "uid_map")
     found = set()
     for entry in Path(root).iterdir():
         if not entry.name.isdigit():
@@ -311,7 +343,7 @@ def process_references(needles, root="/proc", exclude=None):
                 raise GuardExceeded("parallel_retirement_scan_unavailable")
             continue
         except OSError as exc:
-            if _zombie(entry):
+            if _zombie(entry) or _in_parent_user_namespace(entry, own):
                 continue
             raise GuardExceeded("parallel_retirement_scan_unavailable") from exc
         for descriptor in descriptors:
@@ -320,6 +352,8 @@ def process_references(needles, root="/proc", exclude=None):
             except FileNotFoundError:
                 continue
             except OSError as exc:
+                if _in_parent_user_namespace(entry, own):
+                    break
                 raise GuardExceeded("parallel_retirement_scan_unavailable") from exc
             if any(value in target for value in needles):
                 found.add(pid)

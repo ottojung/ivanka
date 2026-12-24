@@ -1,9 +1,8 @@
 mod finish;
-mod revisit;
 mod sweep;
 mod walk;
 
-use super::keep::{alternative, contained, distinct_length, Walked};
+use super::keep::{alternative, contained};
 use super::{decode, extend_forked, late, produced, progress, variants, HashSet, Reads};
 
 /// Bounded bookkeeping shared by the two primary passes.
@@ -12,8 +11,6 @@ struct State {
     attempted: usize,
     attempted_seeds: HashSet<u64>,
     alternates: Vec<(Vec<u8>, usize)>,
-    walked: Walked,
-    pending: Vec<Option<(u64, u32)>>,
 }
 
 pub(super) fn assemble_primary(
@@ -34,14 +31,6 @@ pub(super) fn assemble_primary(
         primary_limit,
         &mut state,
         late_phase_variants,
-    );
-    revisit::revisit(
-        reads,
-        contigs,
-        supporting_counts,
-        &mut state,
-        late_phase_variants,
-        primary_limit,
     );
     finish::finish(
         &state.alternates,

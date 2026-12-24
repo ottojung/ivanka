@@ -26,7 +26,7 @@ import stat
 import time
 from pathlib import Path
 
-from . import binding, heartbeat, lease, proc, resource_pool, store
+from . import binding, heartbeat, lease, proc, resource_pool, store, teardown
 from .errors import GuardExceeded
 from .parallel_recovery import SHA, dead_task, digest, pid_absent, require
 
@@ -184,6 +184,56 @@ def recorded_absence(proof):
 
 DEAD_METHOD = "dead_controller_unbound_absent"
 DEAD_REASON = "pre_spawn_controller_dead"
+
+
+def aborted_cids(events, ident):
+    """The CIDs a startup abort of this lease tore down with an exact proof.
+
+    The launcher journals a post-spawn failure as ``startup_abort`` under
+    ``lease_id``. When that abort removed its exact CID with a fresh-absence
+    proof, the container is gone by the abort's own evidence, but the lease
+    stays active (the launcher never releases on a failed start). Returns the
+    proven CIDs, or None when any event of the lease carries a CID that is not
+    such a proven abort: a bound lease or an unproven teardown may still own a
+    container, and only exact-CID recovery may touch that.
+    """
+    found = []
+    for event in events:
+        if str(ident) not in (event.get("lease"), event.get("lease_id")):
+            continue
+        cid = event.get("cid")
+        if cid is None:
+            continue
+        if not (event.get("event") == "startup_abort"
+                and event.get("lease_id") == str(ident) and event.get("lease") is None
+                and isinstance(cid, str) and binding.CID.fullmatch(cid)
+                and event.get("teardown_result") == "proven"
+                and teardown.valid_proof(event.get("teardown"), cid)):
+            return None
+        found.append(cid)
+    return found
+
+
+def require_aborted_absent(pinned, events, ident, inspect, owner, recorded_cidfiles):
+    """Each proven-aborted CID of this lease is absent now, by exact inspect.
+
+    The abort must name this claim's owner, and any cidfile it names must be
+    one the lease recorded, so the process and inventory checks above cover
+    the same spawn identity."""
+    cids = aborted_cids(events, ident)
+    require(cids is not None, "parallel_retirement_bound_cid")
+    allowed = {str(path) for path in recorded_cidfiles}
+    for event in events:
+        if event.get("event") == "startup_abort" and event.get("lease_id") == str(ident) \
+                and event.get("cid") is not None:
+            require(event.get("owner") == owner
+                    and (event.get("cidfile") is None or event.get("cidfile") in allowed),
+                    "parallel_retirement_abort_identity")
+    for cid in cids:
+        require(_observed(lambda cid=cid: inspect(pinned, cid),
+                          "parallel_retirement_scan_unavailable") is False,
+                "parallel_retirement_container_present")
+    return cids
 
 
 def cidfiles(events):
@@ -359,7 +409,8 @@ def retire_released(root, *, ident, claim_sha, storage_sha, graphroot,
                     env=None, snapshot=proc.snapshot, probe=pid_absent,
                     namespace=store.verify_namespace, list_containers=inventory,
                     describe=describe_containers,
-                    references=process_references, wall=time.time):
+                    references=process_references, wall=time.time,
+                    inspect=teardown._inspected):
     """Archive one released, never-bound claim after independent absence proof.
 
     No container mutation, no signal, no lease append and no scientific result
@@ -463,6 +514,8 @@ def retire_released(root, *, ident, claim_sha, storage_sha, graphroot,
 
         def prove_dead():
             dead_task(owner["pid"], owner["fingerprint"], snapshot(), probe)
+            require_aborted_absent(pinned, events, ident, inspect,
+                                   row["lease_owner"], recorded_cidfiles)
 
         prove_dead()
         require(namespace(pinned, graphroot) == str(graphroot)
@@ -511,7 +564,8 @@ def close_dead_unbound(root, *, ident, claim_sha, storage_sha, graphroot,
                        env=None, snapshot=proc.snapshot, probe=pid_absent,
                        namespace=store.verify_namespace, list_containers=inventory,
                     describe=describe_containers,
-                       references=process_references, wall=time.time):
+                       references=process_references, wall=time.time,
+                       inspect=teardown._inspected):
     """Close one active, never-bound pilot lease whose controller is dead.
 
     A controller can die (or fail an ENOSPC journal append) after durable
@@ -609,6 +663,11 @@ def close_dead_unbound(root, *, ident, claim_sha, storage_sha, graphroot,
 
         def prove():
             dead_task(owner["pid"], owner["fingerprint"], snapshot(), probe)
+            # A startup abort that tore its exact CID down with a proof
+            # leaves a CID in the journal: that exact container must be
+            # absent now, by a fresh inspect, not only by the abort's word.
+            require_aborted_absent(pinned, events, ident, inspect,
+                                   row["lease_owner"], recorded_cidfiles)
             listed, foreign = foreign_inventory(
                 pinned, needles, recorded_cidfiles, list_containers, describe)
             require(_observed(lambda: references(needles),

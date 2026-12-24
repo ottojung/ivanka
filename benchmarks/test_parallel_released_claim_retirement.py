@@ -351,17 +351,109 @@ class ReleasedClaimRetirementTests(unittest.TestCase):
         kw = self.kw | dict(ident=ident, claim_sha=recovery.digest(claim))
         return ident, claim, stop, kw
 
+    def abort(self, ident, cid, proof=True, owner=None, cidfile=None):
+        """A startup abort that tore its exact CID down, as p1_harness writes it."""
+        teardown = {"cid": cid, "container_removed": True, "fresh_absence_check": True,
+                    "kernel_enforcement": False, "method": "exact_cid_inspect",
+                    "absence_proof": {"checked_at_utc": "2026-12-24T17:52:41Z",
+                                      "inspected_after": False, "inspected_before": True,
+                                      "observed_absent": True}}
+        event = {"schema": lease.SCHEMA, "event": "startup_abort", "lease_id": ident,
+                 "owner": owner or ident, "cid": cid, "lease_state": "active_unreleased",
+                 "cidfile": str(cidfile or self.root/("pilot-"+ident+".cid")),
+                 "reason": "watchdog_failed", "teardown_result": "proven"}
+        if proof:
+            event["teardown"] = teardown
+        lease.append(self.root, event)
+
+    def test_sweep_retires_claim_whose_startup_abort_proved_its_teardown(self):
+        """Regression (Dec 24 2026, cfa44e2a R026): the watchdog failed closed
+        during container start, the startup abort removed the exact CID with a
+        proof, and the lease stayed active. Exact recovery refused (never bound)
+        and the sweep refused retirement (a CID in the history), so every later
+        arm in the pool was refused."""
+        ident, claim, stop, kw = self.p1_lease()
+        self.abort(ident, "e"*64)
+        seen = []
+        def inspect(env, cid):
+            seen.append(cid)
+            return False
+        real = retirement.retire_unbound
+        retire = Mock(side_effect=lambda root, **k: real(root, **(self.kw | {
+            key: value for key, value in k.items() if key != "snapshot"} | dict(inspect=inspect))))
+        rows = sweep.sweep(self.root, graphroot=GRAPHROOT,
+                           storage_sha=recovery.digest(self.conf), snapshot=lambda: self.table,
+                           recover=Mock(side_effect=GuardExceeded("parallel_recovery_spawn_authorized")),
+                           retire=retire)
+        self.assertIn({"state": "retired", "lease": ident},
+                      [{"state": r["state"], "lease": r.get("lease")} for r in rows], rows)
+        self.assertFalse(claim.exists())
+        self.assertFalse(stop.exists())
+        self.assertIn("e"*64, seen)
+        closed = lease.latest(lease.events(self.root))[ident]
+        self.assertEqual(closed["state"], "reconciled")
+        self.assertEqual(closed["proof"]["startup_aborts"][0]["cid"], "e"*64)
+
+    def test_proven_abort_still_refuses_on_any_doubt(self):
+        ident, claim, stop, kw = self.p1_lease()
+        self.abort(ident, "e"*64)
+        def boom(env, cid):
+            raise RuntimeError("podman unavailable")
+        for name, inspect in (("present", lambda env, cid: True), ("unknown", boom)):
+            with self.subTest(name):
+                with self.assertRaises(GuardExceeded) as cm:
+                    retirement.retire_unbound(self.root, **(kw | dict(inspect=inspect)))
+                self.assertIn(cm.exception.reason, ("parallel_retirement_container_present",
+                                                    "parallel_retirement_scan_unavailable"))
+                self.assertTrue(claim.exists())
+                self.assertTrue(stop.exists())
+                self.assertEqual(lease.latest(lease.events(self.root))[ident]["state"], "active")
+
+    def test_abort_of_another_owner_or_cidfile_refuses(self):
+        for bad in (dict(owner="someone-else"), dict(cidfile="/elsewhere/x.cid")):
+            with self.subTest(bad=bad):
+                ident, claim, stop, kw = self.p1_lease()
+                self.abort(ident, "e"*64, **bad)
+                with self.assertRaises(GuardExceeded) as cm:
+                    retirement.retire_unbound(self.root, **(kw | dict(inspect=lambda env, cid: False)))
+                self.assertEqual(cm.exception.reason, "parallel_retirement_abort_identity")
+                self.assertTrue(claim.exists())
+                claim.unlink()
+                stop.unlink()
+
+    def test_sweep_refuses_abort_without_a_valid_teardown_proof(self):
+        ident, claim, stop, kw = self.p1_lease()
+        self.abort(ident, "e"*64, proof=False)
+        retire = Mock()
+        rows = sweep.sweep(self.root, graphroot=GRAPHROOT,
+                           storage_sha=recovery.digest(self.conf), snapshot=lambda: self.table,
+                           recover=Mock(side_effect=GuardExceeded("parallel_recovery_spawn_authorized")),
+                           retire=retire)
+        self.assertNotIn(ident, [c.kwargs["ident"] for c in retire.call_args_list])
+        self.assertTrue(claim.exists())
+        self.assertIn({"state": "refused", "claim": claim.name},
+                      [{"state": r["state"], "claim": r.get("claim")} for r in rows])
+
+    def test_proven_abort_next_to_a_bound_cid_refuses(self):
+        ident, claim, stop, kw = self.p1_lease()
+        self.abort(ident, "e"*64)
+        lease.append(self.root, {"schema": lease.SCHEMA, "event": "bind_failed",
+                                 "lease_id": ident, "owner": ident, "cid": "f"*64})
+        self.assertIsNone(retirement.aborted_cids(lease.events(self.root), ident))
+        self.assertFalse(sweep.aborted_with_proof(self.root, ident))
+        with self.assertRaises(GuardExceeded):
+            retirement.retire_unbound(self.root, **(kw | dict(inspect=lambda env, cid: False)))
+        self.assertTrue(claim.exists())
+
     def test_dead_arm_own_stop_is_archived_with_claim(self):
         # Regression (Dec 12 2026): a P1 arm aborted at startup with a proven
         # exact teardown left its lease active and its own STOP.<token>.
         # Retirement refused the armed STOP, stale-STOP retirement refused the
         # claim, and the watchdog failed closed for the whole pool.
         ident, claim, stop, kw = self.p1_lease()
-        lease.append(self.root, {"schema": lease.SCHEMA, "event": "startup_abort",
-                                 "lease_id": ident, "owner": ident, "cid": "c"*64,
-                                 "teardown_result": "proven"})
+        self.abort(ident, "c"*64)
         original = stop.read_bytes()
-        archive = retirement.retire_unbound(self.root, **kw)
+        archive = retirement.retire_unbound(self.root, **(kw | dict(inspect=lambda env, cid: False)))
         self.assertFalse(claim.exists())
         self.assertFalse(stop.exists())
         self.assertEqual((archive/stop.name).read_bytes(), original)

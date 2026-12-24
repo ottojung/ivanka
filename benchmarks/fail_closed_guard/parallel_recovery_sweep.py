@@ -41,6 +41,26 @@ def never_bound(root, ident):
     return bool(mine) and all(e.get("cid") is None for e in mine)
 
 
+def aborted_with_proof(root, ident):
+    """True when every CID of this lease comes from a startup abort that tore
+    that exact container down with a fresh-absence proof.
+
+    Observed 2026-12-24 on marceline-dev: an arm's watchdog failed closed
+    during container start, the launcher's startup abort removed the exact CID
+    with a proof, and the lease stayed active. Exact-CID recovery refuses it
+    (the lease never bound that CID) and so did unbound retirement (a CID is in
+    the history), so the watchdog kept failing closed and every later arm in
+    the pool was refused. Retirement still repeats its own proof, including a
+    fresh exact inspect of each aborted CID."""
+    from . import parallel_retirement
+    try:
+        events = lease.events(root)
+    except (GuardExceeded, OSError, ValueError):
+        return False
+    cids = parallel_retirement.aborted_cids(events, ident)
+    return bool(cids)
+
+
 def sweep(root, *, graphroot, storage_sha, limit=16,
           snapshot=proc.snapshot, recover=recovery.recover, retire=None,
           stale_stop_retire=None):
@@ -94,11 +114,13 @@ def sweep(root, *, graphroot, storage_sha, limit=16,
             # A CID anywhere in this lease's history means a container may
             # exist; only exact-CID recovery may touch that, never unbound
             # retirement, whatever reason the recovery reported.
-            if not never_bound(root, row["lease_id"]):
+            if not (never_bound(root, row["lease_id"])
+                    or aborted_with_proof(root, row["lease_id"])):
                 rows.append({"state": "refused", "claim": path.name,
                              "reason": getattr(exc, "reason", type(exc).__name__)})
                 continue
-        # A released, never-bound lease has no CID to recover. It is still
+        # A released, never-bound lease (or one whose only CIDs a startup
+        # abort removed with an exact proof) has no CID left to recover. It is still
         # not admission authority: the retirement independently proves
         # controller death, cidfile and process absence, no live arm, an
         # unchanged namespace and an empty store.

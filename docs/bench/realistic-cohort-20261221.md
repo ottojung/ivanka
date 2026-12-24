@@ -59,3 +59,36 @@ real runs.
   mean best-truth 31-mer recall 0.30 (0.04 before), with every output 31-mer
   in the truth except two near-full-length 2x301 13x cases, which already gave
   wrong output before the change.
+
+## When milestone 3 is done
+
+Intent 027 asks for realistic reads and coverage that widen the benchmark
+before more tuning on the 662 cases, and for a fix for low depth. The
+milestone is done when all four parts hold.
+
+1. **The cohort covers what the intent names.** It has 2x251 and 2x301
+   reads, homopolymer-aware indel errors, contamination from real
+   sequences (phiX and human mitochondria), three-haplotype within-patient
+   diversity, HCV genotypes 1a to 6a, diploid HLA-B, and depths from 5x to
+   3000x. `benchmarks/realistic` rebuilds every case byte for byte. This
+   holds since main d3690de.
+2. **Its cases are locked.** The CI output lock holds every case up to 300x.
+   This holds since main 37660e1.
+3. **It is scored like the open benchmark.** The founder's rule for the
+   hidden inputs ("the requirements should be the same as with open
+   inputs") applies here too. The realistic cases run through frozen MiCall
+   with the same seven podman images as the open inputs, rivals included.
+   A case counts only when some rival reconstructs it (Intent 024).
+   Where frozen MiCall makes no consensus for any arm (most cases at 300x
+   or less, and the 2x301 cases its `merge-mates` step cannot read), the
+   arms are compared on their own output against the truth instead, with
+   the same `score.py` rule.
+4. **The candidate is measured on it.** The build that goes on to the
+   ModelCore milestone has results on every counted case, in the same form
+   as the deep 2x251 table above, so the simpler core is measured against
+   them. On low-depth cases, the candidate gives output wherever a rival
+   does.
+
+Parts 1 and 2 hold. Part 3 has only IVA as a rival so far; the six other
+rival images still have to run on the cohort. Part 4 waits on the next
+release candidate (cfa44e2a, measuring on the 662 rows since 2026-12-24).

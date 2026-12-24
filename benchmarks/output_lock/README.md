@@ -33,7 +33,7 @@ way MiCall runs it), on the plain copies, and with eight option sets on the
 `--mas-anchor`, `--mas-anchor`, `--max-contigs 1` and `3`, and
 `--max-pairs 400` and `120`. `manifest.tsv` records the SHA-256 of every
 input file, and the exit code and the SHA-256 of every output file of all
-1,412 runs. A changed input digest means the generator changed, and the check
+1,652 runs. A changed input digest means the generator changed, and the check
 stops before comparing outputs.
 
 ```sh
@@ -98,20 +98,26 @@ other 394 was run against the lock as it grew:
 | The first lock (526 runs, raw generated reads) | 153 | 241 |
 | Adding the 464-case benchmark cohort | 43 | 198 |
 | Seeded retest: seeds 2 to 21 of every family, 500 and 2,000 pairs (1,000 cases) | 1 | 197 |
+| Second seeded retest: seeds 22 to 41 of every family, 500 and 2,000 pairs (1,160 cases) | 7 | 190 |
 
 The cohort's catches came from complex mixtures (29), equal strains (5),
 coverage holes (4), clonal (3) and 30% minorities (2) at 10,000 pairs. The
 one seeded catch was a 500-pair discordant-pairs case, so the lock also
-holds seeds 2 to 21 of that family at 500 pairs (1,412 runs in all). A
-second seeded retest, on seeds 22 to 41, checks that no family or size is
-still missing.
+holds seeds 2 to 21 of that family at 500 pairs. The second seeded retest
+caught 7 more, all at 2,000 pairs: four with complex mixtures (seeds 24 and
+27), one each with equal strains (seed 29), homopolymer slippage (seed 37)
+and ultradeep reads (seed 26). Each catch was confirmed by running the
+reference build and the changed build on that case again. So the lock now
+holds seeds 2 to 41 of every mixture family, homopolymer slippage and
+ultradeep at 2,000 pairs (1,652 runs in all), and a third seeded retest, on
+seeds 42 to 61, checks that no family or size is still missing.
 
-The 197 changes that no input catches are recorded below as unobservable
-code (183 on lines the corpus executes): 117 in
-`src/assembler/run/read_backed`, 22 in `run/native_fragments`, 11 in
-`extension_helpers`, 10 each in `run_seed` and `reads`, 8 each in
-`ranking_score` and `ranking`, 5 each in `run/finish` and `setup`, and 1
-each in `extension` and `run/seeds.rs`. Each touches a decision whose
+The 190 changes that no input catches are recorded below as unobservable
+code (176 on lines the corpus executes): 112 in
+`src/assembler/run/read_backed`, 22 in `run/native_fragments`, 10 each in
+`run_seed` and `reads`, 9 in `extension_helpers`, 8 in `ranking`, 7 in
+`ranking_score`, 5 each in `run/finish` and `setup`, and 1 each in
+`extension` and `run/seeds.rs`. Each touches a decision whose
 outcome is the same on every input the project knows.
 
 ## When milestone 1 is done

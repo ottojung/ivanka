@@ -272,6 +272,22 @@ def restart_stale_watchdog(spec):
         return r.returncode == 0
 
 
+# Seconds to rebuild a kept store, for Janise: a guarded COPY build plus a load.
+STORE_REBUILD_ESTIMATE = 1800
+
+
+def store_holds(spec, images):
+    """Whether the fast-disk store, as it is, holds every image (exact ids)."""
+    probe = ('export CONTAINERS_STORAGE_CONF="$1"; '
+             'for image in $(echo "$2" | tr , " "); do '
+             'podman image inspect --format "{{.Id}}" "$image" || exit 1; done')
+    r = ns(spec, ["sh", "-c", probe, "-",
+                  logical(spec.get("store_conf", "ivanka-exploratory-ten-20261121/storage.conf")),
+                  ",".join(images)], capture_output=True, text=True)
+    held = [line.removeprefix("sha256:") for line in r.stdout.split()]
+    return r.returncode == 0 and held == images
+
+
 def ensure_store(spec):
     """Make the fast-disk store hold the campaign's image; True when it is ready."""
     with STORE_LOCK:
@@ -286,6 +302,16 @@ def ensure_store(spec):
         if failed is not None and time.time() - failed < spec.get("store_retry_seconds", STORE_RETRY_SECONDS):
             return False
         src = store_source(spec)
+        # A guarded COPY build writes the candidate straight into this store
+        # (the shared PX boundary's graphroot is shown from here), and the
+        # storage root's copy never holds it. So a store that already holds
+        # every image is kept as it is, never emptied and made again.
+        if (src / "store").is_dir() and store_holds(spec, images):
+            (src / FAST_MARK).write_text(json.dumps({"images": images, "kept_utc": time.time()}) + "\n")
+            register_fast(spec, src, STORE_REBUILD_ESTIMATE,
+                          "the images %s already in the fast-disk store" % ", ".join(images))
+            log(spec, "fast-disk store already holds %s; kept" % ", ".join(i[:12] for i in images))
+            return True
         for name in ("store", "run"):
             if (src / name).exists():
                 subprocess.run(["podman", "unshare", "rm", "-rf", "--one-file-system", str(src / name)],

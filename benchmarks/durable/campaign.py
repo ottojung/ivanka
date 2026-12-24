@@ -11,9 +11,10 @@ scripts did, with these differences:
   ``store_source`` on the fast disk and is shown at /workspace/<store> to
   every service by an ``rw=`` line in storage.conf (see "the image store on
   the fast disk" below); without it, or when the watchdog sees another store,
-  rows wait.  The store is cheap to lose: it is rebuilt from the storage
-  root's copy with the exact layer bytes and the attempt retried on the same
-  terms (intent 025: a harness fault, not a measurement).
+  rows wait.  A store rebuilt from the storage root's copy (exact layer
+  bytes) is cheap to lose, and the attempt is retried on the same terms
+  (intent 025: a harness fault, not a measurement).  A store kept because it
+  already holds a freshly built candidate is registered as the only copy.
 * An attempt's own folder is on the fast disk when there is room above the
   janitor's limit, and is copied to the storage root before anything reads it;
   otherwise it is on the storage root.
@@ -133,9 +134,12 @@ def ns(spec, argv, fast_paths=(), **kw):
 # /workspace, and ``storage_ns.sh`` shows it at /workspace/<store> to every
 # service through an ``rw=<store>:<store_source>`` line in storage.conf, so the
 # controller, the watchdog and the collector all see one store at the logical
-# path their records pin. It holds just the campaign's image, rebuilt from the
-# copy on the storage root with the exact layer bytes (each layer must hash to
-# its digest), so image and layer identities are the same.
+# path their records pin. It holds just the campaign's images. When it already
+# holds them all (a guarded COPY build writes the candidate straight into it),
+# it is kept as it is; otherwise it is rebuilt from the copy on the storage
+# root with the exact layer bytes (each layer must hash to its digest), so
+# image and layer identities are the same. The runner checks the image's id,
+# labels and layers again before every attempt.
 
 STORE_LOCK = threading.Lock()
 # A failed rebuild is not repeated before this many seconds.
@@ -277,15 +281,22 @@ STORE_REBUILD_ESTIMATE = 1800
 
 
 def store_holds(spec, images):
-    """Whether the fast-disk store, as it is, holds every image (exact ids)."""
+    """True when the fast-disk store holds every image, False when podman says
+    one is missing, None when the check itself did not give an answer."""
     probe = ('export CONTAINERS_STORAGE_CONF="$1"; '
              'for image in $(echo "$2" | tr , " "); do '
-             'podman image inspect --format "{{.Id}}" "$image" || exit 1; done')
+             'podman image exists "$image"; rc=$?; '
+             '[ $rc -eq 0 ] || { echo "missing $image $rc"; exit $rc; }; done; echo held')
     r = ns(spec, ["sh", "-c", probe, "-",
                   logical(spec.get("store_conf", "ivanka-exploratory-ten-20261121/storage.conf")),
                   ",".join(images)], capture_output=True, text=True)
-    held = [line.removeprefix("sha256:") for line in r.stdout.split()]
-    return r.returncode == 0 and held == images
+    last = (r.stdout.strip().splitlines() or [""])[-1]
+    if r.returncode == 0 and last == "held":
+        return True
+    # podman image exists: 1 means no such image; anything else is an error.
+    if r.returncode == 1 and last.startswith("missing ") and last.endswith(" 1"):
+        return False
+    return None
 
 
 def ensure_store(spec):
@@ -306,12 +317,20 @@ def ensure_store(spec):
         # (the shared PX boundary's graphroot is shown from here), and the
         # storage root's copy never holds it. So a store that already holds
         # every image is kept as it is, never emptied and made again.
-        if (src / "store").is_dir() and store_holds(spec, images):
-            (src / FAST_MARK).write_text(json.dumps({"images": images, "kept_utc": time.time()}) + "\n")
-            register_fast(spec, src, STORE_REBUILD_ESTIMATE,
-                          "the images %s already in the fast-disk store" % ", ".join(images))
-            log(spec, "fast-disk store already holds %s; kept" % ", ".join(i[:12] for i in images))
-            return True
+        if (src / "store").is_dir():
+            held = store_holds(spec, images)
+            if held is None:
+                # Never empty a store on a check that gave no answer: it may
+                # hold the only copy of a freshly built candidate.
+                log(spec, "fast-disk store check gave no answer; store left as it is")
+                STORE_FAILED[tuple(images)] = time.time()
+                return False
+            if held:
+                (src / FAST_MARK).write_text(json.dumps({"images": images, "kept_utc": time.time()}) + "\n")
+                register_fast(spec, src, STORE_REBUILD_ESTIMATE,
+                              "a guarded COPY build of %s" % spec["commit"], unique=images[0])
+                log(spec, "fast-disk store already holds %s; kept" % ", ".join(i[:12] for i in images))
+                return True
         for name in ("store", "run"):
             if (src / name).exists():
                 subprocess.run(["podman", "unshare", "rm", "-rf", "--one-file-system", str(src / name)],
@@ -360,19 +379,32 @@ def set_aside_or_remove(spec, path):
         ns_rm(spec, path)
 
 
-def register_fast(spec, path, seconds, what):
-    """Tell Janise the fast copy is cheap to lose, with its honest rebuild time."""
+def register_fast(spec, path, seconds, what, unique=None):
+    """Tell Janise what losing the fast copy costs, with its honest rebuild time.
+
+    A store made from the storage root's copy is cheap to lose (NONE). A kept
+    store whose image ``unique`` exists nowhere else is not: losing it means a
+    guarded rebuild by hand, so it is registered MAJOR and says so."""
     import hashlib
     from benchmarks.durable.wasm import valuation_module
     recovery = int(seconds * 2 + 600)
-    text = ("Fast-disk copy for the Ivanka measurement campaign %s, made by "
-            "benchmarks/durable/campaign.py from %s. Nothing here is unique: if it is moved, the "
-            "campaign copies it again within about %d s and retries the interrupted measurement."
-            % (spec["name"], what, recovery))
+    if unique:
+        tier = "MAJOR"
+        text = ("Fast-disk image store for the Ivanka measurement campaign %s. It holds the only "
+                "copy of the candidate image %s, made by %s; the storage root's copy lacks it. "
+                "If it is moved, the campaign cannot copy it back: an operator must run the guarded "
+                "COPY build again (about %d s) before the measurements go on."
+                % (spec["name"], unique, what, recovery))
+    else:
+        tier = "NONE"
+        text = ("Fast-disk copy for the Ivanka measurement campaign %s, made by "
+                "benchmarks/durable/campaign.py from %s. Nothing here is unique: if it is moved, the "
+                "campaign copies it again within about %d s and retries the interrupted measurement."
+                % (spec["name"], what, recovery))
     state = real(spec, "ivanka-durable-state/valuations")
     state.mkdir(parents=True, exist_ok=True)
     module = state / (hashlib.sha256(str(path).encode()).hexdigest()[:16] + ".wasm")
-    module.write_bytes(valuation_module("NONE", recovery, text))
+    module.write_bytes(valuation_module(tier, recovery, text))
     r = subprocess.run(["janise", "register", "--path", str(path), "--valuation", str(module)],
                        capture_output=True, text=True)
     log(spec, "janise register %s: %s" % (path, "ok" if r.returncode == 0

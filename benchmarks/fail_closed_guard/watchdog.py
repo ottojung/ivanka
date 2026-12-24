@@ -397,10 +397,25 @@ def group_absence_proven(bound, table):
     partial snapshot cannot prove absence. This is the proof consumed by group
     teardown, including the case where a fast COPY-only helper exited on its
     own before its stop callback ran.
+
+    A record whose namespace file is unreadable but whose stat names another
+    process group and another PID cannot be a member: process-group
+    membership is the stat field itself.  Inside a user namespace (the
+    storage runner) every process outside it has an unreadable
+    ``/proc/PID/ns/pid``, so counting those would make a natural exit
+    unprovable there.  A record with an unknown process group, or one that
+    names the bound group or PID, still fails closed.
     """
-    if any(item.get("structural_unavailable") for item in table.values()):
+    if any(item.get("structural_unavailable") and _possible_member(bound, item)
+           for item in table.values()):
         return False
     return group_absent(bound, table)
+
+
+def _possible_member(bound, record):
+    pgid = record.get("pgid")
+    return (pgid is None or pgid == bound.get("pgid")
+            or record.get("pid") is None or record.get("pid") == bound.get("pid"))
 
 
 def verify_group_bound(bound, table):

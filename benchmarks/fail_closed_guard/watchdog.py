@@ -855,6 +855,25 @@ def released_copy_proof(root, worker, env, graphroot, snapshot):
     return [e for e in after if e.get("lease") == ident] == scoped and lease.latest(after).get(ident) == closed
 
 
+def _copy_group_exited(bound, table):
+    """The bound COPY group has ended: gone, or only stat-proven zombies left.
+
+    A fast COPY helper exits before its controller reaps it, so for up to one
+    controller poll the leader is a zombie of the bound group.  That is the
+    same quiescence the teardown proof accepts; a live, unreadable or reused
+    member still fails.
+    """
+    if bound["pid"] not in table:
+        return group_absence_proven(bound, table)
+    # group_quiesced looks only at records whose stat names the bound group;
+    # a record whose group is unknown could be a live member, so it fails here
+    # exactly as it fails the absence proof.
+    if any(item.get("structural_unavailable") and _possible_member(bound, item)
+           for item in table.values()):
+        return False
+    return group_quiesced(bound, table)
+
+
 def pending_copy_exit(root, worker, bound, env, graphroot, beat, snapshot, table):
     """Observe a naturally absent COPY group while its controller finalizes.
 
@@ -863,13 +882,13 @@ def pending_copy_exit(root, worker, bound, env, graphroot, beat, snapshot, table
     """
     if (bound.get("state") != "bound_group" or bound.get("mode") != "copy_overlay"
             or bound.get("graphroot") != str(graphroot) or bound.get("baseline_ids") != []
-            or bound["pid"] in table or not group_absence_proven(bound, table)):
+            or not _copy_group_exited(bound, table)):
         return False
     try:
         if orphans.capture_baseline(env, graphroot) != {}:
             return False
         fresh = snapshot()
-        return (bound["pid"] not in fresh and group_absence_proven(bound, fresh)
+        return (_copy_group_exited(bound, fresh)
                 and observe_controller(beat, fresh)["pid"] == beat["pid"]
                 and bound_from_lease(root, worker, env) == bound)
     except (GuardExceeded, OSError, ValueError):
@@ -991,6 +1010,19 @@ def check_once(root, worker, *, storage_conf, graphroot, env=None,
         if wall() - start >= wall_seconds:
             raise GuardExceeded("wall_limit")
         source = heartbeat_path or heartbeat.path(root, worker)
+        if (bound["state"] == "pending_group" and wall() - start < startup_bind_grace
+                and not Path(source).exists() and not Path(source).is_symlink()):
+            # A COPY lease is acquired before its controller writes the first
+            # heartbeat and before any helper is spawned (the helper is spawned
+            # only after that heartbeat, and runs only after the bind).  On a
+            # slow disk that gap can outlast a watchdog tick.  Nothing runs in
+            # it, so it is observed, not failed; the bind grace still bounds it.
+            event = _evidence(root, worker, reason="copy_heartbeat_pending",
+                              result="observing", bound=bound,
+                              observations=observations, action=action,
+                              rss_limit=rss_limit)
+            append_evidence(root, event)
+            return event
         beat = read_heartbeat(source, monotonic=mono, max_age=max_age,
                               worker=worker)
         if (bound.get("cid") is not None and beat.get("cid") is not None

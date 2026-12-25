@@ -189,13 +189,14 @@ def _rvr(d, lv, lr):
 @case
 def rvr_3000_100(d):
     """R 100 nt, V 3,000 nt: the closed path (core 3,100 nt plus its terminal duplicate) is
-    between 3,524 and 4,035 nt, and the reference reopens it (one 3,164-nt contig). Kills 1972
-    (repair needs 4,036 nt: the closed path stays, 2 contigs)."""
+    between 3,524 and 4,035 nt, and the reference writes one 3,464-nt contig, longer than the
+    3,200-nt genome (it repeats sequence from both ends). Kills 1972 (repair needs 4,036 nt:
+    the closed path stays, 2 contigs)."""
     _rvr(d, 3000, 100)
 
 @case
 def rvr_3300_60(d):
-    """R 60 nt, V 3,300 nt: as rvr_3000_100 (one 3,392-nt contig). Kills 1972."""
+    """R 60 nt, V 3,300 nt: as rvr_3000_100 (one 3,692-nt contig from a 3,420-nt genome). Kills 1972."""
     _rvr(d, 3300, 60)
 
 # ---------------------------------------------------------------- collapsed-repeat split (independent/split/collapse.rs)

@@ -199,7 +199,8 @@ rescue never fired on any input tried, so its 12 changes are untested.
 The round also found output that looks wrong:
 
 - **Small circles.** Circular genomes of 600 to 1,200 nt all come out as
-  one 2,831-nt contig; larger circles keep a 512-nt duplicate at the end.
+  one 2,831-nt contig; circles of 3,600 to 5,000 nt keep a 512-nt duplicate
+  at the end.
 - **Repeated ends.** Linear genomes whose two ends are the same 300 to
   400 nt come out longer than the genome.
 

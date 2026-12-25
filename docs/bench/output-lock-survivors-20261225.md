@@ -345,7 +345,7 @@ Rescue stages (reservoir pair, collinear, split rescue, residual graph), pair co
 
 ## Third round (December 25, 2026)
 
-Nine cases in `benchmarks/output_lock/targeted_c.py` catch 9 more changes; 4132 is equivalent; 1916 and 1940 are unclear. The round's notes follow.
+Nine cases in `benchmarks/output_lock/targeted_c.py` catch 9 more changes; 4132 is equivalent; 1916 and 1940 are unclear. The first-round table above still shows each change as it stood before rounds 2 and 3; these sections record the later catches. Two rows of that table name the wrong token on their line: the audit's patch (by byte offset) changes the `100` in `fit.smaller * 100 < total * 10` for 4572 (search.rs:24) and the second `>=`, in `f.novel * 100 >= placed * 5`, for 4110 (admission.rs:36). The round's notes follow.
 
 One line per change attempted: id, result, input, and for failures why. Killing cases are in
 targeted_c.py (LOCKED); a kill repeats on a rerun of both builds. The harness and the

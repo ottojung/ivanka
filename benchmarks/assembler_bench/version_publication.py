@@ -933,6 +933,12 @@ def core_calibration_versions(req, spec, *, mixture_registry=None):
                                        entry["candidate_sha256"])
         require(record["status"] == ("verified" if arm["status"] == "success" else "failed"),
                 "calibration terminal outcome differs")
+        if ((arm["status"] == "failed" and arm.get("error") == "watchdog_failed")
+                or infrastructure_interruption(arm, row.get("guard"))):
+            # As for ordinary core rows: a sealed guard teardown the host caused
+            # is interrupted infrastructure, not an assembler failure. Leave the
+            # variant pending for its rerun (intent 025); never publish it.
+            continue
         alias, original, family = aliases[record["parent"]]
         fingerprint = input_fingerprint(entry["candidate_sha256"])
         require(fingerprint != original, "calibration variant equals original input")
@@ -949,7 +955,7 @@ def core_calibration_versions(req, spec, *, mixture_registry=None):
                           covered_pin=covered, table_pins=pins)
             raw_version_score(mixture_registry, v, item, folder, data / cid, covered=covered,
                               source_hashes=arm["source_hashes"])
-    return [v]
+    return [v] if v["cases"] else []
 
 
 def physical_pair_versions(req, doc):

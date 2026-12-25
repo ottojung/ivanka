@@ -11,6 +11,7 @@ mod support;
 mod tests;
 
 pub(super) use super::{fasta_seeds, rc, rolling_canonical_kmers, FastMap, Reads};
+pub(crate) use extension::phase::enable_split as enable_phase_split;
 pub(crate) use select::retain;
 
 /// Split phase-discordant grown contigs, duplicating parent support counts

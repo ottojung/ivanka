@@ -33,6 +33,10 @@ pub(crate) fn parse() -> Result<Config, String> {
                 parsed.mas_anchor = true;
                 i += 1;
             }
+            "--phase-split" => {
+                crate::assembler::run::enable_phase_split();
+                i += 1;
+            }
             "--model-report" => {
                 crate::model::enable();
                 i += 1;

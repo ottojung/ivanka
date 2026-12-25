@@ -14,6 +14,27 @@ use super::{choose, rc, rolling_canonical_kmers, FastMap, Reads};
 /// Candidate filter for extension, recycle and fill consumers. Callers
 /// recompute it after every contig mutation (see those call sites).
 pub(in super::super) use enforce::retain;
+use std::sync::atomic::{AtomicBool, Ordering};
+
+static SPLIT: AtomicBool = AtomicBool::new(false);
+
+/// Turn the composite split on (the `--phase-split` experiment). Off by
+/// default: it cut a two-strain composite at a false junction, leaving the
+/// strains mixed in each piece (equal_strains-s001, clonal-s009).
+pub(crate) fn enable_split() {
+    SPLIT.store(true, Ordering::Relaxed);
+}
+
 /// Internal-junction split of grown composite contigs, including the
 /// long main-cycle composites no short candidate can contain.
-pub(in super::super) use enforce::split_list;
+pub(in super::super) fn split_list(
+    contigs: &mut Vec<Vec<u8>>,
+    counts: Option<&mut Vec<usize>>,
+    reads: &Reads,
+    protected: usize,
+    limit: usize,
+) {
+    if SPLIT.load(Ordering::Relaxed) {
+        enforce::split_list(contigs, counts, reads, protected, limit);
+    }
+}

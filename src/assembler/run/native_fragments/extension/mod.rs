@@ -2,7 +2,11 @@ mod choose;
 pub(super) mod evidence;
 #[cfg(test)]
 mod mas_tests;
+#[cfg(feature = "residual-fragment-emission")]
+mod residual;
 use super::{rc, represent, rolling_canonical_kmers, Reads};
+#[cfg(feature = "residual-fragment-emission")]
+pub(crate) use residual::residual;
 use std::collections::HashSet;
 
 /// Check an unambiguous original-pair/direct-read witness and local support

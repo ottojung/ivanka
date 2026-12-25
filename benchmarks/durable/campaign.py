@@ -248,6 +248,45 @@ def live_claims(spec):
         return []
 
 
+# The dead-claim sweep below runs at most once in this many seconds.
+DEAD_CLAIM_SWEEP_SECONDS = 300
+DEAD_CLAIM_SWEPT = [0.0]
+SWEEP_CODE = ("import sys\nsys.path.insert(0, 'scripts')\n"
+              "import core_parallel_campaign as c\n"
+              "c.recover_dead_claims(sys.argv[1], sys.stdout)\n")
+
+
+def sweep_dead_claims(spec):
+    """Run the runner's own dead-claim sweep while the watchdog refuses.
+
+    When the host or its container restarts during a campaign, the runs it
+    killed leave their reservations behind. The watchdog then keeps failing
+    closed on those leases and never advertises readiness, so no attempt is
+    launched, and the sweep that each launched runner does before its
+    preflight never runs either. The campaign therefore runs that same
+    reviewed sweep (scripts/core_parallel_campaign.recover_dead_claims, which
+    retires only claims whose controller is proven gone and leaves anything
+    ambiguous in place) itself, at most once every few minutes, and only
+    while reservations exist. True when the sweep ran.
+    """
+    with STORE_LOCK:
+        if not live_claims(spec):
+            return False
+        if time.time() - DEAD_CLAIM_SWEPT[0] < spec.get(
+                "dead_claim_sweep_seconds", DEAD_CLAIM_SWEEP_SECONDS):
+            return False
+        DEAD_CLAIM_SWEPT[0] = time.time()
+    r = ns(spec, ["sh", "-c", 'cd "$1" && shift && PYTHONDONTWRITEBYTECODE=1 '
+                  'PYTHONPATH="$PWD:$PWD/benchmarks" exec "$@"', "-",
+                  spec["harness"], spec["python"], "-c", SWEEP_CODE, logical(lease_root_rel(spec))],
+           capture_output=True, text=True)
+    text = (r.stdout or "") + (r.stderr or "")
+    log(spec, "swept dead run reservations while the watchdog refuses: %s"
+        % ((text.strip()[-400:] or "nothing to retire") if r.returncode == 0
+           else "sweep failed: %s" % text.strip()[-300:]))
+    return r.returncode == 0
+
+
 def restart_stale_watchdog(spec):
     """Restart the watchdog when it still sees a store the janitor moved away.
 
@@ -504,6 +543,8 @@ def attempt(spec, lane, case, plan_sha, n):
         log(spec, "%s %s try%d waits: %s" % (lane, case, n, reason))
         if STALE_STORE in reason:
             restart_stale_watchdog(spec)
+        else:
+            sweep_dead_claims(spec)
         return "not_launched", None, ""
     out_real.mkdir(parents=True)
     wait_for_space(spec, spec["storage_root"], spec.get("min_free_gb", 5), "a measurement")

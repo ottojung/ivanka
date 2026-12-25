@@ -294,6 +294,41 @@ class CampaignTests(unittest.TestCase):
             campaign.attempt(self.spec, "syn", "a", None, 3)
             self.assertEqual(run.call_count, 1)
 
+    def test_refusing_watchdog_with_dead_reservations_runs_the_sweep(self):
+        # After a container restart the killed runs' reservations stay, the
+        # watchdog fails closed on them and never advertises; the campaign runs
+        # the runner's own dead-claim sweep instead of waiting forever.
+        claims = Path(self.spec["storage_root"]) / "ivanka-exploratory-ten-20261121" / "state" / "parallel-claims"
+        claims.mkdir(parents=True)
+        dead = "cannot compare the watchdog's image store with ours: gone"
+        swept = mock.Mock(returncode=0, stdout="DEAD_CLAIM_SWEEP []\n", stderr="")
+        with mock.patch.object(campaign, "ensure_store", return_value=True), \
+                mock.patch.object(campaign, "watchdog_refusal", return_value=dead), \
+                mock.patch.object(campaign, "ns", return_value=swept) as ns, \
+                mock.patch.object(campaign, "DEAD_CLAIM_SWEPT", [0.0]):
+            # No reservation: nothing to sweep.
+            self.assertEqual(campaign.attempt(self.spec, "syn", "a", None, 1)[0], "not_launched")
+            ns.assert_not_called()
+            (claims / "dead").write_text("")
+            self.assertEqual(campaign.attempt(self.spec, "syn", "a", None, 2)[0], "not_launched")
+            argv = ns.call_args[0][1]
+            self.assertIn(campaign.SWEEP_CODE, argv)
+            self.assertEqual(argv[-1], "/workspace/ivanka-exploratory-ten-20261121")
+            # Not again at once, and never a measurement.
+            campaign.attempt(self.spec, "syn", "a", None, 3)
+            self.assertEqual(ns.call_count, 1)
+        self.assertFalse((self.lane_dir / "syn" / "a-try2").exists())
+
+    def test_stale_store_restarts_the_watchdog_and_does_not_sweep(self):
+        stale = "the watchdog (pid 7) " + campaign.STALE_STORE
+        with mock.patch.object(campaign, "ensure_store", return_value=True), \
+                mock.patch.object(campaign, "watchdog_refusal", return_value=stale), \
+                mock.patch.object(campaign, "restart_stale_watchdog") as restart, \
+                mock.patch.object(campaign, "sweep_dead_claims") as sweep:
+            campaign.attempt(self.spec, "syn", "a", None, 1)
+        restart.assert_called_once()
+        sweep.assert_not_called()
+
     def test_attempt_leaves_the_harness_folder_to_the_harness(self):
         root = Path(self.spec["storage_root"]) / "c"
         (root / "runner.py").write_text("x")

@@ -3,7 +3,7 @@ mod sweep;
 mod walk;
 
 use super::keep::{alternative, contained};
-use super::{decode, extend_forked, late, produced, progress, variants, HashSet, Reads};
+use super::{decode, extend_forked, produced, progress, HashSet, Reads};
 
 /// Bounded bookkeeping shared by the two primary passes.
 #[derive(Default)]
@@ -19,8 +19,6 @@ pub(super) fn assemble_primary(
     contigs: &mut Vec<Vec<u8>>,
     supporting_counts: &mut Vec<usize>,
     primary_limit: usize,
-    phase_variants: &mut Vec<Vec<u8>>,
-    late_phase_variants: &mut Vec<(Vec<u8>, usize)>,
 ) -> HashSet<u64> {
     let mut state = State::default();
     sweep::sweep(
@@ -30,14 +28,7 @@ pub(super) fn assemble_primary(
         supporting_counts,
         primary_limit,
         &mut state,
-        late_phase_variants,
     );
-    finish::finish(
-        &state.alternates,
-        contigs,
-        supporting_counts,
-        phase_variants,
-        late_phase_variants,
-    );
+    finish::finish(&state.alternates, contigs, supporting_counts);
     std::mem::take(&mut state.attempted_seeds)
 }

@@ -1,6 +1,4 @@
 use super::ranking::{select_supported_contigs, select_supported_contigs_with_kmers};
-#[cfg(feature = "u-shadow-experiment")]
-pub(super) use super::reads::rc;
 use super::{
     ranking,
     reads::{FastMap, K},
@@ -11,8 +9,6 @@ mod cap;
 mod coverage;
 mod end_snv;
 mod end_snv_negatives;
-#[cfg(feature = "u-shadow-experiment")]
-mod pair_shadow;
 
 type Pair = (Vec<Vec<u8>>, Vec<usize>, FastMap<u64, u32>);
 

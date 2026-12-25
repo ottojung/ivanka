@@ -3,14 +3,11 @@ use super::reads::{encode, rolling_canonical_kmers, FastMap, K};
 use std::collections::HashSet;
 mod evaluation;
 mod kmer;
-mod pair_shadow;
 mod redundancy;
 mod report;
 mod selection;
 pub(super) type ContigSelection = (Vec<Vec<u8>>, Vec<(Vec<u8>, usize)>);
 pub(super) use kmer::canonical_kmer;
-#[cfg(all(test, feature = "u-shadow-experiment"))]
-pub(crate) use pair_shadow::count_unexplained;
 pub(super) use selection::select_supported_contigs_with_kmers;
 // Test-only convenience for redundancy rules that need no read evidence.
 // Production always passes the read-sampled map so a suppressed Hamming-1
@@ -22,5 +19,5 @@ pub(super) fn select_supported_contigs(
     n: usize,
     protected: usize,
 ) -> Vec<Vec<u8>> {
-    select_supported_contigs_with_kmers(seqs, counts, n, protected, &FastMap::default(), None).0
+    select_supported_contigs_with_kmers(seqs, counts, n, protected, &FastMap::default()).0
 }

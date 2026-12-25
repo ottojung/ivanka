@@ -10,13 +10,12 @@ pub(super) fn sweep(
     supporting_counts: &mut Vec<usize>,
     primary_limit: usize,
     state: &mut State,
-    late_phase_variants: &mut Vec<(Vec<u8>, usize)>,
 ) {
     for (seed, count) in candidates {
         if state.attempted >= primary_limit || count < reads.seed_counts.floor {
             break;
         }
-        if let Some((seq, support)) = walk::walk(seed, count, reads, state, late_phase_variants) {
+        if let Some((seq, support)) = walk::walk(seed, count, reads, state) {
             if !contained(contigs, &seq) {
                 contigs.push(seq);
                 supporting_counts.push(support);

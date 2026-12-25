@@ -575,6 +575,15 @@ RELEASE_PORTABLE_SCHEMA = "ivanka.p1.release-portable-artifact-plan.v1"
 RELEASE_PORTABLE_PLAN_DIR = Path(__file__).with_name("release_portable_plans")
 PORTABLE_INTERP = "/lib64/ld-linux-x86-64.so.2"
 PORTABLE_NEEDED = ("libgcc_s.so.1", "libc.so.6", "ld-linux-x86-64.so.2")
+# A build whose code calls floating-point ln/exp (the report-only model,
+# src/model) also links glibc's own libm, which the base image's glibc ships.
+# The glibc symbol-version bound below applies to its symbols too.
+PORTABLE_NEEDED_WITH_LIBM = ("libgcc_s.so.1", "libm.so.6", "libc.so.6", "ld-linux-x86-64.so.2")
+
+
+def portable_needed(needed):
+    """Whether a DT_NEEDED list (in order) is one the base image satisfies."""
+    return tuple(needed) in (PORTABLE_NEEDED, PORTABLE_NEEDED_WITH_LIBM)
 PORTABLE_MAX_GLIBC_MINOR = 34
 
 
@@ -772,7 +781,7 @@ def verify_portable_binary(path, source_commit=None, *, plan=None):
         if digest == row["native_binary_sha256"]:
             raise ValueError("native artifact retained; no silent substitution")
         raise ValueError("binary interpreter is not portable")
-    if (info["needed"] != list(PORTABLE_NEEDED)
+    if (not portable_needed(info["needed"])
             or (info["glibc_minor_versions"]
                 and max(info["glibc_minor_versions"]) > PORTABLE_MAX_GLIBC_MINOR)):
         raise ValueError("binary symbol/NEEDED contract differs from base")

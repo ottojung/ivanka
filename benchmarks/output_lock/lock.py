@@ -1,7 +1,8 @@
 """Output lock (Intent 027, milestone 1): the assembler's exact output on a corpus.
 
 Regenerates the corpus (generate.py), runs a release ivanka binary on every
-case with no options (the way MiCall runs it), on the plain-FASTQ copies, and
+case with no options (the way MiCall runs it; a targeted case uses the
+options in its args.txt), on the plain-FASTQ copies, and
 with eight option sets on the 2,000-pair seed-0 cases, and compares the exit
 code and the SHA-256 of every output file with manifest.tsv. Any difference
 fails. The produced outputs stay in the work folder for inspection.
@@ -49,8 +50,12 @@ def run(binary, corpus, case, variant, out, timeout=600):
     r1, r2 = ("R1.fastq", "R2.fastq") if variant == "plain" else ("R1.fastq.gz", "R2.fastq.gz")
     fasta = Path(out) / f"{case}.{variant}.fasta"
     audit = Path(out) / f"{case}.{variant}.audit.tsv"
+    extra = VARIANTS.get(variant, [])
+    if variant == "standard" and (reads / "args.txt").exists():
+        # A targeted case carries its own options (benchmarks/output_lock/targeted.py).
+        extra = (reads / "args.txt").read_text().split()
     options = [str(audit) if o == "AUDIT" else str(reads / "seeds.fasta") if o == "SEEDS" else o
-               for o in VARIANTS.get(variant, [])]
+               for o in extra]
     try:
         code = subprocess.run([binary, "--reads1", str(reads / r1), "--reads2", str(reads / r2),
                                "--output", str(fasta), *options], capture_output=True, env={},

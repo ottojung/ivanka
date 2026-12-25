@@ -1,6 +1,7 @@
 use super::{circle, island, rc, tiling, Entry, Reads, K};
-mod orient;
 mod phase_variants;
+pub(super) use phase_variants::{append, append_late};
+mod orient;
 mod primary;
 pub(super) use primary::select;
 #[cfg(feature = "terminal-polish-experiment")]

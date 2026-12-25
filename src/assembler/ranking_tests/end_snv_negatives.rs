@@ -10,8 +10,14 @@ fn two_snv_neighbour_is_not_kept_by_the_hamming1_guard() {
         minor[pos] = if minor[pos] == b'A' { b'C' } else { b'A' };
     }
     let sampled = sampled(&minor);
-    let (kept, _) =
-        select_supported_contigs_with_kmers(vec![major, minor], vec![300, 150], 16, 0, &sampled);
+    let (kept, _) = select_supported_contigs_with_kmers(
+        vec![major, minor],
+        vec![300, 150],
+        16,
+        0,
+        &sampled,
+        None,
+    );
     assert_eq!(kept.len(), 1);
 }
 
@@ -20,7 +26,7 @@ fn two_snv_neighbour_is_not_kept_by_the_hamming1_guard() {
 #[test]
 fn protected_seed_is_kept_below_the_guard_floors() {
     let (seqs, counts, sampled) = hamming1(0x0bad_c0de_0000_0024, 5, [300, 12]);
-    let (kept, _) = select_supported_contigs_with_kmers(seqs, counts, 16, 2, &sampled);
+    let (kept, _) = select_supported_contigs_with_kmers(seqs, counts, 16, 2, &sampled, None);
     assert_eq!(kept.len(), 2);
 }
 
@@ -41,7 +47,13 @@ fn short_fragment_hamming1_is_not_kept_by_the_guard() {
     let mut minor = major.clone();
     minor[0] = if minor[0] == b'A' { b'C' } else { b'A' };
     let sampled = sampled(&minor);
-    let (kept, _) =
-        select_supported_contigs_with_kmers(vec![major, minor], vec![300, 150], 16, 0, &sampled);
+    let (kept, _) = select_supported_contigs_with_kmers(
+        vec![major, minor],
+        vec![300, 150],
+        16,
+        0,
+        &sampled,
+        None,
+    );
     assert_eq!(kept.len(), 1);
 }

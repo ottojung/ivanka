@@ -28,3 +28,14 @@ fn keeps_existing_fragment_when_extension_adds_no_distinct_keys() {
     extension_impl::extend(&mut selected, &mut represented, &[(vec![b'A'; 90], 20)]);
     assert_eq!(selected, vec![old]);
 }
+
+#[cfg(feature = "residual-fragment-emission")]
+#[test]
+fn residual_fragment_is_emitted_without_supplied_seeds() {
+    let fragment = sequence(270, 17);
+    let reads = fixtures::paired_library(&fragment, 20);
+    let mut output = vec![(">p".to_string(), sequence(270, 99))];
+    assert_eq!(super::super::extension::residual(&mut output, &reads, 3), 1);
+    assert_eq!(output[1].1, fragment);
+    assert_eq!(super::super::extension::residual(&mut output, &reads, 3), 0);
+}

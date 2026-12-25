@@ -26,6 +26,8 @@ pub(super) fn write(
         support,
         protected,
         rescue,
+        phase_variants,
+        late_phase_variants,
         mas,
     } = prepared;
     let pool = reservoir::prepare(standard, &contigs, &support);
@@ -40,6 +42,8 @@ pub(super) fn write(
         standard,
         skip_matching_seeds,
         pool,
+        phase_variants,
+        late_phase_variants,
         mas,
     )?;
     let count = tandem::split(out, count)?;

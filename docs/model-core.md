@@ -86,11 +86,14 @@ Each step either leaves every locked output unchanged, which the output
 lock and the host locks prove, or is measured on the full benchmark like
 any candidate build.
 
-1. **Remove code the default build never compiles.** Done (December 2026):
-   the seven cargo features that were off by default (late forks, phase
-   variants, shadow pairs, residual-fragment emission, pair replacement and
-   others) and about 1,130 lines behind them are gone, with the lists and
-   parameters that only they used. The output lock matched on every run.
+1. **Remove code the default build never compiles.** Written and
+   reviewed in December 2026: the seven cargo features that are off by
+   default (late forks, phase variants, shadow pairs, residual-fragment
+   emission, pair replacement and others) and about 1,130 lines behind them
+   go, with the lists and parameters that only they use. The output lock
+   matched on every run. Like every source change it goes to the
+   integration branch `maxloop/next` and reaches main only with a measured
+   build (AGENTS.md, "Main carries only measured Ivanka builds").
 2. **Score without deciding.** Add the model as a report: for every run,
    the score of the emitted set and of the set the greedy search would
    pick, on standard error. Output unchanged. This measures how often the

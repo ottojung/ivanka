@@ -18,7 +18,15 @@ pub(super) fn assemble(config: &Config) -> Result<Prepared, Box<dyn Error>> {
         &mut supporting_counts,
     )?;
     let protected_seed_count = contigs.len();
-    assemble_candidates(candidates, &reads, &mut contigs, &mut supporting_counts)?;
+    let (mut phase_variants, mut late_phase_variants) = (Vec::new(), Vec::new());
+    assemble_candidates(
+        candidates,
+        &reads,
+        &mut contigs,
+        &mut supporting_counts,
+        &mut phase_variants,
+        &mut late_phase_variants,
+    )?;
     release_completed_extension(&mut reads, config.audit.is_some());
     let rescue = rescue_short(
         &config.reads1,
@@ -34,6 +42,8 @@ pub(super) fn assemble(config: &Config) -> Result<Prepared, Box<dyn Error>> {
         support: supporting_counts,
         protected: protected_seed_count,
         rescue,
+        phase_variants,
+        late_phase_variants,
         mas: config.mas_anchor,
     })
 }

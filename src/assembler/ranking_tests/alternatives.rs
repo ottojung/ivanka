@@ -17,8 +17,14 @@ fn supported_single_snv_haplotype_is_not_kmer_redundant() {
     for k in minor.windows(K).filter_map(super::ranking::canonical_kmer) {
         sampled.insert(k, 10);
     }
-    let (kept, audit) =
-        select_supported_contigs_with_kmers(vec![major, minor], vec![300, 150], 16, 0, &sampled);
+    let (kept, audit) = select_supported_contigs_with_kmers(
+        vec![major, minor],
+        vec![300, 150],
+        16,
+        0,
+        &sampled,
+        None,
+    );
     assert_eq!(
         (kept.len(), audit.len()),
         (1, 1),

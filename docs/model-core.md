@@ -149,49 +149,61 @@ Since the model
 picks from the same pool and only matches the stages, better output has to
 come from better candidates, which points at the generators of step 4.
 
-## What an extra contig costs MiCall (measured, December 25, 2026)
+## What an extra contig costs downstream (first estimate, December 25, 2026)
 
 Every contig the core emits is work for MiCall downstream, so the price of a
-contig has to be checked against what MiCall spends on it. The published
+contig has to be checked against what that work costs. The published
 benchmark (benchmark-data 0221e4fc) gives, for every sample and each of the
 seven assemblers MiCall was run with, the number of contigs handed to MiCall,
-their total length, their 31-mer overlap, the pipeline's peak memory (sampled
-process-tree RSS) and its wall time. Comparing assemblers on the same sample,
-with a separate offset for each sample and each assembler, and keeping to runs
-with 1 to 50 contigs (Ivanka writes 1 to 21):
+their total length, their 31-mer overlap, the whole pipeline's peak memory
+(sampled process-tree RSS, assembler included) and its wall time. Comparing
+assemblers on the same sample, with a separate offset for each sample and
+each assembler, and keeping to runs with 1 to 50 contigs (Ivanka writes 1 to
+21):
 
-| Cohort | Extra memory per contig | Extra time per contig | Median run |
-| --- | --- | --- | --- |
-| Synthetic (340 samples, 2,154 runs) | 6 MiB (5 to 7) | 0.3 s (0.2 to 0.4) | 355 MiB, 75 s |
-| Physical (48 samples, 136 runs) | 2 MiB (0.2 to 3.4) | 2.9 s (1.6 to 4.4) | 434 MiB, 413 s |
+| Cohort | Extra memory per contig | Extra time per contig |
+| --- | --- | --- |
+| Synthetic (340 samples, 2,154 runs) | 6 MiB (5 to 7) | 0.3 s (0.2 to 0.4) |
+| Physical (48 samples, 136 runs) | 2 MiB (0.2 to 3.4) | 2.9 s (1.6 to 4.4) |
 
-Ranges are 90% bootstrap intervals over samples. So one contig costs about
-1 to 2% of a run's memory and under 1% of its time. Overlap between contigs
-showed no memory cost of its own beyond the count, and on synthetic samples
-about 0.5 s of time per 1% of shared 31-mers. Contig length had no reliable
-effect once the count and the sample are fixed (the fit gives a negative
-memory per kb, which reflects that fuller assemblies leave MiCall less to
-remap, not that length is free).
+Ranges are 90% bootstrap intervals over samples. The median synthetic run
+uses 355 MiB and 75 s, so on that cohort a contig is roughly 1 to 2% of a
+run's memory.
 
-What this means for the price. The memory check in the Beta Release rules
-compares Ivanka with the rivals sample by sample, and margins there are
-tens of MiB (H140 failed by 86 MiB in December). At 6 MiB a contig, about
-a dozen extra contigs on one sample can decide that check, while two or
-three cannot. The model's present price (two bits per novel base, the log of
-the length per novel stretch, half the log of the sample size) is near zero
-for a near-copy, which is exactly the contig that costs MiCall without
-adding sequence. So the price should gain a per-contig term that does not
-shrink with novelty. Measured this way it is small, so it mainly needs to
-stop the long tail (the prototype's 40% more contigs on generated cases and
-nearly three times as many on realistic ones), not to change one-or-two
-contig choices.
+This is a first estimate, not a measured price, for four reasons:
 
-Caveats: memory is sampled, not exact peak; the per-assembler offset absorbs
-each assembler's own average cost but not its variation; and the physical
-cohort has few samples where assemblers differ in count within 1 to 50
-contigs. MiCall's stitchers do whole-overlap alignment, so a single pair of
-long overlapping contigs can still spike memory (199 MiB on H140), which an
-average per-contig cost does not show.
+- **It moves with the fit.** Over all runs (up to thousands of contigs) and
+  with total length in the fit, synthetic memory per contig is 1.2 MiB
+  (1.0 to 1.35), five times less.
+- **Length is confounded.** That wider fit gives memory falling by about
+  14 MiB per extra kb of contig, which says fuller assemblies leave MiCall
+  less to remap; the same confounding by how complete an assembly is can
+  bias the per-contig figure.
+- **The measures include the assembler.** Memory and time cover the whole
+  container, so a per-assembler offset absorbs each assembler's average
+  cost but not its variation.
+- **The physical row is thin.** Few physical samples have assemblers that
+  differ in count within 1 to 50 contigs, and rival memory there is
+  dominated by SPAdes and ABySS.
+
+Overlap between contigs showed no memory cost beyond the count, and on
+synthetic samples about 0.5 s of time per 1% of shared 31-mers. MiCall's
+stitchers do whole-overlap alignment, so a single pair of long overlapping
+contigs can still spike memory (199 MiB on H140), which an average does not
+show.
+
+What it suggests for the price. The memory check in the Beta Release rules
+compares Ivanka with the rivals sample by sample, with margins of tens of
+MiB (H140 failed by 86 MiB). On the synthetic estimate, a dozen extra
+contigs on one sample can decide that check and two or three cannot. The
+model's present price (two bits per novel base, the log of the length per
+novel stretch, half the log of the sample size) is near zero for a
+near-copy, which is the contig that costs downstream work without adding
+sequence. So the proposal is a per-contig term that does not shrink with
+novelty, sized to stop the long tail (the prototype's 40% more contigs on
+generated cases and nearly three times as many on realistic ones). A clean
+measurement would run frozen MiCall on one sample with contig sets that
+differ only in count, which the benchmark does not do yet.
 
 ## When milestone 4 is done
 

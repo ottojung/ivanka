@@ -81,10 +81,10 @@ can change the output on which inputs:
 | 464-case benchmark cohort, MiCall's inputs | 464 | 28 of them; nine fire on no generated input below (tandem split and drop, collinear split, collapsed-repeat split, mosaic split, reservoir pair and three primary-choice rules) |
 | Earlier corpus and seeded retest, raw reads | 1,853 | 11 |
 
-Six stages never fire on any input: late alternate, late append, shadow,
-residual-fragment emission, rescue append and phase variant. Each sits
-behind a cargo feature that is off by default, so the default build does
-not contain them.
+Six stages never fired on any input: late alternate, late append, shadow,
+residual-fragment emission, rescue append and phase variant. Each sat
+behind a cargo feature that was off by default, and step 1 of the simpler
+core (docs/model-core.md) removed them from the source.
 
 ## How strong the lock is
 

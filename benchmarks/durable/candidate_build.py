@@ -58,7 +58,7 @@ def write_new(path, text):
 def check_portable(info):
     require(info["interp"] == runner.PORTABLE_INTERP, "portable interpreter differs")
     require(not info["guix_store_runpath"] and not info["runpath"], "portable RUNPATH left")
-    require(info["needed"] == list(runner.PORTABLE_NEEDED), "DT_NEEDED differs from base contract")
+    require(runner.portable_needed(info["needed"]), "DT_NEEDED differs from base contract")
     require(not info["glibc_minor_versions"]
             or max(info["glibc_minor_versions"]) <= runner.PORTABLE_MAX_GLIBC_MINOR,
             "glibc symbol newer than the base image allows")
@@ -140,7 +140,7 @@ def portable(commit, directory, repo, patchelf, plan_out):
     native_sha = sha256(native)
     native_info = runner.inspect_elf_portability(native)
     require("/gnu/store/" in native_info["interp"], "native binary is not the Guix build")
-    require(native_info["needed"] == list(runner.PORTABLE_NEEDED), "native DT_NEEDED differs")
+    require(runner.portable_needed(native_info["needed"]), "native DT_NEEDED differs")
     require(not port.exists(), "portable binary already exists")
     shutil.copyfile(native, port)
     port.chmod(0o755)

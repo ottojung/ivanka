@@ -25,8 +25,12 @@ class CandidateBuildTest(unittest.TestCase):
         good = {"interp": runner.PORTABLE_INTERP, "guix_store_runpath": False, "runpath": [],
                 "needed": list(runner.PORTABLE_NEEDED), "glibc_minor_versions": [2, 34]}
         cb.check_portable(good)
+        cb.check_portable(dict(good, needed=list(runner.PORTABLE_NEEDED_WITH_LIBM)))
         for bad in ({"interp": "/gnu/store/x/ld.so"}, {"runpath": ["/gnu/store/x"]},
-                    {"needed": ["libc.so.6"]}, {"glibc_minor_versions": [2, 35]}):
+                    {"needed": ["libc.so.6"]}, {"glibc_minor_versions": [2, 35]},
+                    {"needed": ["libgcc_s.so.1", "libc.so.6", "libm.so.6", "ld-linux-x86-64.so.2"]},
+                    {"needed": ["libgcc_s.so.1", "libstdc++.so.6", "libc.so.6",
+                                "ld-linux-x86-64.so.2"]}):
             with self.assertRaises(ValueError):
                 cb.check_portable(dict(good, **bad))
 

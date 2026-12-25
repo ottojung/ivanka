@@ -1,7 +1,8 @@
 """Output lock (Intent 027, milestone 1): the assembler's exact output on a corpus.
 
 Regenerates the corpus (generate.py), runs a release ivanka binary on every
-case with no options (the way MiCall runs it), on the plain-FASTQ copies, and
+case with no options (the way MiCall runs it; a targeted case uses the
+options in its args.txt), on the plain-FASTQ copies, and
 with eight option sets on the 2,000-pair seed-0 cases, and compares the exit
 code and the SHA-256 of every output file with manifest.tsv. Any difference
 fails. The produced outputs stay in the work folder for inspection.

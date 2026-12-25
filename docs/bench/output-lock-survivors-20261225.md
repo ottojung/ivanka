@@ -4,7 +4,7 @@ December 25, 2026. Build tree: beta.1. Reference binary: a release build of that
 
 ## What this is
 
-The output lock's mutation audit changed one token at a time at 400 sampled places in `src/` (a comparison, an operator, a constant). After the lock and five rounds of extra random seeds, 181 of those changes still produce byte-identical output on every locked input. The lock README calls them "unobservable code": each "touches a decision whose outcome is the same on every input the project knows".
+The output lock's mutation audit changed one token at a time at 400 sampled places in `src/` (a comparison, an operator, a constant). After the lock, four rounds of extra random seeds and part of a fifth, 181 of those changes still produce byte-identical output on every locked input. The lock README calls them "unobservable code": each "touches a decision whose outcome is the same on every input the project knows".
 
 Instead of adding more random seeds, I read each of the 181 changed lines in context and sorted them into three groups:
 

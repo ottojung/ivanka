@@ -6,7 +6,7 @@ the lock is"). generate(OUT) writes them as targeted-<name> folders.
 
 Each case is a folder with R1.fastq.gz and R2.fastq.gz (gzip mtime 0, so the
 files are byte-identical on every run with the same Python), plus args.txt
-(extra command-line arguments, one per line; SEEDS stands for the case's
+(extra command-line arguments, split on whitespace; SEEDS stands for the case's
 seeds.fasta, AUDIT for a path where the SNV audit table is written) and seeds.fasta where the case needs them. The lock runs
     ivanka --reads1 R1.fastq.gz --reads2 R2.fastq.gz --output out.fa [args]
 Pure-Python, standard library only; genomes are random sequences, reads are
@@ -155,12 +155,6 @@ def tandem160(d):
     rng = random.Random(180); unit = rand_seq(rng, 160)
     g = rand_seq(rng, 2500) + unit * 18 + rand_seq(rng, 2500)
     write(d, fragments(rng, [(g, 1)], 4000))
-
-def mutate(rng, s, positions):
-    s = list(s)
-    for p in positions:
-        s[p] = rng.choice([b for b in 'ACGT' if b != s[p]])
-    return ''.join(s)
 
 @case
 def tandem224(d):

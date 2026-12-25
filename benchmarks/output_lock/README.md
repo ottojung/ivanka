@@ -140,7 +140,8 @@ empty record, a flag with no value), more than four `--seeds` contigs, the
 read-backed end trimming and depth islands, the fusion split, and a long
 perfect tandem repeat.
 
-Three of the catches show behaviour worth fixing rather than only locking:
+Two of the catches, and one input that caught nothing, show behaviour worth
+fixing rather than only locking:
 
 - **End trimming depends on read order.** The read-backed depth that decides
   end trimming and depth islands is counted on the first 80,000 read pairs
@@ -151,10 +152,11 @@ Three of the catches show behaviour worth fixing rather than only locking:
   18 copies of a 160-nt unit, 2.5 kb). Every extension loops until the
   25,000-nt path limit rejects it, so no contig is written.
 - **One 65-kb `--seeds` contig with reads of a 3-kb genome gives no
-  output**, although the reads alone assemble the genome.
+  output**, although the reads alone assemble the genome. This input caught
+  no audit change, so it is not in the lock.
 
-The lock records today's behaviour on these cases; a fix updates the
-manifest as an intended change.
+The lock records today's behaviour on `sortL` and `tandem160`; a fix updates
+the manifest as an intended change.
 
 The 162 changes still uncaught: 36 equivalent, 3 unclear, and 123 reachable
 with no input yet. The reachable ones sit mostly in stages whose decision
@@ -186,11 +188,24 @@ assembler's output. The lock meets that in two parts.
    four rounds of 1,000 to 1,160 cases caught 17 changes between them, and
    the fifth caught none in 106 tries.
 
-The milestone is done when both parts hold on main's build: every uncaught
-change in the audit is read, each equivalent one has its reason written
-down, each unclear one is settled, and each reachable one has a targeted
-case in the lock that catches it. At the last count (December 25, 2026)
-123 reachable changes and 3 unclear ones are still open.
+The milestone is done when both parts hold on main's build:
+
+- Every uncaught change in the audit is read. An equivalent one has its
+  reason written down; an unclear one is settled as equivalent (with its
+  reason) or reachable; and each reachable one has a case in the lock that
+  catches it. A case is a small one in `targeted.py` where that works; a
+  change that only shows on a large input (for example change 754, which
+  needs about 2.1 million pairs) may be caught by a larger case or by a
+  unit test of the decision in `src/`.
+- "Output" means what MiCall reads: the exit code and the files written.
+  Standard error is not output. Only the default build (no extra cargo
+  features) is locked.
+- The audit sample was drawn on the beta.1 tree. Before the milestone is
+  marked done, a fresh sample of at least 400 changes is drawn on main's
+  build and goes through the same steps.
+
+At the last count (December 25, 2026) 123 reachable changes and 3 unclear
+ones of the beta.1 sample are still open.
 
 ## Intended changes
 

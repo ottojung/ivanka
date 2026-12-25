@@ -28,9 +28,9 @@ pub(super) fn write(
         rescue,
         mas,
     } = prepared;
-    // Reachable split runs before every downstream consumer (reservoir
-    // pool, selection, residual/rescue appends and native fragments), so
-    // no pool entry or selected contig can carry a composite this reaches.
+    // With --phase-split, the reachable split runs before every downstream
+    // consumer (reservoir pool, selection, residual/rescue appends and native
+    // fragments). By default it does nothing and composites pass, as in beta 1.
     audit::phase_split(&mut contigs, &mut counts, &reads, protected);
     let pool = reservoir::extend(reservoir::prepare(standard, &contigs, &counts), &residual);
     let extra = (residual, rescue);

@@ -1,5 +1,6 @@
 mod finish;
 mod native_fragments;
+pub(crate) use native_fragments::enable_phase_split;
 mod prepare;
 mod read_backed;
 mod seed_duplicates;

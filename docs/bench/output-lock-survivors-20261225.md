@@ -316,7 +316,6 @@ Two input tricks made most of these reachable:
 ## Complete-pair and discordant rules (primary/mod.rs, primary_choice.rs, discordant.rs)
 - 3146 KILLED rep_q3000 (with pairs that place on neither path, inverted primary test turns them into losses). rep_discordant alone did not kill it: there wins still exceed losses.
 - 3200 KILLED rep_q3000, rep_dl220 (eligibility by length or breadth: the 800-nt Q genome becomes eligible).
-- 3214 not killed (rep_discordant, rep_choice, rep_q3000, rep_dl280, rep_dl220): the changed token is `length * 4` -> `length + 4`, which loosens the length floor (not "no path eligible" as the doc says); an input needs a short, well-covered path with more complete pairs than C. Idea not built: a third genome of 1.5-2.9 kb with more pairs than C but a lower score than P.
 - 3262 KILLED rep_floor15 (C's complete-pair share just under 15%, set with 12,540 distinct 20-nt pairs; the threshold sits between 12,460 and 12,500).
 - 3168 KILLED rep_floor_disc (C's share just under the discordant rule's 15% floor: 12,462 short pairs fire, 12,463 do not).
 - 3225 KILLED rep16 (exactly 16 read-backed candidates: 13 extra 600-nt genomes).

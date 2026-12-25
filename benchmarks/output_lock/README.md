@@ -173,7 +173,7 @@ deserve a fix of their own:
 - **Seed k-mers are counted on the first 50,000 pairs only**, so reads
   placed after that never seed the ordinary assembly.
 - **Read pairs too short to hold a 31-mer still count in the 15% pair-share
-  floors.** Such reads are normal in trimmed data. In `rep_dl220`, adding
+  floors.** Such reads are normal in trimmed data. In `rep_floor15`'s setup (`rep_dl220`'s two strains without its extra genome), adding
   12,500 or more pairs of 20-nt reads, which carry no usable sequence,
   turns one 3,018-nt contig into two different contigs (1,145 and
   2,864 nt).

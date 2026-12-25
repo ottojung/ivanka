@@ -86,7 +86,7 @@ def _mas(d, anchors, nXm=34, nZm=25, seed=21, rseed=5):
 def mas_floor3(d):
     """MAS extension with exactly 3 anchors (mate overlaps 80, 70, 60 nt): the reference
     extends W (180 nt) to Y (220 nt). Kills changes that stop the extension or raise the
-    floor (see kills2.json; e.g. 1475, 1537, 1533)."""
+    floor (e.g. 1475, 1537, 1533)."""
     _mas(d, ((150, 70), (150, 80), (150, 90)))
 
 @case
@@ -152,7 +152,7 @@ def _detour(d, le=2000, ne=300, nq=0, la=3000, na=2000, tl=20, lq=800, seed=41):
 def contained20(d):
     """E = 2,000 nt: the contained rule fires (C, 3,015 nt, replaces P, 4,807 nt, as the
     first contig). Kills changes that disable the rule or need three eligible paths
-    (see kills2.json; e.g. 3091, 3050, 3112)."""
+    (e.g. 3091, 3050, 3112)."""
     _detour(d)
 
 @case
@@ -309,7 +309,7 @@ def q500(d):
 def q_hole(d):
     """contained20 plus 3,000 pairs of an unrelated 800-nt genome Q whose pairs touching
     Q[300:480] come after 80,000 pairs (20-nt filler), so Q's read-covered breadth is
-    about 70%: under the 80% floor for an independent path. Probe for 2840 (floor 67%)."""
+    about 73%: under the 80% floor for an independent path. Catches 2840 (floor 67%)."""
     rng = random.Random(41)
     A = rand_seq(rng, 3000); E = rand_seq(rng, 2000)
     tail = rand_seq(random.Random(99), 20)

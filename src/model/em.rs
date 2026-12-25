@@ -18,24 +18,32 @@ pub(super) fn log_add(a: f64, b: f64) -> f64 {
 pub(super) fn fit(table: &Table, set: &[usize]) -> (f64, Vec<Option<usize>>, Vec<f64>) {
     let k = set.len() + 1;
     let mut w = vec![1.0 / k as f64; k];
-    let mut total = 0.0;
-    let mut owner = vec![None; table.len()];
+    let (mut total, mut owner) = (0.0, vec![None; table.len()]);
+    let mut slot_of = vec![usize::MAX; set.iter().max().map_or(0, |m| m + 1)];
+    for (slot, &c) in set.iter().enumerate().rev() {
+        slot_of[c] = slot;
+    }
+    let (mut terms, mut slots) = (Vec::new(), Vec::new());
     for _ in 0..ROUNDS {
         let mut next = vec![0.0; k];
         total = 0.0;
+        let logw: Vec<f64> = w.iter().map(|x| x.ln()).collect();
         for (p, (entries, noise)) in table.iter().enumerate() {
-            let mut terms = vec![w[k - 1].ln() + noise];
-            let mut slots = vec![k - 1];
+            terms.clear();
+            slots.clear();
+            terms.push(logw[k - 1] + noise);
+            slots.push(k - 1);
             for &(c, lp, _, _) in entries {
-                if let Some(slot) = set.iter().position(|&s| s == c) {
-                    terms.push(w[slot].ln() + lp);
+                let slot = slot_of.get(c).copied().unwrap_or(usize::MAX);
+                if slot != usize::MAX {
+                    terms.push(logw[slot] + lp);
                     slots.push(slot);
                 }
             }
             let sum = terms.iter().fold(f64::NEG_INFINITY, |a, &t| log_add(a, t));
             total += sum;
             owner[p] = None;
-            for (t, s) in terms.iter().zip(slots) {
+            for (t, &s) in terms.iter().zip(&slots) {
                 next[s] += (t - sum).exp();
                 if s < k - 1 && t - sum > 0.5f64.ln() {
                     owner[p] = Some(s);

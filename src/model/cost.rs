@@ -1,6 +1,8 @@
+#[cfg(test)]
 use std::collections::HashSet;
 
 /// Shared-sequence anchor for the description cost.
+#[cfg(test)]
 const A: usize = 21;
 
 pub(super) fn rc(seq: &[u8]) -> Vec<u8> {
@@ -19,6 +21,7 @@ pub(super) fn rc(seq: &[u8]) -> Vec<u8> {
 /// Nats to describe `seq` given contigs already described: two bits per
 /// base no shared anchor covers, a position for each novel stretch and for
 /// each end, and a weight.
+#[cfg(test)]
 pub(super) fn description(seq: &[u8], known: &[&[u8]], pairs: usize) -> f64 {
     let mut shared: HashSet<&[u8]> = HashSet::new();
     let reverse: Vec<Vec<u8>> = known.iter().map(|s| rc(s)).collect();

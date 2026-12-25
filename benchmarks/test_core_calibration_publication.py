@@ -132,8 +132,9 @@ class CoreCalibrationPublicationTests(unittest.TestCase):
                 "cases": {folder.name: {"parent_id": "fixture-s001", "candidate_sha256": hashes}}}
         for arm in ({"status": "failed", "error": "watchdog_failed", "exit_code": None},
                     {"status": "failed", "error": "heartbeat_stale", "exit_code": None,
-                     "score": None}):
-            guard = {"guard": {"status": "fail_closed"}} if arm["error"] != "watchdog_failed" else {}
+                     "score": None},
+                    dict(KILLED)):
+            guard = {"guard": {"status": "fail_closed"}} if arm["error"] == "heartbeat_stale" else {}
             (folder / "case.json").write_text(json.dumps(guard))
             record["case_sha256"] = v.digest((folder / "case.json").read_bytes())
             with patch.object(rb, "collect", return_value={"records": [record]}), patch.object(
@@ -141,6 +142,26 @@ class CoreCalibrationPublicationTests(unittest.TestCase):
                     rb.historical, "verify_row", return_value=arm), patch.object(
                     v, "canonical", return_value={"fixture-s001": ("H001", "f" * 64, "fixture")}):
                 self.assertEqual(v.core_calibration_versions({"preferred": False}, self.spec), [])
+
+    def test_external_kill_needs_sigkill_and_a_clean_kernel_record(self):
+        self.assertTrue(v.external_kill(KILLED))
+        self.assertTrue(v.infrastructure_interruption(KILLED, {"status": "completed"}))
+        oom = dict(KILLED, kernel_accounting={"status": "complete", "cgroup": {
+            "memory.events": EVENTS.replace("oom_kill 0", "oom_kill 1")}})
+        for arm in (oom, dict(KILLED, exit_code=1), dict(KILLED, error="memory_limit"),
+                    dict(KILLED, kernel_accounting={"status": "partial", "cgroup": {
+                        "memory.events": EVENTS}}),
+                    dict(KILLED, kernel_accounting={}), dict(KILLED, score=1.0)):
+            self.assertFalse(v.external_kill(arm), arm)
+            self.assertFalse(v.infrastructure_interruption(arm, {"status": "completed"}), arm)
+
+
+EVENTS = "low 0\nhigh 0\nmax 0\noom 0\noom_kill 0\noom_group_kill 0"
+# A container SIGKILLed from outside mid-run: no timing file, no OOM in its own accounting.
+KILLED = {"status": "failed", "exit_code": 137, "score": None,
+          "error": "FileNotFoundError: [Errno 2] No such file or directory: '.../timing.json'",
+          "kernel_accounting": {"status": "complete", "cgroup": {"memory.events": EVENTS}}}
+
 
 if __name__ == "__main__":
     unittest.main()

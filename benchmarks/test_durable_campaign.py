@@ -90,15 +90,20 @@ class CampaignTests(unittest.TestCase):
             seal = campaign.real_of_logical(spec, out) / case / "result" / case
             seal.mkdir(parents=True)
             error = {1: "watchdog_failed", 2: "heartbeat_stale"}.get(k, "wall_limit")
-            (seal / "terminal_evidence.json").write_text(json.dumps(
-                {"candidate": {"error": error, "exit_code": None}}))
+            candidate = {"error": error, "exit_code": None}
+            if k == 3:  # killed from outside: SIGKILL, no OOM in its own accounting
+                candidate = {"status": "failed", "exit_code": 137, "score": None,
+                             "error": "FileNotFoundError: timing.json",
+                             "kernel_accounting": {"status": "complete", "cgroup": {
+                                 "memory.events": "oom 0\noom_kill 0"}}}
+            (seal / "terminal_evidence.json").write_text(json.dumps({"candidate": candidate}))
             return "terminal", 0, out
 
         with mock.patch.object(campaign, "attempt", fake_attempt):
             campaign.run_lane(self.spec, "repl", set())
-        # Two host interruptions rerun; the candidate's own limit counts.
+        # Three host interruptions rerun; the candidate's own limit counts.
         self.assertEqual((self.lane_dir / "repl" / "d.done").read_text(),
-                         "/workspace/c/repl/d-try3/run\n")
+                         "/workspace/c/repl/d-try4/run\n")
         self.assertFalse(campaign.interrupted(self.spec, "x", "d"))
 
     def test_waiting_for_capacity_never_uses_up_tries(self):

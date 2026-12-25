@@ -134,7 +134,8 @@ class CoreCalibrationPublicationTests(unittest.TestCase):
                     {"status": "failed", "error": "heartbeat_stale", "exit_code": None,
                      "score": None},
                     dict(KILLED)):
-            guard = {"guard": {"status": "fail_closed"}} if arm["error"] == "heartbeat_stale" else {}
+            guard = ({"guard": {"status": "fail_closed"}} if arm["error"] == "heartbeat_stale"
+                     else {"guard": GUARD} if arm.get("exit_code") == 137 else {})
             (folder / "case.json").write_text(json.dumps(guard))
             record["case_sha256"] = v.digest((folder / "case.json").read_bytes())
             with patch.object(rb, "collect", return_value={"records": [record]}), patch.object(
@@ -144,23 +145,38 @@ class CoreCalibrationPublicationTests(unittest.TestCase):
                 self.assertEqual(v.core_calibration_versions({"preferred": False}, self.spec), [])
 
     def test_external_kill_needs_sigkill_and_a_clean_kernel_record(self):
-        self.assertTrue(v.external_kill(KILLED))
-        self.assertTrue(v.infrastructure_interruption(KILLED, {"status": "completed"}))
-        oom = dict(KILLED, kernel_accounting={"status": "complete", "cgroup": {
-            "memory.events": EVENTS.replace("oom_kill 0", "oom_kill 1")}})
-        for arm in (oom, dict(KILLED, exit_code=1), dict(KILLED, error="memory_limit"),
-                    dict(KILLED, kernel_accounting={"status": "partial", "cgroup": {
-                        "memory.events": EVENTS}}),
-                    dict(KILLED, kernel_accounting={}), dict(KILLED, score=1.0)):
-            self.assertFalse(v.external_kill(arm), arm)
-            self.assertFalse(v.infrastructure_interruption(arm, {"status": "completed"}), arm)
+        self.assertTrue(v.external_kill(KILLED, GUARD))
+        self.assertTrue(v.infrastructure_interruption(KILLED, GUARD))
+        oom = dict(KILLED, kernel_accounting=dict(ACCOUNTING, cgroup={
+            "memory.events": EVENTS.replace("oom_kill 0", "oom_kill 1")}))
+        cases = [
+            (oom, GUARD), (dict(KILLED, exit_code=1), GUARD),
+            (dict(KILLED, error="memory_limit"), GUARD), (dict(KILLED, score=1.0), GUARD),
+            (dict(KILLED, kernel_accounting=dict(ACCOUNTING, status="partial")), GUARD),
+            (dict(KILLED, kernel_accounting={}), GUARD),
+            # The watchdog tears a container down at 4 GB or at the wall limit and the
+            # arm then shows a bare SIGKILL: near either limit the kill may be its own.
+            (dict(KILLED, peak_sampled_rss_bytes=2_500_000_000), GUARD),
+            (KILLED, dict(GUARD, peak_rss=3_900_000_000)),
+            (KILLED, dict(GUARD, deadline_utc=DIED + 60)), (KILLED, {}),
+            (dict(KILLED, teardown={}), GUARD),
+        ]
+        for arm, guard in cases:
+            self.assertFalse(v.external_kill(arm, guard), (arm, guard))
+            self.assertFalse(v.infrastructure_interruption(arm, guard), (arm, guard))
 
 
 EVENTS = "low 0\nhigh 0\nmax 0\noom 0\noom_kill 0\noom_group_kill 0"
-# A container SIGKILLed from outside mid-run: no timing file, no OOM in its own accounting.
-KILLED = {"status": "failed", "exit_code": 137, "score": None,
+ACCOUNTING = {"status": "complete", "cgroup": {"memory.events": EVENTS},
+              "resource_profile": {"memory_bytes": 4_000_000_000}}
+DIED = 1798240796.0  # 2026-12-25T23:19:56Z
+# A container SIGKILLed from outside mid-run: no timing file, no OOM in its own
+# accounting, 453 MB in use, 40 minutes before its deadline.
+KILLED = {"status": "failed", "exit_code": 137, "score": None, "peak_sampled_rss_bytes": 453_079_040,
           "error": "FileNotFoundError: [Errno 2] No such file or directory: '.../timing.json'",
-          "kernel_accounting": {"status": "complete", "cgroup": {"memory.events": EVENTS}}}
+          "kernel_accounting": ACCOUNTING,
+          "teardown": {"absence_proof": {"checked_at_utc": "2026-12-25T23:19:56Z"}}}
+GUARD = {"status": "completed", "peak_rss": 453_079_040, "deadline_utc": DIED + 2361}
 
 
 if __name__ == "__main__":

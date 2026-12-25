@@ -532,31 +532,13 @@ def interrupted(spec, out, case):
     """
     try:
         path = real_of_logical(spec, out) / case / "result" / case / "terminal_evidence.json"
-        candidate = json.loads(path.read_text()).get("candidate") or {}
+        sealed = json.loads(path.read_text())
+        candidate, guard = sealed.get("candidate") or {}, sealed.get("guard") or {}
     except (OSError, ValueError, AttributeError):
         return False
+    from benchmarks.harness_fault import external_kill
     return ((candidate.get("error") in INTERRUPTIONS and candidate.get("exit_code") is None)
-            or external_kill(candidate))
-
-
-# As version_publication.ASSEMBLER_FAILURES; kept here so the runner needs no
-# publisher imports.
-ASSEMBLER_FAILURES = frozenset({"observed_rss_limit", "wall_limit", "oom_killed",
-                                "memory_limit", "cgroup_oom"})
-
-
-def external_kill(candidate):
-    """SIGKILL with no out-of-memory kill in the run's own complete kernel
-    accounting (version_publication.external_kill): a harness fault."""
-    if (candidate.get("status") != "failed" or candidate.get("exit_code") not in (137, -9)
-            or candidate.get("error") in ASSEMBLER_FAILURES or candidate.get("score") is not None):
-        return False
-    accounting = candidate.get("kernel_accounting") or {}
-    events = (accounting.get("cgroup") or {}).get("memory.events")
-    if accounting.get("status") != "complete" or not isinstance(events, str):
-        return False
-    counts = dict(line.split() for line in events.splitlines() if len(line.split()) == 2)
-    return counts.get("oom_kill") == "0" and counts.get("oom") == "0"
+            or external_kill(candidate, guard))
 
 
 def published(spec, out):

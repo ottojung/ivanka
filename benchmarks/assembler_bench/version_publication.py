@@ -17,6 +17,7 @@ import stat
 import subprocess
 import tempfile
 
+from benchmarks.harness_fault import external_kill
 from . import run_storage
 from .public_metrics import CATALOG
 from .public_case_metrics import synthetic
@@ -619,35 +620,13 @@ INFRASTRUCTURE_INTERRUPTIONS = frozenset({
 })
 
 
-# Recorded errors that show the assembler itself ended the run under the fixed
-# contract (as benchmarks/expanded/p1_sanctioned_retry.ASSEMBLER_FAILURES).
-ASSEMBLER_FAILURES = frozenset({"observed_rss_limit", "wall_limit", "oom_killed",
-                                "memory_limit", "cgroup_oom"})
-SIGKILL_EXITS = (137, -9)
-
-
-def external_kill(arm):
-    """Killed by SIGKILL while the run's own complete kernel accounting shows no
-    out-of-memory kill: the records do not show the assembler caused it, so
-    intent 025 classes it as a harness fault (as p1_sanctioned_retry does)."""
-    if (arm.get("status") != "failed" or arm.get("exit_code") not in SIGKILL_EXITS
-            or arm.get("error") in ASSEMBLER_FAILURES or arm.get("score") is not None):
-        return False
-    accounting = arm.get("kernel_accounting") or {}
-    events = (accounting.get("cgroup") or {}).get("memory.events")
-    if accounting.get("status") != "complete" or not isinstance(events, str):
-        return False
-    counts = dict(line.split() for line in events.splitlines() if len(line.split()) == 2)
-    return counts.get("oom_kill") == "0" and counts.get("oom") == "0"
-
-
 def infrastructure_interruption(arm, guard):
     """A run the host, not the candidate, ended; never published.
 
     Either a sealed guard teardown, or a container killed from outside
     (SIGKILL with no out-of-memory kill in its own kernel accounting).
     """
-    if external_kill(arm):
+    if external_kill(arm, guard):
         return True
     return (arm.get("status") == "failed"
             and arm.get("error") in INFRASTRUCTURE_INTERRUPTIONS

@@ -91,12 +91,17 @@ class CampaignTests(unittest.TestCase):
             seal.mkdir(parents=True)
             error = {1: "watchdog_failed", 2: "heartbeat_stale"}.get(k, "wall_limit")
             candidate = {"error": error, "exit_code": None}
+            sealed = {"candidate": candidate}
             if k == 3:  # killed from outside: SIGKILL, no OOM in its own accounting
-                candidate = {"status": "failed", "exit_code": 137, "score": None,
-                             "error": "FileNotFoundError: timing.json",
-                             "kernel_accounting": {"status": "complete", "cgroup": {
-                                 "memory.events": "oom 0\noom_kill 0"}}}
-            (seal / "terminal_evidence.json").write_text(json.dumps({"candidate": candidate}))
+                sealed = {"candidate": {
+                    "status": "failed", "exit_code": 137, "score": None,
+                    "error": "FileNotFoundError: timing.json", "peak_sampled_rss_bytes": 400_000_000,
+                    "teardown": {"absence_proof": {"checked_at_utc": "2026-12-25T23:19:56Z"}},
+                    "kernel_accounting": {"status": "complete",
+                                          "resource_profile": {"memory_bytes": 4_000_000_000},
+                                          "cgroup": {"memory.events": "oom 0\noom_kill 0"}}},
+                    "guard": {"peak_rss": 400_000_000, "deadline_utc": 1798243157.0}}
+            (seal / "terminal_evidence.json").write_text(json.dumps(sealed))
             return "terminal", 0, out
 
         with mock.patch.object(campaign, "attempt", fake_attempt):

@@ -342,3 +342,87 @@ Rescue stages (reservoir pair, collinear, split rescue, residual graph), pair co
 ## Possible assembler issues seen
 - Pairs with no 31-mer (reads under 31 nt, normal in trimmed data) count in the denominators of the 15% pair-share floors (masks.len() counts every distinct pair in the first 80,000). With rep_dl220's two strains (no Q), 8,000-12,460 added distinct 20-nt pairs give one contig (C, 3,018 nt); 12,500 or more give two other contigs (1,145 + 2,864 nt): reads that carry no 31-mer change which genome is reported.
 - Read order again: the read-backed statistics see only the first 80,000 pairs, so moving 3% of the pairs to the end of the file (hole_* cases) changes the primary choice and splits the output.
+
+## Third round (December 25, 2026)
+
+Nine cases in `benchmarks/output_lock/targeted_c.py` catch 9 more changes; 4132 is equivalent; 1916 and 1940 are unclear. The round's notes follow.
+
+One line per change attempted: id, result, input, and for failures why. Killing cases are in
+targeted_c.py (LOCKED); a kill repeats on a rerun of both builds. The harness and the
+exploratory generators were kept with the audit's working files, not in the repository.
+
+Method: an instrumented copy of the beta.1 tree (extra eprintln lines only: rescue entry,
+reservoir search, residual-graph admission/selection, split rescue, collinear candidates, pair
+cover) showed each stage's counts on probe inputs, so thresholds could be hit exactly. Tricks:
+- distinct 20-nt pairs raise the distinct-pair total without placing (rescue shares);
+- extra exact pairs of the major strain raise placed pairs without adding novel pairs;
+- a linear genome R + V + R with a short (< 125 nt) terminal repeat makes the assembler close a
+  cycle that the circle repair reopens;
+- two molecules sharing a repeat with a few SNPs per copy (fus3) are joined into one contig.
+
+## Killed this round (9 changes, 9 cases)
+- 4572 KILLED rt_508 (reservoir search: smaller strain's exclusive pairs 10.02% of the total).
+- 4573 KILLED rt_508 (same).
+- 4555 KILLED dil60_5000 (placed pairs under half the total, over a third); also dil60_4000.
+- 4110 KILLED tie_90_13_249 (residual-graph admission: novel pairs exactly 5.00% of placed).
+- 2652 KILLED two_s90_m13, two_s90_m11 (pair cover's novel count wraps; screen also showed
+  differences on tie_90_13_249, two_s90_m8, mix2_s150_m14, mix2_s45_m20, mix2_s45_m35).
+- 2747 KILLED fxa_900_6 (pair cover length ratio 0.77); also fxa_900_10, fxa_800_6.
+- 1972 KILLED rvr_3000_100, rvr_3300_60 (closed path 3,524-4,035 nt reopened).
+- 3559 KILLED f3_r250_k2_w10 (joined contig 2,643 nt, under the 3,000-nt split minimum).
+- 3580 KILLED f3_r250_k2_w10 (same; screen: also f3_r250_*, fzf_r250_k8, fzf_r400_k8).
+
+## Tried, not killed
+- 4554: rt_508. Needs a library of exactly one distinct pair (degenerate).
+- 4124: two_s90_m13, tie_90_13_249, mx_s30_m50, tandemhom1500 (the last two are inputs where the
+  changed admission does pick another alternative, but the residual graph then adds nothing).
+  Needs an alternative with the most novel pairs, under 85% union, whose residual path is accepted.
+- 4309 (residual-graph walk mask keeps one extra bit): rp_13_40_AC/GT (B with an exact 40-nt
+  repeat preceded by bases of different low bit, so the changed walk passes the revisit). The
+  reference's residual graph produced no candidate there, so nothing to change.
+- 4597, 3791: dil60_5000 (with placed under half the total the split rescue and collinear
+  stages still find no candidates).
+- 3509: f3L_1450_100/_70/_45, f3L_1600_100/_45 (the collapsed-repeat split fires on the 1,450
+  cases, but its balance test is far from the threshold).
+- 1916, 1940, 1980, 1981, 1998, 2611: rvr_3000_100, rvr_3300_60, rvr_3700_100 and the circ*/termdup*
+  corpus. 1916/1940 look EQUIVALENT on the repair path: repair needs a sequence of at least
+  3,524 nt, so the core passed to breakpoint::locate is at least 3,012 nt and never 2,499-2,500;
+  the other caller (near_cycle) was not reached by any input, so not proved.
+- 2620, 2687, 2689, 2709, 2738: fxa_1000_10, fxa_1000_6, fxa_900_6 and the 39 pair-cover inputs of
+  the screen. Exact ties (500 nt, 95% breadth) not built: depth holes that lower breadth also make
+  the primary tile (tiling.rs) and the pair cover stops firing (covh_*, cove_*).
+- 4069, 4070 (rescue eligibility 95%): snph_3..6 tried to lower the pool strain's breadth by moving
+  its SNP-covering pairs late; the assembler then builds the strain with the major allele at those
+  sites, so its breadth does not drop.
+
+## Screened only (no difference on the inputs named)
+- Rescue group (35 inputs where the rescue stage runs): 4058 4069 4070 4124 4309 4597 4608 4643
+  4646 4649 4660 4683 4686 2888 2889 2952 2955 1003 1005 1007 1011 3791 3819 3854 3868.
+  Split rescue never fired on any input (it needs exact losses over 5% of baseline pairs that are
+  only ambiguously placed on the two parts: parts with an internal repeat the joined contig lacks).
+- Pair cover group (39 inputs): 2620 2687 2689 2709 2738.
+- Circle group (13 circ*/termdup* inputs): 1916 1940 1972 1980 1981 1998 2611.
+- Fusion group (44 fusion inputs): 3509 3603 3625 3653 1061.
+- Seeds/audit group (seedlow1/3, audit2/6): 1457 1505 1613 1637 1712 5162 5164 5203 576 580 586.
+- Mixture group (49 mixture inputs): 3370 3372 3436 3470 4787 3717 2348 2414 2433 2518 2579 3153
+  3165 3214 3219 5074 5101 2291 (all 882 runs the same).
+- First corpus pass (77 inputs, all same): 50 217 225 344 346 382 384 420 422 472.
+
+## Believed equivalent
+- 4132 (residual-graph admission `placed == 0` -> `== 1`): with exactly one placed pair either
+  counts[0] is 0 (the original returns None too) or that pair is on the primary, so every
+  alternative has 0 novel pairs and fails the 5% floor (0 < 5): None either way.
+- 1916, 1940: see above (only on the repair path).
+
+## Possible assembler bugs / behaviour worth a look
+- Small circular genomes: reads of a 600-, 800- or 1,200-nt circle all give one 2,831-nt contig
+  (several copies of the circle); circles of 3,600-5,000 nt give L + 512 nt (the 512-nt terminal
+  duplicate is kept, since every adjacency is read-supported and the repair only reopens at an
+  unsupported junction). A linear genome with an identical 300-400 nt start and end (termdup*)
+  is also written longer than the genome (3,600 -> 3,785 nt; 1,000 -> 2,831 nt).
+- Reads that carry no 31-mer again move decisions: 20 more distinct 20-nt pairs (rt_500 -> rt_520,
+  distinct-pair totals 4,492 -> 4,512) switch the second output contig from the reservoir pair
+  (2,994 nt) to a different residual-graph path (2,966 nt).
+- 2652's change (pair cover novel count wrapping) changes output on 7 of 39 inputs, so the
+  novel-pair floor of the pair cover is often the only thing standing between a mosaic pair and
+  the output: on two_s90_m11 the changed build writes 2 contigs instead of the reference's 3.

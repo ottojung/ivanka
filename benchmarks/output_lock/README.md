@@ -104,6 +104,7 @@ other 394 was run against the lock as it grew:
 | Fourth seeded retest: seeds 62 to 81 of every family, 500 and 2,000 pairs (1,160 cases) | 1 | 181 |
 | Reading each uncaught change, then 16 targeted cases built for it (`targeted.py`) | 19 | 162 |
 | A second round of targeted cases (`targeted_b.py`) | 25 | 137 |
+| A third round of targeted cases (`targeted_c.py`) | 9 | 128 |
 
 The cohort's catches came from complex mixtures (29), equal strains (5),
 coverage holes (4), clonal (3) and 30% minorities (2) at 10,000 pairs. The
@@ -182,11 +183,31 @@ deserve a fix of their own:
   choice and splits the output (the `hole_` cases): the same read-order
   dependence as the end trimming above.
 
-The 137 changes still uncaught: 37 equivalent, 3 unclear, and 97 reachable
-with no input yet. The reachable ones sit mostly in the rescue stages, the
-independent-path rules, candidate ranking and residual peeling; the
-survivors page lists every one by area of the code, and the second round's
-notes are with `targeted_b.py`'s case docstrings.
+A third round screened mutants of all 97 remaining reachable changes on the
+inputs where their stage runs, then aimed inputs at about 30 of them. Nine
+cases (`targeted_c.py`) catch 9 more: the reservoir search's 10% strain
+share (2), its placed-pair share (1), residual-graph admission at exactly
+5% novel pairs (1), the pair-cover length ratio (1), two-strain independent
+paths (1), circle repair reopening a linear genome with short repeated ends
+(1), and the collapsed-repeat split minimum (2). The lock has 2,095 runs.
+Change 4132 is equivalent (with one placed pair every alternative has no
+novel pairs, so the original admits nothing either). Changes 1916 and 1940
+look equivalent on the repair path, which never sees a 2,500-nt core, but
+their other caller was never reached, so they count as unclear. The split
+rescue never fired on any input tried, so its 12 changes are untested.
+
+The round also found output that looks wrong:
+
+- **Small circles.** Circular genomes of 600 to 1,200 nt all come out as
+  one 2,831-nt contig; larger circles keep a 512-nt duplicate at the end.
+- **Repeated ends.** Linear genomes whose two ends are the same 300 to
+  400 nt come out longer than the genome.
+
+The 128 changes still uncaught: 38 equivalent, 5 unclear, and 85 reachable
+with no input yet, mostly in the split and collinear rescues, the
+independent-path breadth ties and candidate ranking. The survivors page
+lists every one by area of the code; the rounds' notes are with the case
+docstrings.
 
 ## When milestone 1 is done
 
@@ -228,7 +249,7 @@ The milestone is done when both parts hold on main's build:
   marked done, a fresh sample of at least 400 changes is drawn on main's
   build and goes through the same steps.
 
-At the last count (December 25, 2026) 97 reachable changes and 3 unclear
+At the last count (December 25, 2026) 85 reachable changes and 5 unclear
 ones of the beta.1 sample are still open.
 
 ## Intended changes

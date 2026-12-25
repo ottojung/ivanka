@@ -28,7 +28,7 @@ fn pairs_with_a_mate_too_short_to_place_are_left_out() {
     seqs.extend(pair(&contigs[0][10..70], &rc(&contigs[0][150..210])));
     for i in 0..30 {
         seqs.extend(pair(
-            &contigs[1][i..i + 20],
+            &contigs[1][i..i + 60],
             &rc(&contigs[1][200 + i..220 + i]),
         ));
     }

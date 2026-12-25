@@ -21,8 +21,6 @@ pub(super) fn write(
     reads: &Reads,
     max: usize,
     pool: Vec<Vec<u8>>,
-    phase_variants: Vec<Vec<u8>>,
-    late_phase_variants: Vec<(Vec<u8>, usize)>,
 ) -> io::Result<usize> {
     if contigs.is_empty() {
         return output::write(path, &[]).map(|()| 0);
@@ -35,18 +33,10 @@ pub(super) fn write(
     output::report(contigs.len(), chosen, &statistics);
     drop(statistics);
     drop(hits);
-    ranking::recover(&mut selected, pool, reads, max);
+    ranking::recover(&mut selected, pool, reads);
     ranking::split_collapsed(&mut selected, reads);
-    #[cfg(feature = "residual-fragment-emission")]
-    super::native_fragments::residual(&mut selected, reads, max);
     #[cfg(feature = "independent-fusion-split")]
     ranking::split_fusion(&mut selected, reads);
-    output::append(&mut selected, phase_variants, max);
-    output::append_late(
-        &mut selected,
-        late_phase_variants.into_iter().map(|(s, _)| s).collect(),
-        max,
-    );
     output::finish(&mut selected, reads);
     output::augment(&mut selected, max, _novel);
     output::write(path, &selected)?;

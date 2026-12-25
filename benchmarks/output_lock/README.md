@@ -188,7 +188,7 @@ inputs where their stage runs, then aimed inputs at about 30 of them. Nine
 cases (`targeted_c.py`) catch 9 more: the reservoir search's 10% strain
 share (2), its placed-pair share (1), residual-graph admission at exactly
 5% novel pairs (1), the pair-cover length ratio (1), two-strain independent
-paths (1), circle repair reopening a linear genome with short repeated ends
+paths (1), circle repair on a linear genome with short repeated ends
 (1), and the collapsed-repeat split minimum (2). The lock has 2,095 runs.
 Change 4132 is equivalent (with one placed pair every alternative has no
 novel pairs, so the original admits nothing either). Changes 1916 and 1940

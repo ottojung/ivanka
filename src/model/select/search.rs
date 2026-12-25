@@ -11,9 +11,14 @@ pub(crate) fn choose(all: &[Vec<u8>], table: &Table, pairs: usize) -> (Vec<usize
     let mut value_of = |set: &[usize]| {
         let mut key = set.to_vec();
         key.sort_unstable();
-        *cache
-            .entry(key)
-            .or_insert_with(|| super::scored(&shared, all, table, set, pairs))
+        // Scored in sorted order, so a set reached along different moves
+        // gets one value (the sums inside the fit follow the set's order).
+        if let Some(&value) = cache.get(&key) {
+            return value;
+        }
+        let value = super::scored(&shared, all, table, &key, pairs);
+        cache.insert(key, value);
+        value
     };
     let mut set: Vec<usize> = Vec::new();
     let mut current = value_of(&set);

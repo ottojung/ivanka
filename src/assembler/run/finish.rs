@@ -35,7 +35,7 @@ pub(super) fn write(
     let pool = reservoir::extend(reservoir::prepare(standard, &contigs, &counts), &residual);
     let extra = (residual, rescue);
     let (mut contigs, audit) = sequence::select(contigs, counts, max, protected, &reads, extra);
-    let count = reservoir::finish(
+    let (count, candidates) = reservoir::finish(
         out,
         &mut contigs,
         &reads,
@@ -48,5 +48,8 @@ pub(super) fn write(
     )?;
     let count = tandem::split(out, count, &reads, max)?;
     audit::write(audit_path, &audit, &contigs, &reads.seed_counts.counts)?;
+    if let Some(candidates) = candidates {
+        crate::model::after_write(standard, out, &candidates, &reads.seqs);
+    }
     Ok(count)
 }

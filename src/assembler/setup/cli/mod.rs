@@ -33,6 +33,10 @@ pub(crate) fn parse() -> Result<Config, String> {
                 parsed.mas_anchor = true;
                 i += 1;
             }
+            "--model-report" => {
+                crate::model::enable();
+                i += 1;
+            }
             "--help" | "-h" => {
                 help::show();
                 std::process::exit(0);

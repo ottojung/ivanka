@@ -1,0 +1,57 @@
+use super::{io, place, select};
+
+fn genome(len: usize, seed: u64) -> Vec<u8> {
+    let mut x = seed;
+    (0..len)
+        .map(|_| {
+            x = x
+                .wrapping_mul(6364136223846793005)
+                .wrapping_add(1442695040888963407);
+            b"ACGT"[(x >> 33) as usize % 4]
+        })
+        .collect()
+}
+
+fn mutate(seq: &[u8], every: usize) -> Vec<u8> {
+    let flip = |(i, &b): (usize, &u8)| match i % every == every / 2 {
+        true if b == b'A' => b'C',
+        true => b'A',
+        false => b,
+    };
+    seq.iter().enumerate().map(flip).collect()
+}
+
+/// Pairs tiled across `seq`, stored as the loader stores them.
+fn reads(seq: &[u8], count: usize, offset: usize) -> Vec<Vec<u8>> {
+    let mut seqs = vec![];
+    for k in 0..count {
+        let start = (offset + k * 37) % (seq.len() - 400);
+        let r2 = super::cost::rc(&seq[start + 250..start + 400]);
+        for read in [seq[start..start + 150].to_vec(), r2] {
+            seqs.push(super::cost::rc(&read));
+            seqs.insert(seqs.len() - 1, read);
+        }
+    }
+    seqs
+}
+
+fn pick(contigs: &[Vec<u8>], seqs: &[Vec<u8>]) -> Vec<usize> {
+    let pairs = io::pairs(seqs);
+    let table = place::table(contigs, &pairs);
+    select::choose(contigs, &table, pairs.len()).0
+}
+
+#[test]
+fn keeps_both_strains_of_a_mixture() {
+    let a = genome(3000, 1);
+    let b = mutate(&a, 50);
+    let seqs = [reads(&a, 300, 0), reads(&b, 200, 11)].concat();
+    assert_eq!(pick(&[a, b], &seqs), [0, 1]);
+}
+
+#[test]
+fn drops_a_variant_no_read_supports() {
+    let a = genome(3000, 2);
+    let b = mutate(&a, 50);
+    assert_eq!(pick(&[a.clone(), b], &reads(&a, 300, 0)), [0]);
+}

@@ -118,5 +118,29 @@ class CoreCalibrationPublicationTests(unittest.TestCase):
                 v.core_calibration_versions({"preferred": False}, self.spec)
 
 
+    def test_host_interruption_is_left_pending_for_its_rerun(self):
+        hashes = {"reads/R1.fastq.gz": "d" * 64, "reads/R2.fastq.gz": "e" * 64}
+        folder = self.root / "result" / "fixture-s001-bg180"
+        folder.mkdir(parents=True)
+        (folder / "case.json").write_text("{}")
+        (folder / "terminal_evidence.json").write_text("{}")
+        record = {"tool": "ivanka", "source_commit": "a" * 40, "image": "b" * 64,
+                  "plan_sha256": self.plan_sha, "case": folder.name, "parent": "fixture-s001",
+                  "candidate_sha256": hashes, "status": "failed", "evidence_root": str(folder),
+                  "case_sha256": v.digest(b"{}"), "terminal_sha256": v.digest(b"{}")}
+        plan = {"candidate_root": str(self.root),
+                "cases": {folder.name: {"parent_id": "fixture-s001", "candidate_sha256": hashes}}}
+        for arm in ({"status": "failed", "error": "watchdog_failed", "exit_code": None},
+                    {"status": "failed", "error": "heartbeat_stale", "exit_code": None,
+                     "score": None}):
+            guard = {"guard": {"status": "fail_closed"}} if arm["error"] != "watchdog_failed" else {}
+            (folder / "case.json").write_text(json.dumps(guard))
+            record["case_sha256"] = v.digest((folder / "case.json").read_bytes())
+            with patch.object(rb, "collect", return_value={"records": [record]}), patch.object(
+                    rb.execution, "load_plan", return_value=plan), patch.object(
+                    rb.historical, "verify_row", return_value=arm), patch.object(
+                    v, "canonical", return_value={"fixture-s001": ("H001", "f" * 64, "fixture")}):
+                self.assertEqual(v.core_calibration_versions({"preferred": False}, self.spec), [])
+
 if __name__ == "__main__":
     unittest.main()

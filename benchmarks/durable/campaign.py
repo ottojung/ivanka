@@ -515,6 +515,27 @@ def classify(out_real, case, log_text, plan_sha):
     return "stopped"
 
 
+# version_publication.INFRASTRUCTURE_INTERRUPTIONS: guard teardowns the host's
+# own safety system caused. The candidate neither exited nor hit a limit.
+INTERRUPTIONS = frozenset({"watchdog_failed", "watchdog_unavailable", "global_stop",
+                           "binding_unavailable", "identity_lost", "heartbeat_stale"})
+
+
+def interrupted(spec, out, case):
+    """Whether a calibration row's terminal attempt was a host interruption.
+
+    Ordinary rows learn this from the collector (it publishes nothing for
+    one); a calibration row's sealed terminal evidence says it directly.
+    Intent 025 reruns such an attempt on the same terms.
+    """
+    try:
+        path = real_of_logical(spec, out) / case / "result" / case / "terminal_evidence.json"
+        candidate = json.loads(path.read_text()).get("candidate") or {}
+    except (OSError, ValueError, AttributeError):
+        return False
+    return candidate.get("error") in INTERRUPTIONS and candidate.get("exit_code") is None
+
+
 def published(spec, out):
     """What the collector would publish from a terminal attempt (as pubcheck.py did)."""
     code = ("import json,sys\nfrom pathlib import Path\n"
@@ -620,6 +641,10 @@ def run_lane(spec, lane, skip):
                 time.sleep(WAIT)
                 continue
             if state == "terminal":
+                if plan_sha and interrupted(spec, out, case):
+                    log(spec, "%s %s interrupted try%d by the host, retrying" % (lane, case, n))
+                    time.sleep(WAIT)
+                    continue
                 if plan_sha:
                     marker.write_text(out + "\n")
                     log(spec, "%s %s done try%d" % (lane, case, n))

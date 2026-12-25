@@ -83,6 +83,24 @@ class CampaignTests(unittest.TestCase):
         self.assertTrue((self.lane_dir / "repl" / "d.done").exists())
         self.assertTrue((self.lane_dir / "repl" / "e.review").exists())
 
+    def test_host_interrupted_calibration_row_is_measured_again(self):
+        def fake_attempt(spec, lane, case, plan, k):
+            (self.lane_dir / lane / ("%s-try%d" % (case, k))).mkdir(parents=True)
+            out = "/workspace/c/%s/%s-try%d/run" % (lane, case, k)
+            seal = campaign.real_of_logical(spec, out) / case / "result" / case
+            seal.mkdir(parents=True)
+            error = {1: "watchdog_failed", 2: "heartbeat_stale"}.get(k, "wall_limit")
+            (seal / "terminal_evidence.json").write_text(json.dumps(
+                {"candidate": {"error": error, "exit_code": None}}))
+            return "terminal", 0, out
+
+        with mock.patch.object(campaign, "attempt", fake_attempt):
+            campaign.run_lane(self.spec, "repl", set())
+        # Two host interruptions rerun; the candidate's own limit counts.
+        self.assertEqual((self.lane_dir / "repl" / "d.done").read_text(),
+                         "/workspace/c/repl/d-try3/run\n")
+        self.assertFalse(campaign.interrupted(self.spec, "x", "d"))
+
     def test_waiting_for_capacity_never_uses_up_tries(self):
         n = []
 

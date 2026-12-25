@@ -102,6 +102,7 @@ other 394 was run against the lock as it grew:
 | Third seeded retest: seeds 42 to 61 of every family, 500 and 2,000 pairs (1,160 cases) | 8 | 182 |
 | Fourth seeded retest: seeds 62 to 81 of every family, 500 and 2,000 pairs (1,160 cases) | 1 | 181 |
 | Reading each uncaught change, then 16 targeted cases built for it (`targeted.py`) | 19 | 162 |
+| A second round of targeted cases (`targeted_b.py`) | 25 | 137 |
 
 The cohort's catches came from complex mixtures (29), equal strains (5),
 coverage holes (4), clonal (3) and 30% minorities (2) at 10,000 pairs. The
@@ -134,7 +135,7 @@ are reachable: some input would change the output, and the page says what
 that input looks like. 3 are unclear. Targeted inputs were built for 63 of
 the reachable changes, and 16 small cases caught 19 of them. Those cases
 are in `targeted.py` and run in the lock as `targeted-<name>` with the
-options in their `args.txt` (2,068 runs in all). They test what no
+options in their `args.txt`. They test what no
 generated family reached: input checking (mate headers, a 20-nt read, an
 empty record, a flag with no value), more than four `--seeds` contigs, the
 read-backed end trimming and depth islands, the fusion split, and a long
@@ -158,11 +159,33 @@ fixing rather than only locking:
 The lock records today's behaviour on `sortL` and `tandem160`; a fix updates
 the manifest as an intended change.
 
-The 162 changes still uncaught: 36 equivalent, 3 unclear, and 123 reachable
-with no input yet. The reachable ones sit mostly in stages whose decision
-never flips on any known input (the primary-choice and independent-path
-rules, the rescue stages, candidate ranking, the MAS extension, residual
-peeling); the page lists every one by area of the code.
+A second round aimed at the stages whose decision never flipped. Eighteen
+more cases (`targeted_b.py`) catch 25 changes: 9 in the MAS extension under
+`--mas-anchor`, 9 in the contained-primary rule and its breadth tests, 5 in
+the complete-pair and discordant rules, and 2 in path eligibility. The lock
+now has 2,086 runs. One more change (1494, the MAS minimum overlap 25 to 24)
+turned out to be equivalent: a 24-nt overlap still has to pass the anchor
+check, which needs a 25-nt match that cannot exist there.
+
+Most of these cases work through three properties of the input that
+deserve a fix of their own:
+
+- **Seed k-mers are counted on the first 50,000 pairs only**, so reads
+  placed after that never seed the ordinary assembly.
+- **Read pairs too short to hold a 31-mer still count in the 15% pair-share
+  floors.** Such reads are normal in trimmed data. In `rep_floor15`'s setup (`rep_dl220`'s two strains without its extra genome), adding
+  12,500 or more pairs of 20-nt reads, which carry no usable sequence,
+  turns one 3,018-nt contig into two different contigs (1,145 and
+  2,864 nt).
+- **Moving about 3% of pairs past the first 80,000** changes the primary
+  choice and splits the output (the `hole_` cases): the same read-order
+  dependence as the end trimming above.
+
+The 137 changes still uncaught: 37 equivalent, 3 unclear, and 97 reachable
+with no input yet. The reachable ones sit mostly in the rescue stages, the
+independent-path rules, candidate ranking and residual peeling; the
+survivors page lists every one by area of the code, and the second round's
+notes are with `targeted_b.py`'s case docstrings.
 
 ## When milestone 1 is done
 
@@ -204,7 +227,7 @@ The milestone is done when both parts hold on main's build:
   marked done, a fresh sample of at least 400 changes is drawn on main's
   build and goes through the same steps.
 
-At the last count (December 25, 2026) 123 reachable changes and 3 unclear
+At the last count (December 25, 2026) 97 reachable changes and 3 unclear
 ones of the beta.1 sample are still open.
 
 ## Intended changes

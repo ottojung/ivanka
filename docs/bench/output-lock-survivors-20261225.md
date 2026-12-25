@@ -277,3 +277,68 @@ Line numbers are in the beta.1 tree; paths are under `src/assembler/`. "Killed b
 | 5162 | `setup/audit/candidate/evidence.rs:35` | `<` → `<=` | b | SNV audit needs 4 novel witnesses instead of 3 (tie at exactly 3). (Tried, not killed: `audit20, auditend26, auditend28, auditend30, auditend32, auditend34, auditend36, auditend38, auditend40`.) |
 | 5203 | `setup/audit/candidate/mod.rs:20` | `16` → `17` | b | SNV audit keeps up to 17 observations instead of 16. Input: an `--unphased-snv-audit` run with more than 16 rejected one-base variants. (Tried, not killed: `audit20`.) |
 | 5228 | `setup/cli/mod.rs:27` | `+` → `-` | b | **Killed** by `flaglast`. A flag given as the last argument without its value crashes instead of failing with a message. |
+
+## Second round (December 25, 2026)
+
+A second round of targeted cases, aimed at the stages whose decision never flipped, caught 25 more changes with 18 cases (`benchmarks/output_lock/targeted_b.py`). Change 1494 is equivalent. Two rows of the first-round table describe the change wrongly: 3091 and 3214 change the second `*` on their line, `(len - K + 1) * 95` to `+ 95`, which makes the breadth test always true. The round's own notes follow.
+
+
+Two input tricks made most of these reachable:
+- Solid seed k-mers are counted on the first 50,000 pairs only, so reads placed after
+  50,000 filler pairs never seed the ordinary assembly (MAS cases).
+- Read-backed statistics (depth, breadth, pair masks) use the first 80,000 pairs only,
+  and pairs of 20-nt reads have no 31-mer: identical 20-nt pairs fill the first 80,000
+  slots without being placed (hole_* cases), distinct ones dilute pair shares (rep_floor*).
+
+## MAS extension (--mas-anchor), native fragments
+- 1475 KILLED mas_floor3, mas_overlap25 (W 180 nt extended to Y 220 nt with 3 anchors; change never finds the contig offset).
+- 1537 KILLED mas_floor3, mas_overlap25 (floor exactly 3; change needs 4).
+- 1533 KILLED mas_floor3, mas_overlap25 (floor exactly 3; change needs > 3).
+- 1506 KILLED mas_floor3, mas_overlap25 (inverted insert window: no anchor).
+- 1525 KILLED mas_floor3, mas_overlap25 (two loci needed: no anchor).
+- 1511 KILLED mas_floor3, mas_overlap25 (find returns a mismatching window).
+- 1538 KILLED mas_floor2 (floor 2 refused by the reference, accepted at min 2).
+- 1542 KILLED mas_floor2 (the one boundary window with 2 anchors is the one the change no longer scores).
+- 1480 KILLED mas_dupkey25 (an overlap-exactly-25 anchor that, when rejected, falls through to the pair's other mate and collides with an existing anchor key). mas_overlap25 did not kill it: there the 25-nt pair anchors through its other mate anyway.
+- 1494 not built; believed EQUIVALENT: an accepted 24-nt overlap still has to pass locus::unique, whose 25-nt minimum match cannot start 24 nt before the contig end, so the mate is dropped either way, exactly as when the overlap is rejected.
+
+## Contained-primary rule (primary/contained.rs)
+- 3050 KILLED contained20, contained_q15 (exactly two eligible paths; change needs three).
+- 3112 KILLED contained20, contained_q15 (same).
+- 3102 KILLED contained_lo (C at 37.8% of P; lower bound lowered to 33%).
+- 3086 KILLED contained_hi (C at 76% of P; upper bound removed).
+- 3127 KILLED contained_q15 (C's pair share just above 15%, set with 13,400 pairs of an unrelated genome).
+- 3062 KILLED hole_tie95 (C has exactly 2,831 of 2,980 windows read-covered = 95.00%).
+- 3108 KILLED hole_tie95 (same tie; denominator one larger).
+- 3110 KILLED hole_tie95, hole_96 (breadth 95-96%).
+- 3091 KILLED hole_lt95 (breadth just under 95%; the change makes the breadth test always true). Note: the changed token is the second `*` on that line, `(len - K + 1) * 95`, not the first; the doc's reading ("nearly never true") is the other `*`.
+
+## Complete-pair and discordant rules (primary/mod.rs, primary_choice.rs, discordant.rs)
+- 3146 KILLED rep_q3000 (with pairs that place on neither path, inverted primary test turns them into losses). rep_discordant alone did not kill it: there wins still exceed losses.
+- 3200 KILLED rep_q3000, rep_dl220 (eligibility by length or breadth: the 800-nt Q genome becomes eligible).
+- 3262 KILLED rep_floor15 (C's complete-pair share just under 15%, set with 12,540 distinct 20-nt pairs; the threshold sits between 12,460 and 12,500).
+- 3168 KILLED rep_floor_disc (C's share just under the discordant rule's 15% floor: 12,462 short pairs fire, 12,463 do not).
+- 3225 KILLED rep16 (exactly 16 read-backed candidates: 13 extra 600-nt genomes).
+- 3153 not killed (rep_q3000, rep_dl280, rep_dl220, rep_floor15, rep_floor_disc; probes with the cached binary over copy lengths 250-350 and strain-2 depth 400-800): in every probe the discordant rule failed (or passed) on wins/losses or the floor, never on the product test alone.
+- 3165 not killed (same cases): needs a primary with 0 or 1 complete pairs and a competing path; not built.
+- 3219 not killed (rep_*): needs 2.00-2.02% repeated windows on the primary; small copies (98-150 nt) stop the rules from firing at all, so the tie was not reached.
+- 3214 not killed (rep_*, plus probes with a third 1.5-2.7-kb genome and with depth holes): the changed token is `(len - K + 1) * 95` -> `+ 95` in the complete-pair eligibility, so it needs a >= 80%-length alternative with breadth under 95% that would win the choice; the hole probes moved the rules off entirely.
+- 3189 tried on rep_* only; classed equivalent in the first round.
+- Observation: on rep_discordant / rep_choice (no dilution) the later pair-cover/replace stage writes C anyway, so the two primary rules are redundant there; only with extra unplaced pairs (Q or 20-nt pairs) does their decision reach the output.
+
+## Independent-path eligibility (choice/paths.rs)
+- 2838 KILLED q500 (an unrelated genome assembling to exactly 500 nt is an independent path).
+- 2840 KILLED q_hole (Q's read-covered breadth 72.7%: under 80%, over 66.7%).
+
+## Tried, not killed, this round
+- 2348 (phase-variant gate) on contained20, q500, rep_q3000, contained_q15: none has two near-identical full-length contigs, which the gate needs.
+- 3653, 3603, 3625 (fusion split share, exact INSERT_MAX gap, flank repeat 50%) on rep_floor15 and rep_floor_disc, where IVANKA_FUSION_SPLIT fires; the split there is far from all three thresholds.
+
+## Not attempted (time)
+Rescue stages (reservoir pair, collinear, split rescue, residual graph), pair cover, single-alternative rule, residual peeling rounds (5074, 5101: designs below), circle/near-cycle repair, SNV audit, ranking/redundancy ties.
+- 5074 design: needs exactly as many original candidates as the productive residual round; every single-genome input tried gives 2 candidates (A plus a duplicate), so round 2 never adds.
+- 5101 design: a hidden genome H that round 1 misses because it lies past the first 50,000 kept pairs, found in round 2 after the second contig's pairs are peeled; needs about 105,000 pairs and H inside the first 80,000 pairs for read-backed depth, which conflict. Not built.
+
+## Possible assembler issues seen
+- Pairs with no 31-mer (reads under 31 nt, normal in trimmed data) count in the denominators of the 15% pair-share floors (masks.len() counts every distinct pair in the first 80,000). With rep_dl220's two strains (no Q), 8,000-12,460 added distinct 20-nt pairs give one contig (C, 3,018 nt); 12,500 or more give two other contigs (1,145 + 2,864 nt): reads that carry no 31-mer change which genome is reported.
+- Read order again: the read-backed statistics see only the first 80,000 pairs, so moving 3% of the pairs to the end of the file (hole_* cases) changes the primary choice and splits the output.

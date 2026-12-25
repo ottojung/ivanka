@@ -1,4 +1,4 @@
-use super::{masks, Reads};
+use super::{cost_rows, masks, relaxed_masks, Reads};
 
 fn rc(seq: &[u8]) -> Vec<u8> {
     let flip = |b: &u8| match b {
@@ -28,7 +28,7 @@ fn pairs_with_a_mate_too_short_to_place_are_left_out() {
     seqs.extend(pair(&contigs[0][10..70], &rc(&contigs[0][150..210])));
     for i in 0..30 {
         seqs.extend(pair(
-            &contigs[1][i..i + 20],
+            &contigs[1][i..i + 60],
             &rc(&contigs[1][200 + i..220 + i]),
         ));
     }
@@ -41,4 +41,6 @@ fn pairs_with_a_mate_too_short_to_place_are_left_out() {
         overhang_cache: Default::default(),
     };
     assert_eq!(masks(&contigs, &reads, &[true, true], None), vec![1]);
+    assert_eq!(relaxed_masks(&contigs, &reads, &[true, true]), vec![(1, 1)]);
+    assert_eq!(cost_rows(&contigs, &reads, &[true, true]).len(), 1);
 }

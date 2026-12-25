@@ -16,6 +16,7 @@ from pathlib import Path
 from benchmarks.expanded.synthetic import ACTIVE_FAMILIES, generate_case
 from benchmarks.realistic import cohort as realistic_cohort
 from benchmarks.realistic.generate import generate as realistic_case
+from benchmarks.output_lock import targeted
 
 SEEDS = (0, 1)
 PAIRS = (250, 500, 1000, 2000, 4000)
@@ -105,6 +106,7 @@ def generate(out, jobs=None):
         names = list(pool.map(_one, specs, [out] * len(specs)))
         real = [x for x in realistic_cohort.specs() if x.depth <= REALISTIC_MAX_DEPTH]
         names += list(pool.map(_realistic, real, [out] * len(real)))
+    names += targeted.generate(out)
     lines = []
     for case in sorted(names):
         for path in sorted((out / case).iterdir()):

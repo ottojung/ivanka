@@ -101,6 +101,7 @@ other 394 was run against the lock as it grew:
 | Second seeded retest: seeds 22 to 41 of every family, 500 and 2,000 pairs (1,160 cases) | 7 | 190 |
 | Third seeded retest: seeds 42 to 61 of every family, 500 and 2,000 pairs (1,160 cases) | 8 | 182 |
 | Fourth seeded retest: seeds 62 to 81 of every family, 500 and 2,000 pairs (1,160 cases) | 1 | 181 |
+| Reading each uncaught change, then 16 targeted cases built for it (`targeted.py`) | 19 | 162 |
 
 The cohort's catches came from complex mixtures (29), equal strains (5),
 coverage holes (4), clonal (3) and 30% minorities (2) at 10,000 pairs. The
@@ -120,16 +121,46 @@ mixture family and of coverage holes and amplicon hotspots at 2,000 pairs,
 and of discordant pairs at 500 pairs. The fourth seeded retest, on seeds 62
 to 81, caught one more, with a 500-pair overlapping mates case (seed 73), so
 the lock also holds seeds 2 to 81 of overlapping mates at 500 pairs (2,052
-runs in all). A fifth seeded retest, on seeds 82 to 101, checks that no
-family or size is still missing.
+runs then). A fifth seeded retest, on seeds 82 to 101, was stopped at 106 of
+the 181 changes with none caught: more random seeds of the same families
+had stopped paying off.
 
-The 181 changes that no input catches are recorded below as unobservable
-code (168 on lines the corpus executes): 105 in
-`src/assembler/run/read_backed`, 22 in `run/native_fragments`, 10 in
-`reads`, 9 in `extension_helpers`, 8 each in `ranking` and `run_seed`, 7 in
-`ranking_score`, 5 each in `run/finish` and `setup`, and 1 each in
-`extension` and `run/seeds.rs`. Each touches a decision whose
-outcome is the same on every input the project knows.
+So each of the 181 changes was read in its code instead
+([docs/bench/output-lock-survivors-20261225.md](../../docs/bench/output-lock-survivors-20261225.md)).
+36 are equivalent: no input can show them (code compiled only with a cargo
+feature the default build leaves off, a value that only reaches a progress
+line on standard error, or a test an earlier check makes impossible). 142
+are reachable: some input would change the output, and the page says what
+that input looks like. 3 are unclear. Targeted inputs were built for 63 of
+the reachable changes, and 16 small cases caught 19 of them. Those cases
+are in `targeted.py` and run in the lock as `targeted-<name>` with the
+options in their `args.txt` (2,068 runs in all). They test what no
+generated family reached: input checking (mate headers, a 20-nt read, an
+empty record, a flag with no value), more than four `--seeds` contigs, the
+read-backed end trimming and depth islands, the fusion split, and a long
+perfect tandem repeat.
+
+Three of the catches show behaviour worth fixing rather than only locking:
+
+- **End trimming depends on read order.** The read-backed depth that decides
+  end trimming and depth islands is counted on the first 80,000 read pairs
+  only. When those pairs cover part of the genome (`sortL`: a 6-kb genome,
+  the first 80,000 pairs from its right half, 3,000 more over all of it),
+  Ivanka assembles the whole genome and then writes about 3.7 kb of it.
+- **A long perfect tandem repeat gives no output** (`tandem160`: 2.5 kb,
+  18 copies of a 160-nt unit, 2.5 kb). Every extension loops until the
+  25,000-nt path limit rejects it, so no contig is written.
+- **One 65-kb `--seeds` contig with reads of a 3-kb genome gives no
+  output**, although the reads alone assemble the genome.
+
+The lock records today's behaviour on these cases; a fix updates the
+manifest as an intended change.
+
+The 162 changes still uncaught: 36 equivalent, 3 unclear, and 123 reachable
+with no input yet. The reachable ones sit mostly in stages whose decision
+never flips on any known input (the primary-choice and independent-path
+rules, the rescue stages, candidate ranking, the MAS extension, residual
+peeling); the page lists every one by area of the code.
 
 ## When milestone 1 is done
 
@@ -146,17 +177,20 @@ assembler's output. The lock meets that in two parts.
    least 400 sampled single-token changes runs against the CI lock (a
    MiCall-input run per change would take hours, so the audit uses the
    generated inputs, whose seeded runs exercise the seeded path). Every
-   change that no locked run catches is retested on a seeded set of at
-   least 1,000 more generated cases. A change that some new case catches
-   adds that case's family and size to the corpus, and the audit is rerun.
-   A change that still changes no output anywhere touches a decision that
-   does not reach the output on any input known to the project. It is
-   recorded below as unobservable code, which the simpler core of
-   milestone 4 removes or replaces: code whose effect no known input can
-   show cannot be tuned or justified by the benchmark.
+   change that no locked run catches is then read in its code and sorted:
+   equivalent (no input can show it; the reason is written down), unclear,
+   or reachable (some input would change the output; the input is
+   described). For each reachable change a small targeted case is built in
+   `targeted.py`; a case that catches a change joins the lock. Random
+   seeded retests of the generated families are no longer the method:
+   four rounds of 1,000 to 1,160 cases caught 17 changes between them, and
+   the fifth caught none in 106 tries.
 
-The milestone is done when both parts hold on main's build and the
-retest has found no new catching case.
+The milestone is done when both parts hold on main's build: every uncaught
+change in the audit is read, each equivalent one has its reason written
+down, each unclear one is settled, and each reachable one has a targeted
+case in the lock that catches it. At the last count (December 25, 2026)
+123 reachable changes and 3 unclear ones are still open.
 
 ## Intended changes
 

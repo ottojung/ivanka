@@ -276,7 +276,8 @@ def sweep_dead_claims(spec):
                 "dead_claim_sweep_seconds", DEAD_CLAIM_SWEEP_SECONDS):
             return False
         DEAD_CLAIM_SWEPT[0] = time.time()
-    r = ns(spec, ["sh", "-c", 'cd "$1" && shift && PYTHONPATH="$PWD:$PWD/benchmarks" exec "$@"', "-",
+    r = ns(spec, ["sh", "-c", 'cd "$1" && shift && PYTHONDONTWRITEBYTECODE=1 '
+                  'PYTHONPATH="$PWD:$PWD/benchmarks" exec "$@"', "-",
                   spec["harness"], spec["python"], "-c", SWEEP_CODE, logical(lease_root_rel(spec))],
            capture_output=True, text=True)
     text = (r.stdout or "") + (r.stderr or "")

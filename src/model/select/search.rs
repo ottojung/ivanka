@@ -1,40 +1,33 @@
-use super::place::Table;
-
-/// Smallest share of the explained pairs a contig may carry. A 10% floor
-/// was tried on December 22, 2026 and lost more on 8% mixture components
-/// than it saved in contigs, so it is off.
-const FLOOR: f64 = 0.0;
-
-/// Penalized score of `set`: fitted log-likelihood minus the cost of
-/// describing its contigs, longest first, each given the ones before it.
-pub(crate) fn score(all: &[Vec<u8>], table: &Table, set: &[usize], pairs: usize) -> f64 {
-    let mut order = set.to_vec();
-    order.sort_by_key(|&i| (std::cmp::Reverse(all[i].len()), i));
-    let mut known: Vec<&[u8]> = Vec::new();
-    let mut cost = 0.0;
-    for &i in &order {
-        cost += super::cost::description(&all[i], &known, pairs);
-        known.push(&all[i]);
-    }
-    let (likelihood, owner, w) = super::em::fit(table, set);
-    let explained = 1.0 - w[set.len()];
-    if w[..set.len()].iter().any(|&x| x < FLOOR * explained) {
-        return f64::NEG_INFINITY;
-    }
-    likelihood + super::gaps::gaps(all, table, set, &owner) - cost
-}
+use super::Shared;
+use super::Table;
+use std::collections::HashMap;
 
 /// Greedy search: make the move (one or two toggles) that raises the score
-/// most, stop when no move helps.
+/// most, stop when no move helps. Scores are cached by set, so a set met
+/// again in a later round is not fitted twice.
 pub(crate) fn choose(all: &[Vec<u8>], table: &Table, pairs: usize) -> (Vec<usize>, f64) {
+    let shared = Shared::new(all);
+    let mut cache: HashMap<Vec<usize>, f64> = HashMap::new();
+    let mut value_of = |set: &[usize]| {
+        let mut key = set.to_vec();
+        key.sort_unstable();
+        // Scored in sorted order, so a set reached along different moves
+        // gets one value (the sums inside the fit follow the set's order).
+        if let Some(&value) = cache.get(&key) {
+            return value;
+        }
+        let value = super::scored(&shared, all, table, &key, pairs);
+        cache.insert(key, value);
+        value
+    };
     let mut set: Vec<usize> = Vec::new();
-    let mut current = score(all, table, &set, pairs);
+    let mut current = value_of(&set);
     for _ in 0..4 * all.len() + 4 {
         let mut best: Option<(Vec<usize>, f64)> = None;
         let moves = (0..all.len()).flat_map(|c| (c..all.len()).map(move |d| (c, d)));
         let moves = moves.map(|(c, d)| step(&set, c, d));
         for next in moves {
-            let value = score(all, table, &next, pairs);
+            let value = value_of(&next);
             if value > current + 1e-9 && best.as_ref().is_none_or(|b| value > b.1) {
                 best = Some((next, value));
             }

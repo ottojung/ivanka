@@ -26,8 +26,6 @@ pub(super) fn write(
         support: mut counts,
         protected,
         rescue,
-        phase_variants,
-        late_phase_variants,
         mas,
     } = prepared;
     // Reachable split runs before every downstream consumer (reservoir
@@ -46,8 +44,6 @@ pub(super) fn write(
         standard,
         skip_matching_seeds,
         pool,
-        phase_variants,
-        late_phase_variants,
         mas,
     )?;
     let count = tandem::split(out, count, &reads, max)?;

@@ -7,13 +7,11 @@ pub(super) fn walk(
     count: u32,
     reads: &Reads,
     state: &mut State,
-    late_phase_variants: &mut Vec<(Vec<u8>, usize)>,
 ) -> Option<(Vec<u8>, usize)> {
     state.attempted += 1;
     state.attempted_seeds.insert(seed);
     let grown = extend_forked(decode(seed), reads, 4, 1);
     state.alternates.extend(grown.alternate);
-    late_phase_variants.extend(grown.late_alternates);
     if grown.seq.is_empty() {
         return None;
     }

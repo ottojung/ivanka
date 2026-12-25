@@ -11,8 +11,6 @@ mod support;
 mod tests;
 
 pub(super) use super::{fasta_seeds, rc, rolling_canonical_kmers, FastMap, Reads};
-#[cfg(feature = "residual-fragment-emission")]
-pub(crate) use extension::residual;
 pub(crate) use select::retain;
 
 /// Split phase-discordant grown contigs, duplicating parent support counts

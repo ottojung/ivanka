@@ -47,6 +47,5 @@ pub(super) fn select(
         max,
         protected_seed_count,
         &reads.seed_counts.counts,
-        Some(&reads.seqs),
     )
 }

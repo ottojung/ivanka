@@ -22,7 +22,7 @@ pub(super) fn accepted(
     baseline: usize,
     retain: bool,
 ) -> bool {
-    f.union * 100 >= placed * 90
+    f.union * 100 >= placed * 85
         && f.smaller * 100 >= total * 10
         && support::novel(f, total, baseline, retain)
 }

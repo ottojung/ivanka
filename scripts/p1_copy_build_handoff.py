@@ -121,6 +121,36 @@ def idle(root):
         return False
 
 
+def run_when_unlocked(build, expiry, *, clock=time.time, sleep=time.sleep):
+    """Start the build once the shared worker lock is free.
+
+    copy_overlay.run takes .global-worker.lock exclusively and without
+    waiting, before it does anything else. Campaign runners waiting at their
+    pregrant hold take that lock shared for a moment at a time, even while the
+    drain claim refuses them a slot, so one such moment makes the build fail
+    with EAGAIN although the pool is idle. That failure, raised at the lock and before
+    anything else, leaves nothing behind, so only it is tried again, each
+    second, until the handoff's deadline; any other error is final."""
+    while True:
+        try:
+            return build()
+        except BlockingIOError as exc:
+            if not _at_lock_entry(exc) or clock() + 1 >= expiry:
+                raise
+            sleep(1)
+
+
+def _at_lock_entry(exc):
+    """Whether the error came from taking the worker lock, before the build
+    did anything: only then is trying again safe."""
+    inner, tb = None, exc.__traceback__
+    while tb is not None:
+        if tb.tb_frame.f_code.co_filename == co.__file__:
+            inner = tb.tb_frame.f_code
+        tb = tb.tb_next
+    return inner is co.shared_lock.__wrapped__.__code__
+
+
 def drain(root, proof, expiry, *, clock=time.time, monotonic=time.monotonic,
           sleep=time.sleep, probe=idle):
     deadline = monotonic() + max(0, expiry-clock())
@@ -167,9 +197,10 @@ def execute(root, plan, pin, source, out, seconds):
             transition(state_path,row,"reserved",nonce=reservation["nonce"])
             remove_claim(root,proof)
             proof = None
-            result = co.run(root,plan,expected_base=r.PARENT_IMAGE,
-                            expected_commit=source,
-                            graphroot=r.SHARED_PX_BOUNDARY["graphroot"],env=dict(os.environ))
+            result = run_when_unlocked(lambda: co.run(
+                root,plan,expected_base=r.PARENT_IMAGE,expected_commit=source,
+                graphroot=r.SHARED_PX_BOUNDARY["graphroot"],env=dict(os.environ)),
+                row["expires_utc"])
             resource_pool._create(result_path,result)
             result_saved = True
         except InterruptedError:

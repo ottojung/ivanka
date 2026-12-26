@@ -121,7 +121,11 @@ def idle(root):
         return False
 
 
-def run_when_unlocked(build, expiry, *, clock=time.time, sleep=time.sleep):
+LOCK_WAIT_SECONDS = 120  # a runner holds the lock shared for moments only
+
+
+def run_when_unlocked(build, expiry, *, clock=time.time, sleep=time.sleep,
+                      patience=LOCK_WAIT_SECONDS):
     """Start the build once the shared worker lock is free.
 
     copy_overlay.run takes .global-worker.lock exclusively and without
@@ -130,13 +134,18 @@ def run_when_unlocked(build, expiry, *, clock=time.time, sleep=time.sleep):
     drain claim refuses them a slot, so one such moment makes the build fail
     with EAGAIN although the pool is idle. That failure, raised at the lock and before
     anything else, leaves nothing behind, so only it is tried again, each
-    second, until the handoff's deadline; any other error is final."""
+    second, for up to LOCK_WAIT_SECONDS (never past the handoff's deadline);
+    any other error is final."""
+    limit, tries = min(expiry, clock() + patience), 0
     while True:
+        tries += 1
         try:
             return build()
         except BlockingIOError as exc:
-            if not _at_lock_entry(exc) or clock() + 1 >= expiry:
+            if not _at_lock_entry(exc):
                 raise
+            if clock() + 1 >= limit:
+                raise BlockingIOError(exc.errno, "worker lock still held after %d tries" % tries) from exc
             sleep(1)
 
 

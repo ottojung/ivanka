@@ -84,3 +84,27 @@ class LockRetryTests(unittest.TestCase):
             raise ValueError("plan differs")
         with self.assertRaises(ValueError):
             h.run_when_unlocked(broken, 100, clock=lambda: 10, sleep=lambda s: None)
+
+    def test_real_lock_is_retried_but_an_error_inside_it_is_not(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            other = open(Path(tmp)/".global-worker.lock", "a+")
+            h.co.fcntl.flock(other, h.co.fcntl.LOCK_SH)
+            calls = []
+            def build():
+                calls.append(1)
+                if len(calls) == 2:
+                    h.co.fcntl.flock(other, h.co.fcntl.LOCK_UN)
+                with h.co.shared_lock(tmp):
+                    return {"status": "completed"}
+            self.assertEqual(h.run_when_unlocked(build, 1e12, sleep=lambda s: None),
+                             {"status": "completed"})
+            self.assertEqual(len(calls), 2)
+            other.close()
+            inside = []
+            def started():
+                inside.append(1)
+                with h.co.shared_lock(tmp):
+                    raise BlockingIOError(11, "inside the build")
+            with self.assertRaises(BlockingIOError):
+                h.run_when_unlocked(started, 1e12, sleep=lambda s: None)
+            self.assertEqual(inside, [1])

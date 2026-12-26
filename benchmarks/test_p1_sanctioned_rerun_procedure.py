@@ -91,6 +91,25 @@ class ProcedureRerunTests(unittest.TestCase):
             self.fx.issue(self.authorization([self.fx.first, third, second],
                                              kept_roots={str(stopped): pin}))
 
+    def test_success_after_a_never_measured_reissue_runs_once(self):
+        # The first grant's root is gone and it never measured; a reissue said so
+        # in its own sealed proof and then measured the counted success, whose
+        # root is gone too. That is one lost outcome, so one more run is allowed.
+        self.publish([self.item("success")])
+        never = {"schema": "proof", "unpublished": [], "prior_grants": [
+            {"id": self.fx.first.stem, "sha256": retry.file_sha256(self.fx.first)}]}
+        second = self.fx.write_grant("reissued", self.fx.root/"gone-2"/"result",
+                                     sanctioned_retry=never)
+        proof = self.fx.issue(self.authorization([self.fx.first, second]))
+        self.assertEqual(proof["reason"], "evidence_lost")
+        # After that rerun, its proof says evidence lost: no further one.
+        lost = {"schema": "proof", "reason": "evidence_lost", "prior_grants": [
+            {"id": p.stem, "sha256": retry.file_sha256(p)} for p in (self.fx.first, second)]}
+        third = self.fx.write_grant("lost-again", self.fx.root/"gone-3"/"result",
+                                    sanctioned_retry=lost)
+        with self.assertRaisesRegex(ValueError, "evidence lost once"):
+            self.fx.issue(self.authorization([self.fx.first, second, third]))
+
     # -- standing outcomes and bounds ----------------------------------------
     def test_assembler_failure_and_measured_outcome_stand(self):
         cases = [({"sealed": True, "failure": {"error": "observed_rss_limit"}}, "not a harness fault"),

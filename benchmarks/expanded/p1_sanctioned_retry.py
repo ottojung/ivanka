@@ -678,6 +678,7 @@ def verify_procedure(doc, matches, bindings, *, case, now, publication=DEFAULT_P
             _require(not Path(root).exists() and not Path(root).is_symlink(),
                      "sanctioned rerun prior evidence root still exists")
             classes.append({"evidence_root": root, "class": "gone"})
+        classes[-1]["id"] = pinned["id"]
     _require(set(kept) <= roots, "procedure kept evidence root differs")
     _require(bindings.get("evidence_root") not in roots,
              "sanctioned retry must use a fresh evidence root")
@@ -691,7 +692,11 @@ def verify_procedure(doc, matches, bindings, *, case, now, publication=DEFAULT_P
     elif counted[1] == "success":
         # Evidence lost: the counted success's root is gone, and it runs once;
         # later grants that ended in harness faults count for nothing (rule 3).
-        _require(sum(c["class"] == "gone" for c in classes) == 1
+        # A gone root that a later pinned grant's own proof shows had left the
+        # arm without a counted success (it was reissued as never measured or
+        # as a harness-fault failure) is not a lost outcome.
+        empty = _proven_without_success(records, _pinned_grants(doc))
+        _require(sum(c["class"] == "gone" and c["id"] not in empty for c in classes) == 1
                  and all(c["class"] in ("gone", "harness_fault") for c in classes),
                  "procedure published success is not evidence lost once")
         reason = "evidence_lost"
@@ -706,6 +711,23 @@ def verify_procedure(doc, matches, bindings, *, case, now, publication=DEFAULT_P
             "counted": None if counted is None else list(counted),
             "prior_classes": classes, "reason": reason,
             "authorization_sha256": doc["authorization_sha256"], "expires_utc": doc["expires_utc"]}
+
+
+def _proven_without_success(records, pinned):
+    """Prior grant ids that a later pinned grant's sealed proof shows ended with
+    no counted success: it was itself issued because the arm was never measured
+    (or its counted outcome was a harness-fault failure), so every grant it
+    pinned produced no success that could have been lost."""
+    empty = set()
+    for item in pinned:
+        proof = records[item["id"]].get("sanctioned_retry")
+        if not isinstance(proof, dict):
+            continue
+        never = ("unpublished" in proof
+                 or proof.get("reason") in ("never_measured", "counted_failure_harness_fault"))
+        if never:
+            empty |= {g.get("id") for g in proof.get("prior_grants", []) if isinstance(g, dict)}
+    return empty
 
 
 def verify_purged(doc, matches, bindings, *, case, now,

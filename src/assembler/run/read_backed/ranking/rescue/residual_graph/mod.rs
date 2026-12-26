@@ -15,14 +15,14 @@ pub(super) fn recover(
     eligible: &[bool],
     pairs: &[u16],
 ) {
-    let Some((alt, scaffolds)) = admission::choose(seqs, eligible, pairs) else {
+    let Some((alt, scaffolds)) = admission::choose(seqs, eligible, pairs) else { eprintln!("IVANKA_RG stop=admission");
         return;
     };
-    let Some(graph) = graph::build(reads) else {
+    let Some(graph) = graph::build(reads) else { eprintln!("IVANKA_RG stop=graph alt={alt} scaffolds={scaffolds:?}");
         return;
     };
     let candidates = paths::generate(&graph, seqs, alt, &scaffolds);
-    if candidates.is_empty() {
+    if candidates.is_empty() { eprintln!("IVANKA_RG stop=paths alt={alt} scaffolds={scaffolds:?}");
         return;
     }
     drop(graph);
@@ -31,7 +31,7 @@ pub(super) fn recover(
     let mut allowed = eligible.to_vec();
     allowed.resize(all.len(), true);
     let masks = wide_masks(&all, reads, &allowed);
-    let Some((a, b)) = select::choose(&all, &candidates, &masks) else {
+    let Some((a, b)) = select::choose(&all, &candidates, &masks) else { eprintln!("IVANKA_RG stop=select alt={alt} scaffolds={scaffolds:?} cands={:?}", candidates.iter().map(|c| (c.seq.len(), span::span(&c.seq), c.scaffolds)).collect::<Vec<_>>());
         return;
     };
     let primary = if a == 0 {

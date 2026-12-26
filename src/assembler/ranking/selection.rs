@@ -14,6 +14,7 @@ pub(crate) fn select_supported_contigs_with_kmers(
     // passing hundreds of near-identical contigs into MiCall's stitcher.
     let mut retained = Vec::new();
     let mut retained_support = Vec::new();
+    let mut seeds = Vec::new();
     let mut variants = Vec::new();
     let mut duplicates = 0usize;
     let mut no_extension_support = 0usize;
@@ -31,11 +32,23 @@ pub(crate) fn select_supported_contigs_with_kmers(
         let redundant =
             !is_seed && valid > 0 && !unauditable && (shared * 20 >= valid * 19 || short_shadow);
         if redundant {
+            // The same path with an end the retained copy lacks replaces it.
+            if let Some(j) = super::superset::replaced(&seq, &retained, &seeds) {
+                eprintln!(
+                    "IVANKA_SELECTION_EXTENDED {} {}",
+                    retained[j].len(),
+                    seq.len()
+                );
+                (retained[j], retained_support[j]) = (seq, support);
+                duplicates += 1;
+                continue;
+            }
             super::report::duplicate(snv, seq, support, &mut variants, &mut duplicates);
             continue;
         }
         retained.push(seq);
         retained_support.push(support);
+        seeds.push(is_seed);
     }
     super::report::finish(retained, variants, duplicates, no_extension_support)
 }

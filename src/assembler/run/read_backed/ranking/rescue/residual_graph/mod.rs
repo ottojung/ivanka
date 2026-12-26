@@ -2,6 +2,7 @@
 //! homologous intervals of independently assembled paths. Never use truth.
 use super::{encode, rc, support, wide_masks, Entry, Reads};
 mod admission;
+mod debug;
 mod anchors;
 mod graph;
 mod paths;
@@ -14,6 +15,7 @@ pub(super) fn recover(
     eligible: &[bool],
     pairs: &[u16],
 ) {
+    debug::report(seqs, eligible, pairs);
     let Some((alt, scaffolds)) = admission::choose(seqs, eligible, pairs) else { eprintln!("IVANKA_RESIDUAL_DEBUG no_admission"); return; };
     let Some(graph) = graph::build(reads) else { eprintln!("IVANKA_RESIDUAL_DEBUG no_graph"); return; };
     let candidates = paths::generate(&graph, seqs, alt, &scaffolds);

@@ -14,7 +14,7 @@ pub(super) fn recover(
     reads: &Reads,
     eligible: &[bool],
     pairs: &[u16],
-) {
+) { let trimmed: Vec<Vec<u8>> = seqs.iter().map(|s| s[..span::span(s)].to_vec()).collect(); let seqs = &trimmed[..]; let pairs = &super::masks(seqs, reads, eligible, None);
     let Some((alt, scaffolds)) = admission::choose(seqs, eligible, pairs) else { eprintln!("IVANKA_RG stop=admission");
         return;
     };
@@ -34,7 +34,7 @@ pub(super) fn recover(
     let Some((a, b)) = select::choose(&all, &candidates, &masks) else { eprintln!("IVANKA_RG stop=select alt={alt} scaffolds={scaffolds:?} cands={:?}", candidates.iter().map(|c| (c.seq.len(), span::span(&c.seq), c.scaffolds)).collect::<Vec<_>>());
         return;
     };
-    let primary = if a == 0 {
+    let primary = if a == usize::MAX {
         output[0].clone()
     } else {
         (

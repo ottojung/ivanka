@@ -7,7 +7,7 @@
 //! such prefix a deterministic pseudo-random subsample and makes the whole
 //! run independent of input order. Identical pairs tie and are interchangeable.
 
-const OFFSET: u64 = 0xcbf2_9ce4_8422_2325;
+const OFFSET: u64 = 0x1234_5678_9abc_def1;
 const PRIME: u64 = 0x0000_0100_0000_01b3;
 
 fn mix(mut h: u64) -> u64 {

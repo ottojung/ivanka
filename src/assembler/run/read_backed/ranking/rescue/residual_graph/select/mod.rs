@@ -24,10 +24,10 @@ pub(super) fn choose(seqs: &[&[u8]], paths: &[Candidate], masks: &[u64]) -> Opti
                 continue;
             }
             let (x, y) = (seqs[a].len(), seqs[b].len());
-            if !span::comparable(seqs[a], seqs[b]) {
+            if !span::comparable(seqs[a], seqs[b]) { eprintln!("IVANKA_RG incomparable a={a} b={b} {} {}", span::span(seqs[a]), span::span(seqs[b]));
                 continue;
             }
-            let f = fit::fit(&hist, a, b);
+            let f = fit::fit(&hist, a, b); eprintln!("IVANKA_RG fit a={a} b={b} placed={placed} baseline={baseline} union={} smaller={} novel={} lost={}", f.union, f.smaller, f.novel, f.lost);
             if !fit::accepted(&f, placed, placed, baseline, a == 0) {
                 continue;
             }

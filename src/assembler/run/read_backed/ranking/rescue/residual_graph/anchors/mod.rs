@@ -15,7 +15,14 @@ pub(super) fn unique(p: &[u8]) -> HashMap<&[u8], usize> {
 
 /// A bounded-gap collinear chain on the de novo scaffold, not a reference
 /// alignment. Return only a contiguous interval of the observed graph walk.
-pub(super) fn crop(q: &[u8], p: &[u8], words: &HashMap<&[u8], usize>) -> Option<Vec<u8>> {
+/// Anchors place `q` on `p`; the crop may run on to `extent`, the length of
+/// the scaffold that `p` begins.
+pub(super) fn crop(
+    q: &[u8],
+    p: &[u8],
+    extent: usize,
+    words: &HashMap<&[u8], usize>,
+) -> Option<Vec<u8>> {
     let points: Vec<_> = q
         .windows(15)
         .enumerate()
@@ -23,7 +30,7 @@ pub(super) fn crop(q: &[u8], p: &[u8], words: &HashMap<&[u8], usize>) -> Option<
         .filter_map(|(i, w)| words.get(w).map(|&j| (i, j)))
         .collect();
     let path = chain::longest(&points)?;
-    let (lo, hi) = bounds::interval(&path, p.len(), q.len())?;
+    let (lo, hi) = bounds::interval(&path, p.len(), extent, q.len())?;
     Some(q[lo..hi].to_vec())
 }
 

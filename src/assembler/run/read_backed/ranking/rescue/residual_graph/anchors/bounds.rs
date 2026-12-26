@@ -1,4 +1,9 @@
-pub(super) fn interval(path: &[(usize, usize)], p: usize, q: usize) -> Option<(usize, usize)> {
+pub(super) fn interval(
+    path: &[(usize, usize)],
+    p: usize,
+    extent: usize,
+    q: usize,
+) -> Option<(usize, usize)> {
     let (&(x, y), &(a, b)) = (path.first()?, path.last()?);
     if (b - y + 15) * 100 < p * 85 || (a - x + 15) * 100 < p * 80 {
         return None;
@@ -11,7 +16,7 @@ pub(super) fn interval(path: &[(usize, usize)], p: usize, q: usize) -> Option<(u
         return None;
     }
     let lo = x.saturating_sub(y);
-    let hi = q.min(a + p - b);
+    let hi = q.min(a + extent.max(p) - b);
     let len = hi.checked_sub(lo)?;
-    (len * 5 >= p * 4 && len * 4 <= p * 5).then_some((lo, hi))
+    (len * 5 >= p * 4 && len * 4 <= extent.max(p) * 5).then_some((lo, hi))
 }

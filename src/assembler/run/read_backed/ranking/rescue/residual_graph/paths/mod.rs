@@ -21,12 +21,13 @@ pub(super) fn generate(
         };
         let reverse = rc(&path);
         for &s in scaffolds {
-            // A scaffold that walks on past its own start is placed as one
-            // genome: its first span, without the duplicated stretch.
+            // A scaffold that walks on past its own start is anchored on one
+            // genome, its first span, so the duplicated stretch neither
+            // blurs the anchors nor sets the share a path must cover.
             let scaffold = &seqs[s][..span::span(&seqs[s])];
             let words = anchors::unique(scaffold);
             for q in [&path, &reverse] {
-                let Some(seq) = anchors::crop(q, scaffold, &words) else {
+                let Some(seq) = anchors::crop(q, scaffold, seqs[s].len(), &words) else {
                     continue;
                 };
                 let rev = rc(&seq);

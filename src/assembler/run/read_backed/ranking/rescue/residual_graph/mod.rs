@@ -14,25 +14,17 @@ pub(super) fn recover(
     eligible: &[bool],
     pairs: &[u16],
 ) {
-    let Some((alt, scaffolds)) = admission::choose(seqs, eligible, pairs) else {
-        return;
-    };
-    let Some(graph) = graph::build(reads) else {
-        return;
-    };
+    let Some((alt, scaffolds)) = admission::choose(seqs, eligible, pairs) else { eprintln!("IVANKA_RESIDUAL_DEBUG no_admission"); return; };
+    let Some(graph) = graph::build(reads) else { eprintln!("IVANKA_RESIDUAL_DEBUG no_graph"); return; };
     let candidates = paths::generate(&graph, seqs, alt, &scaffolds);
-    if candidates.is_empty() {
-        return;
-    }
+    if candidates.is_empty() { eprintln!("IVANKA_RESIDUAL_DEBUG alt={alt} no_candidates"); return; }
     drop(graph);
     let mut all: Vec<&[u8]> = seqs.iter().map(Vec::as_slice).collect();
     all.extend(candidates.iter().map(|c| c.seq.as_slice()));
     let mut allowed = eligible.to_vec();
     allowed.resize(all.len(), true);
     let masks = wide_masks(&all, reads, &allowed);
-    let Some((a, b)) = select::choose(&all, &candidates, &masks) else {
-        return;
-    };
+    let Some((a, b)) = select::choose(&all, &candidates, &masks) else { eprintln!("IVANKA_RESIDUAL_DEBUG no_select n={}", candidates.len()); return; };
     let primary = if a == 0 {
         output[0].clone()
     } else {

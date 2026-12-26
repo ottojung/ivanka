@@ -21,6 +21,7 @@ pub(super) fn keep(seqs: &[&[u8]], masks: impl FnOnce() -> Option<Vec<u64>>) -> 
     loop {
         let bits: u64 = (0..n).filter(|&i| keep[i]).map(|i| 1u64 << i).sum();
         let alone = |i: usize| masks.iter().filter(|&&m| m & bits == 1 << i).count();
+        for i in 0..n { eprintln!("IVANKA_DCDBG i={i} len={} open={} alone={} placed={}", seqs[i].len(), words.open(i, &keep), alone(i), placed(i)); }
         let Some(i) = (0..n)
             .filter(|&i| words.open(i, &keep) && alone(i) <= floor)
             .min_by_key(|&i| (alone(i), placed(i), std::cmp::Reverse(i)))

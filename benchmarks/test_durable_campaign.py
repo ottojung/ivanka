@@ -90,16 +90,52 @@ class CampaignTests(unittest.TestCase):
             seal = campaign.real_of_logical(spec, out) / case / "result" / case
             seal.mkdir(parents=True)
             error = {1: "watchdog_failed", 2: "heartbeat_stale"}.get(k, "wall_limit")
-            (seal / "terminal_evidence.json").write_text(json.dumps(
-                {"candidate": {"error": error, "exit_code": None}}))
+            candidate = {"error": error, "exit_code": None}
+            sealed = {"candidate": candidate}
+            if k == 3:  # killed from outside: SIGKILL, no OOM in its own accounting
+                sealed = {"candidate": {
+                    "status": "failed", "exit_code": 137, "score": None,
+                    "error": "FileNotFoundError: timing.json", "peak_sampled_rss_bytes": 400_000_000,
+                    "teardown": {"absence_proof": {"checked_at_utc": "2026-12-25T23:19:56Z"}},
+                    "kernel_accounting": {"status": "complete",
+                                          "resource_profile": {"memory_bytes": 4_000_000_000},
+                                          "cgroup": {"memory.events": "oom 0\noom_kill 0"}}},
+                    "guard": {"peak_rss": 400_000_000, "deadline_utc": 1798243157.0}}
+            (seal / "terminal_evidence.json").write_text(json.dumps(sealed))
             return "terminal", 0, out
 
         with mock.patch.object(campaign, "attempt", fake_attempt):
             campaign.run_lane(self.spec, "repl", set())
-        # Two host interruptions rerun; the candidate's own limit counts.
+        # Three host interruptions rerun; the candidate's own limit counts.
         self.assertEqual((self.lane_dir / "repl" / "d.done").read_text(),
-                         "/workspace/c/repl/d-try3/run\n")
+                         "/workspace/c/repl/d-try4/run\n")
         self.assertFalse(campaign.interrupted(self.spec, "x", "d"))
+
+    def test_fifth_harness_fault_leaves_the_arm_unavailable(self):
+        launched = []
+
+        def fake_attempt(spec, lane, case, plan, k):
+            (self.lane_dir / lane / ("%s-try%d" % (case, k))).mkdir(parents=True)
+            launched.append((case, k))
+            out = "/workspace/c/%s/%s-try%d/run" % (lane, case, k)
+            seal = campaign.real_of_logical(spec, out) / case / "result" / case
+            seal.mkdir(parents=True)
+            (seal / "terminal_evidence.json").write_text(json.dumps(
+                {"candidate": {"error": "watchdog_failed", "exit_code": None}}))
+            return "terminal", 0, out
+
+        with mock.patch.object(campaign, "attempt", fake_attempt):
+            with mock.patch.object(campaign, "GRANT_BOUND", 3):
+                campaign.run_lane(self.spec, "repl", set())
+                # A restart remembers the faults already recorded.
+                (self.lane_dir / "repl" / "d.review").unlink()
+                (self.lane_dir / "repl" / "d.faults").write_text("1\n2\n")
+                campaign.run_lane(self.spec, "repl", set())
+        d = [k for case, k in launched if case == "d"]
+        self.assertEqual(d, [1, 2, 3, 4])
+        self.assertFalse((self.lane_dir / "repl" / "d.done").exists())
+        self.assertIn("infrastructure_unavailable",
+                      (self.lane_dir / "repl" / "d.review").read_text())
 
     def test_waiting_for_capacity_never_uses_up_tries(self):
         n = []

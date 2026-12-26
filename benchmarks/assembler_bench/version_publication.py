@@ -17,6 +17,7 @@ import stat
 import subprocess
 import tempfile
 
+from benchmarks.harness_fault import external_kill
 from . import run_storage
 from .public_metrics import CATALOG
 from .public_case_metrics import synthetic
@@ -620,7 +621,13 @@ INFRASTRUCTURE_INTERRUPTIONS = frozenset({
 
 
 def infrastructure_interruption(arm, guard):
-    """A sealed guard teardown not caused by the candidate; never published."""
+    """A run the host, not the candidate, ended; never published.
+
+    Either a sealed guard teardown, or a container killed from outside
+    (SIGKILL with no out-of-memory kill in its own kernel accounting).
+    """
+    if external_kill(arm, guard):
+        return True
     return (arm.get("status") == "failed"
             and arm.get("error") in INFRASTRUCTURE_INTERRUPTIONS
             and (guard or {}).get("status") == "fail_closed"

@@ -525,15 +525,20 @@ def interrupted(spec, out, case):
     """Whether a calibration row's terminal attempt was a host interruption.
 
     Ordinary rows learn this from the collector (it publishes nothing for
-    one); a calibration row's sealed terminal evidence says it directly.
-    Intent 025 reruns such an attempt on the same terms.
+    one); a calibration row's sealed terminal evidence says it directly: a
+    guard teardown, or a container killed from outside with no out-of-memory
+    kill in its own kernel accounting. Intent 025 reruns such an attempt on
+    the same terms.
     """
     try:
         path = real_of_logical(spec, out) / case / "result" / case / "terminal_evidence.json"
-        candidate = json.loads(path.read_text()).get("candidate") or {}
+        sealed = json.loads(path.read_text())
+        candidate, guard = sealed.get("candidate") or {}, sealed.get("guard") or {}
     except (OSError, ValueError, AttributeError):
         return False
-    return candidate.get("error") in INTERRUPTIONS and candidate.get("exit_code") is None
+    from benchmarks.harness_fault import external_kill
+    return ((candidate.get("error") in INTERRUPTIONS and candidate.get("exit_code") is None)
+            or external_kill(candidate, guard))
 
 
 def published(spec, out):
@@ -612,6 +617,28 @@ def done_elsewhere(spec):
     return {tuple(l.split("\t")[:2]) for l in path.read_text().splitlines() if l.strip()}
 
 
+GRANT_BOUND = 5  # intent 025 rule 5: at most five grants per arm
+
+
+def harness_fault(base, case, n):
+    """Record a launched grant that ended in a harness fault; True at the bound.
+
+    The record (one try number per line) outlives restarts. At the fifth the
+    row stops for review as infrastructure_unavailable: no later grant may
+    count in its place.
+    """
+    record = base / (case + ".faults")
+    with record.open("a") as handle:
+        handle.write("%d\n" % n)
+    faults = len(set(record.read_text().split()))
+    if faults < GRANT_BOUND:
+        return False
+    (base / (case + ".review")).write_text(
+        "infrastructure_unavailable: %d grants ended in harness faults (intent 025 rule 5)\n"
+        % faults)
+    return True
+
+
 def run_lane(spec, lane, skip):
     base = real(spec, spec["root"]) / lane
     base.mkdir(parents=True, exist_ok=True)
@@ -642,6 +669,8 @@ def run_lane(spec, lane, skip):
                 continue
             if state == "terminal":
                 if plan_sha and interrupted(spec, out, case):
+                    if harness_fault(base, case, n):
+                        break
                     log(spec, "%s %s interrupted try%d by the host, retrying" % (lane, case, n))
                     time.sleep(WAIT)
                     continue
@@ -655,6 +684,8 @@ def run_lane(spec, lane, skip):
                     log(spec, "%s %s done try%d: %s" % (lane, case, n, detail))
                     break
                 if kind == "nothing":  # a guard teardown: an infrastructure interruption
+                    if harness_fault(base, case, n):
+                        break
                     log(spec, "%s %s interrupted try%d, retrying" % (lane, case, n))
                     time.sleep(WAIT)
                     continue

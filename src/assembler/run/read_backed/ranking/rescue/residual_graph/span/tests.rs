@@ -34,6 +34,18 @@ fn a_walk_past_its_own_start_spans_one_genome() {
 }
 
 #[test]
+fn a_complete_genome_keeps_both_copies_of_its_terminal_repeat() {
+    let g = genome(9100, 3);
+    let mut full = g.clone();
+    full.extend_from_slice(&g[..600]);
+    assert_eq!(span(&full), full.len());
+    // Another strain's copy past its own repeat is cut where it differs.
+    let mut walked = full.clone();
+    walked.extend_from_slice(&diverged(&g[600..3000], 25));
+    assert!(span(&walked).abs_diff(full.len()) <= 100);
+}
+
+#[test]
 fn homologous_copies_in_tandem_keep_their_length() {
     let g = genome(9600, 7);
     let mut both = g.clone();

@@ -2,8 +2,9 @@
 //! terminal repeat that joins both ends of HIV makes the graph a cycle) is one
 //! genome long, whatever its raw length. The stretch past the start may come
 //! from another strain, so it is found by words shared at one offset rather
-//! than by an exact repeat. The rescue measures every path cut to that span,
-//! so neither strain carries the other's end.
+//! than by an exact repeat. The rescue measures every path cut where its
+//! read-on stops repeating its own start, so neither strain carries the
+//! other's end, and a complete genome keeps both copies of its repeat.
 
 use super::{masks, Reads};
 use std::collections::HashMap;
@@ -20,28 +21,31 @@ pub(super) fn span(seq: &[u8]) -> usize {
     for j in MIN_PERIOD..(seq.len() + 1).saturating_sub(WORD) {
         at.entry(&seq[j..j + WORD]).or_default().push(j);
     }
-    let mut bands: HashMap<usize, usize> = HashMap::new();
+    let mut offsets: HashMap<usize, usize> = HashMap::new();
     for i in 0..HEAD.min((seq.len() + 1).saturating_sub(WORD)) {
         for &j in at.get(&seq[i..i + WORD]).into_iter().flatten().take(4) {
-            *bands.entry((j - i) / BAND).or_default() += 1;
+            *offsets.entry(j - i).or_default() += 1;
         }
     }
-    let best = bands
+    let mut bands: HashMap<usize, usize> = HashMap::new();
+    for (&d, &n) in &offsets {
+        *bands.entry(d / BAND).or_default() += n;
+    }
+    let Some((band, _)) = bands
         .into_iter()
-        .max_by_key(|&(band, n)| (n, std::cmp::Reverse(band)));
-    match best {
-        // Two homologous strains side by side read on by a whole genome; a
-        // walk past the start reads on by less than half of one.
-        Some((band, n)) if n >= MIN_SHARED => {
-            let period = band * BAND + BAND / 2;
-            if (seq.len() - period.min(seq.len())) * 2 <= period {
-                period
-            } else {
-                seq.len()
-            }
-        }
-        _ => seq.len(),
+        .filter(|&(_, n)| n >= MIN_SHARED)
+        .max_by_key(|&(band, n)| (n, std::cmp::Reverse(band)))
+    else {
+        return seq.len();
+    };
+    let period = (band * BAND..(band + 1) * BAND)
+        .max_by_key(|d| (offsets.get(d).copied().unwrap_or(0), std::cmp::Reverse(*d)))
+        .unwrap_or(band * BAND);
+    // Two homologous strains side by side read on by a whole genome.
+    if period >= seq.len() || (seq.len() - period) * 2 > period {
+        return seq.len();
     }
+    period + repeat::matching(&seq[period..], seq, BAND)
 }
 
 /// Every path cut to one cycle, with its pair evidence, or `None` when no
@@ -56,10 +60,7 @@ pub(super) fn cut(
     Some((cut, pairs))
 }
 
-fn cycles(seqs: &[Vec<u8>]) -> Option<Vec<Vec<u8>>> {
-    let cut: Vec<_> = seqs.iter().map(|s| s[..span(s)].to_vec()).collect();
-    (cut != seqs).then_some(cut)
-}
-
+mod repeat;
+use repeat::cycles;
 #[cfg(test)]
 mod tests;

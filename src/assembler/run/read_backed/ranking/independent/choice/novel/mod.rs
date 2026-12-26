@@ -11,7 +11,7 @@ use candidates::ranked;
 /// Minimum original pairs that place on a path and not on the primary.
 const MIN_SUPPORT: usize = 100;
 /// Maximum number of collected novel paths.
-const MAX_NOVEL: usize = 5;
+const MAX_NOVEL: usize = 3;
 
 /// Novel paths join the output only when the append experiment is built in.
 ///

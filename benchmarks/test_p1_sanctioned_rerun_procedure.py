@@ -91,24 +91,52 @@ class ProcedureRerunTests(unittest.TestCase):
             self.fx.issue(self.authorization([self.fx.first, third, second],
                                              kept_roots={str(stopped): pin}))
 
+    def proof(self, prior, **fields):
+        base = {"case": self.fx.case, "rival": self.fx.rival["tool"],
+                "prior_grants": [{"id": p.stem, "sha256": retry.file_sha256(p)} for p in prior]}
+        base.update(fields)
+        return base
+
     def test_success_after_a_never_measured_reissue_runs_once(self):
         # The first grant's root is gone and it never measured; a reissue said so
         # in its own sealed proof and then measured the counted success, whose
         # root is gone too. That is one lost outcome, so one more run is allowed.
         self.publish([self.item("success")])
-        never = {"schema": "proof", "unpublished": [], "prior_grants": [
-            {"id": self.fx.first.stem, "sha256": retry.file_sha256(self.fx.first)}]}
+        never = self.proof([self.fx.first], schema=retry.NEVER_PROOF_SCHEMA,
+                           unpublished={"identity": self.fx.image}, interrupted=[])
         second = self.fx.write_grant("reissued", self.fx.root/"gone-2"/"result",
                                      sanctioned_retry=never)
         proof = self.fx.issue(self.authorization([self.fx.first, second]))
         self.assertEqual(proof["reason"], "evidence_lost")
-        # After that rerun, its proof says evidence lost: no further one.
-        lost = {"schema": "proof", "reason": "evidence_lost", "prior_grants": [
-            {"id": p.stem, "sha256": retry.file_sha256(p)} for p in (self.fx.first, second)]}
+        # After that rerun, its proof says evidence lost: no further one, even
+        # with a later record that claims the earlier grants never measured.
+        lost = self.proof([self.fx.first, second], schema=retry.PROCEDURE_PROOF_SCHEMA,
+                          reason="evidence_lost")
         third = self.fx.write_grant("lost-again", self.fx.root/"gone-3"/"result",
                                     sanctioned_retry=lost)
         with self.assertRaisesRegex(ValueError, "evidence lost once"):
             self.fx.issue(self.authorization([self.fx.first, second, third]))
+        forged = self.proof([self.fx.first, second, third], schema=retry.NEVER_PROOF_SCHEMA,
+                            unpublished={"identity": self.fx.image})
+        fourth = self.fx.write_grant("forged", self.fx.root/"gone-4"/"result",
+                                     sanctioned_retry=forged)
+        with self.assertRaisesRegex(ValueError, "evidence lost once"):
+            self.fx.issue(self.authorization([self.fx.first, second, third, fourth]))
+
+    def test_never_measured_proof_must_bind_this_arm_and_its_grants(self):
+        self.publish([self.item("success")])
+        wrong = [self.proof([self.fx.first], schema=retry.NEVER_PROOF_SCHEMA,
+                            unpublished={}, case="other-case"),
+                 self.proof([self.fx.first], schema="loose", unpublished={}),
+                 dict(self.proof([self.fx.first], schema=retry.NEVER_PROOF_SCHEMA, unpublished={}),
+                      prior_grants=[{"id": self.fx.first.stem, "sha256": "0" * 64}])]
+        for i, never in enumerate(wrong):
+            with self.subTest(i=i):
+                second = self.fx.write_grant("w%d" % i, self.fx.root/("w-%d" % i)/"result",
+                                             sanctioned_retry=never)
+                with self.assertRaisesRegex(ValueError, "evidence lost once"):
+                    self.fx.issue(self.authorization([self.fx.first, second]))
+                second.unlink()
 
     # -- standing outcomes and bounds ----------------------------------------
     def test_assembler_failure_and_measured_outcome_stand(self):

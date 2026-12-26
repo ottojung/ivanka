@@ -1,11 +1,12 @@
 //! Last-resort residual path discovery, using only original read edges and
 //! homologous intervals of independently assembled paths. Never use truth.
-use super::{encode, rc, support, wide_masks, Entry, Reads};
+use super::{encode, masks, rc, support, wide_masks, Entry, Reads};
 mod admission;
 mod anchors;
 mod graph;
 mod paths;
 mod select;
+mod span;
 
 pub(super) fn recover(
     output: &mut Vec<Entry>,
@@ -14,6 +15,8 @@ pub(super) fn recover(
     eligible: &[bool],
     pairs: &[u16],
 ) {
+    let (seqs, pairs) =
+        &span::cut(seqs, reads, eligible).unwrap_or_else(|| (seqs.to_vec(), pairs.to_vec()));
     let Some((alt, scaffolds)) = admission::choose(seqs, eligible, pairs) else {
         return;
     };
@@ -33,7 +36,7 @@ pub(super) fn recover(
     let Some((a, b)) = select::choose(&all, &candidates, &masks) else {
         return;
     };
-    let primary = if a == 0 {
+    let primary = if a == 0 && seqs[0] == output[0].1 {
         output[0].clone()
     } else {
         (

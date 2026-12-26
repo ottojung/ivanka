@@ -22,7 +22,9 @@ pub(super) fn accepted(
     baseline: usize,
     retain: bool,
 ) -> bool {
-    f.union * 100 >= placed * 90
+    // The two strains a rescue rebuilds need not explain minority strains:
+    // in a 65/25/8/2 mixture they carry at most 90% of the pairs.
+    f.union * 100 >= placed * 85
         && f.smaller * 100 >= total * 10
         && support::novel(f, total, baseline, retain)
 }

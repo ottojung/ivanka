@@ -1,4 +1,5 @@
-use super::{span, ReadHits, K};
+use super::run::Run;
+use super::{cross, ReadHits, K};
 
 /// Two read counts are comparable when the lower is at least a quarter of
 /// the higher. This is the floor the SNV audit already applies
@@ -33,22 +34,26 @@ pub(super) fn comparable(support: usize, prior: usize) -> bool {
 ///   error flank sits far below it, and so does a later-ranked minority
 ///   strain under about a quarter of the body's strain, which "new" alone
 ///   cannot exclude;
-/// - reads must cross the join itself (see `span`): every 31-mer across a
-///   chimeric join is in the reads, since extension made it from them.
+/// - reads must cross the join and every other edge between new and kept
+///   31-mers in the run (see `cross`): every 31-mer across a chimeric join
+///   is in the reads, since extension made it from them.
 ///
 /// Depth tapers over the last read length of a molecule, so a true end
 /// whose run sits mostly in that taper can fail the run test; the swap is
 /// then not made and the clipped copy stays, which is the old behaviour.
-pub(super) fn supported(seq: &[u8], (first, last): (usize, usize), reads: &dyn ReadHits) -> bool {
+pub(super) fn supported(seq: &[u8], run: &Run, reads: &dyn ReadHits) -> bool {
     let profile: Vec<u32> = seq.windows(K).map(|w| reads.hits(w).len() as u32).collect();
-    let run = median(&profile[first..=last]) as usize;
-    let (body, join) = if first == 0 {
-        (&profile[last + 1..], last + 1)
+    let depth = median(&profile[run.first..=run.last]) as usize;
+    // The body's points for `cross` start past the join, which lies before
+    // base `last + 1` for a run at the start and `first + K - 1` at the end.
+    let (body, points) = if run.first == 0 {
+        (&profile[run.last + 1..], run.last + 2..seq.len() + 1)
     } else {
-        (&profile[..first], first + K - 1)
+        (&profile[..run.first], 0..run.first + K - 1)
     };
     let body = median(body) as usize;
-    body >= FLOOR && run * QUARTER >= body && span::crossed(seq, join, first == 0, reads)
+    let hits = profile.iter().map(|&h| h as usize).sum();
+    body >= FLOOR && depth * QUARTER >= body && cross::crossed(seq, &run.edges, points, hits, reads)
 }
 
 pub(super) fn median(values: &[u32]) -> u32 {

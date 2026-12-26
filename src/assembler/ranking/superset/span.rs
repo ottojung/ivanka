@@ -1,4 +1,3 @@
-use super::evidence::{median, QUARTER};
 use super::{HashSet, ReadHits, K};
 
 /// Bases a read must match exactly on each side of the join to count as
@@ -13,36 +12,18 @@ use super::{HashSet, ReadHits, K};
 /// this margin can rule out.
 pub(super) const MARGIN: usize = 2 * K;
 
-/// Least reads that must cross the join, however thin the body: one or two
-/// could be a single chimeric molecule or its PCR copies.
-const MIN_READS: u32 = 3;
-
-/// Whether enough reads cross the join point `join` (the first base of the
-/// new run's side for a run at the end, the first body base for a run at
-/// the start): at least `MIN_READS`, and a quarter of the body's median
-/// count of reads crossing its own points by the same margin. Single reads
-/// are used: the index keeps no mate pairing or insert size.
-pub(super) fn crossed(seq: &[u8], join: usize, body_after: bool, reads: &dyn ReadHits) -> bool {
-    let spans = spans(seq, reads);
-    let body = if body_after {
-        &spans[join + 1..]
-    } else {
-        &spans[..join]
-    };
-    let here = spans[join];
-    here >= MIN_READS && here as usize * QUARTER >= median(body) as usize
-}
-
-/// For each point x (before base x) of `seq`, the reads that match it
-/// base for base from x - `MARGIN` to x + `MARGIN`. Each read placement,
-/// found through any of its indexed windows, is extended both ways from
-/// that window as far as it matches.
-fn spans(seq: &[u8], reads: &dyn ReadHits) -> Vec<u32> {
+/// For each point x (before base x) of `seq`, the sampled reads that match
+/// it base for base from x - `MARGIN` to x + `MARGIN`, and how many read
+/// placements were examined. Each placement, found through any of its
+/// indexed windows, is extended both ways from that window as far as it
+/// matches.
+pub(super) fn spans(seq: &[u8], stride: u64, reads: &dyn ReadHits) -> (Vec<u32>, usize) {
     let mut seen = HashSet::new();
     let mut delta = vec![0i64; seq.len() + 2];
     for w in 0..=seq.len() - K {
         for (id, pos) in reads.hits(&seq[w..w + K]) {
-            if seen.insert((id, w as isize - pos as isize)) {
+            let sampled = (u64::from(id).wrapping_mul(0x9E37_79B9_7F4A_7C15) >> 32) % stride == 0;
+            if sampled && seen.insert((id, w as isize - pos as isize)) {
                 let (read, pos) = (reads.read(id), pos as usize);
                 let left = seq[..w].iter().rev().zip(read[..pos].iter().rev());
                 let right = seq[w..].iter().zip(&read[pos..]);
@@ -55,13 +36,14 @@ fn spans(seq: &[u8], reads: &dyn ReadHits) -> Vec<u32> {
         }
     }
     let mut count = 0i64;
-    delta[..=seq.len()]
+    let spans = delta[..=seq.len()]
         .iter()
         .map(|d| {
             count += d;
             count as u32
         })
-        .collect()
+        .collect();
+    (spans, seen.len())
 }
 
 fn same<'a>(pairs: impl Iterator<Item = (&'a u8, &'a u8)>) -> usize {

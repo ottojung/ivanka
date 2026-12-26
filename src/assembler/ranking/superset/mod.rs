@@ -1,6 +1,7 @@
 #[cfg(test)]
 use super::{encode, select_with_read_depth, FastMap};
 use super::{rolling_canonical_kmers, HashSet, ReadHits, K};
+mod cross;
 mod evidence;
 mod run;
 mod span;
@@ -44,7 +45,7 @@ impl Kept {
         let Some(prior) = covered.iter().map(|&j| self.support[j]).max() else {
             return 0;
         };
-        if !evidence::comparable(support, prior) || !evidence::supported(seq, end, reads) {
+        if !evidence::comparable(support, prior) || !evidence::supported(seq, &end, reads) {
             return 0;
         }
         // The slot keeps the strongest support of the walks it now stands

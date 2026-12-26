@@ -22,7 +22,7 @@ pub(super) fn crop(q: &[u8], p: &[u8], words: &HashMap<&[u8], usize>) -> Option<
         .step_by(5)
         .filter_map(|(i, w)| words.get(w).map(|&j| (i, j)))
         .collect();
-    let path = chain::longest(&points)?;
+    let path = chain::longest(&points)?; let (f, l) = (path[0], path[path.len()-1]); eprintln!("IVANKA_RG crop points={} chain={} q={}..{} of {} p={}..{} of {}", points.len(), path.len(), f.0, l.0, q.len(), f.1, l.1, p.len());
     let (lo, hi) = bounds::interval(&path, p.len(), q.len())?;
     Some(q[lo..hi].to_vec())
 }

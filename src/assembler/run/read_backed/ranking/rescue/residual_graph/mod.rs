@@ -17,14 +17,14 @@ pub(super) fn recover(
 ) {
     let (seqs, pairs) =
         &span::cut(seqs, reads, eligible).unwrap_or_else(|| (seqs.to_vec(), pairs.to_vec()));
-    let Some((alt, scaffolds)) = admission::choose(seqs, eligible, pairs) else {
+    let Some((alt, scaffolds)) = admission::choose(seqs, eligible, pairs) else { eprintln!("IVANKA_RG stop=admission lens={:?}", seqs.iter().map(Vec::len).collect::<Vec<_>>());
         return;
     };
     let Some(graph) = graph::build(reads) else {
         return;
     };
     let candidates = paths::generate(&graph, seqs, alt, &scaffolds);
-    if candidates.is_empty() {
+    if candidates.is_empty() { eprintln!("IVANKA_RG stop=paths alt={alt} scaffolds={scaffolds:?} lens={:?}", seqs.iter().map(Vec::len).collect::<Vec<_>>());
         return;
     }
     drop(graph);

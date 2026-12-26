@@ -1,4 +1,4 @@
-use super::{canonical_kmer, rolling_canonical_kmers, FastMap, Kept};
+use super::{encode, FastMap, Kept, ReadHits, K};
 
 pub(super) fn dna(mut x: u64, len: usize) -> Vec<u8> {
     (0..len)
@@ -11,20 +11,45 @@ pub(super) fn dna(mut x: u64, len: usize) -> Vec<u8> {
         .collect()
 }
 
-pub(super) type Depth = Box<dyn Fn(&[u8]) -> u32>;
+/// Reads indexed as production indexes them: every twelfth window of each
+/// read and its last window.
+#[derive(Default)]
+pub(super) struct Mock {
+    seqs: Vec<Vec<u8>>,
+    index: FastMap<u64, Vec<(u32, u16)>>,
+}
 
-/// Read depth of a window: every 31-mer of each sequence at its count,
-/// either strand, later parts overriding earlier ones; absent windows 0.
-pub(super) fn depth(parts: &[(&[u8], u32)]) -> Depth {
-    let mut reads = FastMap::default();
-    for &(seq, n) in parts {
-        reads.extend(rolling_canonical_kmers(seq).map(|k| (k, n)));
+const READ: usize = 150;
+
+/// 150-base reads tiling each molecule from end to end, one starting every
+/// `step` bases (coverage 150 / `step`, indexed depth about 13.5 / `step`
+/// when `step` shares no factor with 12).
+pub(super) fn reads(molecules: &[(&[u8], usize)]) -> Mock {
+    let mut mock = Mock::default();
+    for &(molecule, step) in molecules {
+        let last = molecule.len() - READ;
+        let starts = (0..last).step_by(step).chain([last]);
+        for read in starts.map(|s| molecule[s..s + READ].to_vec()) {
+            let id = mock.seqs.len() as u32;
+            for pos in (0..READ - K).step_by(12).chain([READ - K]) {
+                let key = encode(&read[pos..pos + K]).unwrap();
+                mock.index.entry(key).or_default().push((id, pos as u16));
+            }
+            mock.seqs.push(read);
+        }
     }
-    Box::new(move |word| {
-        canonical_kmer(word)
-            .and_then(|k| reads.get(&k).copied())
-            .unwrap_or(0)
-    })
+    mock
+}
+
+impl ReadHits for Mock {
+    fn hits(&self, word: &[u8]) -> Vec<(u32, u16)> {
+        let key = encode(word).unwrap();
+        self.index.get(&key).cloned().unwrap_or_default()
+    }
+
+    fn read(&self, id: u32) -> &[u8] {
+        &self.seqs[id as usize]
+    }
 }
 
 pub(super) fn kept(contigs: &[(&[u8], usize)]) -> Kept {

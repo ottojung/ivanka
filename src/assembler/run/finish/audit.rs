@@ -19,7 +19,7 @@ pub(super) fn write(
     Ok(())
 }
 
-use super::{encode, select_with_read_depth, Reads};
+use super::{select_with_read_depth, Reads};
 
 /// Pre-selection phase split with aligned support counts (see finish.rs).
 pub(super) fn phase_split(
@@ -42,20 +42,13 @@ pub(super) fn select(
     // Hamming-1 neighbour has no audit channel and a true haplotype would be
     // lost. The ordinary FASTA stays separate from that unphased evidence.
     // That map is released after extension unless the audit is on, so the
-    // read depth a swap needs comes from the read index instead: indexed
-    // occurrences of one 31-mer window (every twelfth read window is
-    // indexed), zero across a junction no read spans.
-    let depth = |word: &[u8]| {
-        encode(word)
-            .and_then(|key| reads.index.get(&key))
-            .map_or(0, |hits| hits.len() as u32)
-    };
+    // read evidence a swap needs comes from the read index instead.
     select_with_read_depth(
         contigs,
         supporting_counts,
         max,
         protected_seed_count,
         &reads.seed_counts.counts,
-        &depth,
+        reads,
     )
 }

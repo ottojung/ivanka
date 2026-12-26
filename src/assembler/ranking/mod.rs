@@ -1,5 +1,5 @@
 use super::ranking_score::{ranked_candidates, supported_snv_alternative};
-use super::reads::{encode, rolling_canonical_kmers, FastMap, K};
+use super::reads::{encode, rolling_canonical_kmers, FastMap, ReadHits, K};
 use std::collections::HashSet;
 mod evaluation;
 mod kmer;
@@ -22,8 +22,8 @@ pub(super) fn select_supported_contigs(
 ) -> Vec<Vec<u8>> {
     select_supported_contigs_with_kmers(seqs, counts, n, protected, &FastMap::default()).0
 }
-// Test-only selection without read depth, so no kept contig is ever
-// replaced by a longer copy (see superset).
+// Test-only selection without reads, so no kept contig is ever replaced
+// by a longer copy (see superset).
 #[cfg(test)]
 pub(super) fn select_supported_contigs_with_kmers(
     seqs: Vec<Vec<u8>>,
@@ -32,5 +32,5 @@ pub(super) fn select_supported_contigs_with_kmers(
     protected: usize,
     sampled: &FastMap<u64, u32>,
 ) -> ContigSelection {
-    select_with_read_depth(seqs, counts, n, protected, sampled, &|_| 0)
+    select_with_read_depth(seqs, counts, n, protected, sampled, &())
 }

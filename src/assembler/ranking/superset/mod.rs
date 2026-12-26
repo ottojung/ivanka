@@ -1,8 +1,9 @@
 #[cfg(test)]
-use super::{canonical_kmer, select_with_read_depth, FastMap};
-use super::{rolling_canonical_kmers, HashSet, K};
+use super::{encode, select_with_read_depth, FastMap};
+use super::{rolling_canonical_kmers, HashSet, ReadHits, K};
 mod evidence;
 mod run;
+mod span;
 mod swap;
 
 /// The contigs selection has kept so far, in rank order, with what a swap
@@ -24,14 +25,9 @@ impl Kept {
     /// for example). Such a run looks exactly like a chimeric or
     /// contaminant flank, so it must also show the body's read evidence
     /// (see `evidence`). The candidate then takes the first such contig's
-    /// slot and the others, now wholly inside it, are dropped: the contig
-    /// count never grows. Returns how many kept contigs it replaced.
-    pub(super) fn absorb(
-        &mut self,
-        seq: &[u8],
-        support: usize,
-        depth: &dyn Fn(&[u8]) -> u32,
-    ) -> usize {
+    /// slot and the others, whose 31-mers it all holds, are dropped: the
+    /// contig count never grows. Returns how many kept contigs it replaced.
+    pub(super) fn absorb(&mut self, seq: &[u8], support: usize, reads: &dyn ReadHits) -> usize {
         let kmers: Vec<u64> = rolling_canonical_kmers(seq).collect();
         // Every window must be a 31-mer so that k-mer indices are positions.
         if kmers.len() + K != seq.len() + 1 {
@@ -48,7 +44,7 @@ impl Kept {
         let Some(prior) = covered.iter().map(|&j| self.support[j]).max() else {
             return 0;
         };
-        if !evidence::comparable(support, prior) || !evidence::supported(seq, end, depth) {
+        if !evidence::comparable(support, prior) || !evidence::supported(seq, end, reads) {
             return 0;
         }
         // The slot keeps the strongest support of the walks it now stands
@@ -67,3 +63,5 @@ mod fixtures;
 mod tests;
 #[cfg(test)]
 mod tests_guard;
+#[cfg(test)]
+mod tests_span;

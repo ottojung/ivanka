@@ -1,8 +1,10 @@
 use super::dna::{base, encode, FastMap, INDEX_STEP, K};
-use super::types::Hit;
+use super::types::{Hit, Reads};
 mod compact;
+mod hits;
 pub(super) use compact::build_index;
 pub(crate) use compact::ReadIndex;
+pub(crate) use hits::ReadHits;
 #[cfg(test)]
 use std::collections::HashMap;
 

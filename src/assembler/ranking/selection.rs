@@ -1,4 +1,4 @@
-use super::{ranked_candidates, FastMap};
+use super::{ranked_candidates, FastMap, ReadHits};
 /// Prioritize read evidence and k-mer novelty with a protected seed prefix.
 /// Redundant local SNV alternatives are withheld from the ordinary contigs
 /// and may be reported separately as explicitly unphased observations.
@@ -8,7 +8,7 @@ pub(crate) fn select_with_read_depth(
     n: usize,
     protected: usize,
     sampled: &FastMap<u64, u32>,
-    depth: &dyn Fn(&[u8]) -> u32,
+    reads: &dyn ReadHits,
 ) -> super::ContigSelection {
     let candidates = ranked_candidates(seqs, counts, n, protected);
     // Use read support to prioritize assemblies and k-mer novelty to avoid
@@ -33,7 +33,7 @@ pub(crate) fn select_with_read_depth(
         if redundant {
             // The same path with a read-supported end the kept copies lack
             // replaces them; each replaced copy counts as a duplicate.
-            let replaced = kept.absorb(&seq, support, depth);
+            let replaced = kept.absorb(&seq, support, reads);
             if replaced > 0 {
                 duplicates += replaced;
                 continue;

@@ -9,7 +9,9 @@ impl Kept {
     }
 
     /// Put `seq` in the slot of the first covered contig, with `support`,
-    /// and drop the other covered contigs, which lie wholly inside it.
+    /// and drop the other covered contigs. Their 31-mer sets lie inside the
+    /// candidate's; that compares sets, not positions, so a dropped contig
+    /// need not be a substring of `seq`.
     pub(super) fn take(
         &mut self,
         covered: &[usize],

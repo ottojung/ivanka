@@ -42,3 +42,9 @@ pub(super) fn write(
     output::write(path, &selected)?;
     Ok(selected.len())
 }
+
+/// One placement mask per distinct original pair (bit `i`: placed exactly
+/// on contig `i`), or `None` past the 64 contigs one mask holds.
+pub(super) fn placed_masks(contigs: &[&[u8]], reads: &Reads) -> Option<Vec<u64>> {
+    (contigs.len() <= 64).then(|| ranking::wide_masks(contigs, reads, &vec![true; contigs.len()]))
+}

@@ -6,6 +6,8 @@
 //! output is consulted.
 mod band;
 mod bridge;
+mod contained;
+pub(super) use contained::drop as drop_contained;
 mod detect;
 mod fasta;
 mod pair;
@@ -18,7 +20,7 @@ mod pair_tests;
 mod split_tests;
 #[cfg(all(test, feature = "tandem-homolog-split-experiment"))]
 mod tests;
-use super::{encode, rc, rolling_canonical_kmers, FastMap, Reads, K};
+use super::{encode, rc, read_backed, rolling_canonical_kmers, FastMap, Reads, K};
 
 /// Rewrite the FASTA at `path`; return the number of contigs it now holds.
 pub(super) fn split(

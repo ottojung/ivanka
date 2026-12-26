@@ -3,6 +3,7 @@ mod rescue;
 use super::scoring::Statistics;
 use super::{encode, index, rc, rolling_canonical_kmers, scoring, Entry, Reads, K};
 pub(super) use independent::append as append_independent;
+pub(super) use independent::wide_masks;
 pub(super) use rescue::recover;
 use std::cmp::Ordering;
 

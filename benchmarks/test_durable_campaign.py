@@ -111,6 +111,32 @@ class CampaignTests(unittest.TestCase):
                          "/workspace/c/repl/d-try4/run\n")
         self.assertFalse(campaign.interrupted(self.spec, "x", "d"))
 
+    def test_fifth_harness_fault_leaves_the_arm_unavailable(self):
+        launched = []
+
+        def fake_attempt(spec, lane, case, plan, k):
+            (self.lane_dir / lane / ("%s-try%d" % (case, k))).mkdir(parents=True)
+            launched.append((case, k))
+            out = "/workspace/c/%s/%s-try%d/run" % (lane, case, k)
+            seal = campaign.real_of_logical(spec, out) / case / "result" / case
+            seal.mkdir(parents=True)
+            (seal / "terminal_evidence.json").write_text(json.dumps(
+                {"candidate": {"error": "watchdog_failed", "exit_code": None}}))
+            return "terminal", 0, out
+
+        with mock.patch.object(campaign, "attempt", fake_attempt):
+            with mock.patch.object(campaign, "GRANT_BOUND", 3):
+                campaign.run_lane(self.spec, "repl", set())
+                # A restart remembers the faults already recorded.
+                (self.lane_dir / "repl" / "d.review").unlink()
+                (self.lane_dir / "repl" / "d.faults").write_text("1\n2\n")
+                campaign.run_lane(self.spec, "repl", set())
+        d = [k for case, k in launched if case == "d"]
+        self.assertEqual(d, [1, 2, 3, 4])
+        self.assertFalse((self.lane_dir / "repl" / "d.done").exists())
+        self.assertIn("infrastructure_unavailable",
+                      (self.lane_dir / "repl" / "d.review").read_text())
+
     def test_waiting_for_capacity_never_uses_up_tries(self):
         n = []
 

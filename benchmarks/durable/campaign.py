@@ -617,6 +617,28 @@ def done_elsewhere(spec):
     return {tuple(l.split("\t")[:2]) for l in path.read_text().splitlines() if l.strip()}
 
 
+GRANT_BOUND = 5  # intent 025 rule 5: at most five grants per arm
+
+
+def harness_fault(base, case, n):
+    """Record a launched grant that ended in a harness fault; True at the bound.
+
+    The record (one try number per line) outlives restarts. At the fifth the
+    row stops for review as infrastructure_unavailable: no later grant may
+    count in its place.
+    """
+    record = base / (case + ".faults")
+    with record.open("a") as handle:
+        handle.write("%d\n" % n)
+    faults = len(set(record.read_text().split()))
+    if faults < GRANT_BOUND:
+        return False
+    (base / (case + ".review")).write_text(
+        "infrastructure_unavailable: %d grants ended in harness faults (intent 025 rule 5)\n"
+        % faults)
+    return True
+
+
 def run_lane(spec, lane, skip):
     base = real(spec, spec["root"]) / lane
     base.mkdir(parents=True, exist_ok=True)
@@ -647,6 +669,8 @@ def run_lane(spec, lane, skip):
                 continue
             if state == "terminal":
                 if plan_sha and interrupted(spec, out, case):
+                    if harness_fault(base, case, n):
+                        break
                     log(spec, "%s %s interrupted try%d by the host, retrying" % (lane, case, n))
                     time.sleep(WAIT)
                     continue
@@ -660,6 +684,8 @@ def run_lane(spec, lane, skip):
                     log(spec, "%s %s done try%d: %s" % (lane, case, n, detail))
                     break
                 if kind == "nothing":  # a guard teardown: an infrastructure interruption
+                    if harness_fault(base, case, n):
+                        break
                     log(spec, "%s %s interrupted try%d, retrying" % (lane, case, n))
                     time.sleep(WAIT)
                     continue

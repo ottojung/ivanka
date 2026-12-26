@@ -42,3 +42,15 @@ pub(super) fn write(
     output::write(path, &selected)?;
     Ok(selected.len())
 }
+
+/// Distinct original pairs placed exactly on each contig, or `None` past
+/// the 64 contigs one placement mask holds.
+pub(super) fn placed_pairs(contigs: &[&[u8]], reads: &Reads) -> Option<Vec<usize>> {
+    let masks = (contigs.len() <= 64)
+        .then(|| ranking::wide_masks(contigs, reads, &vec![true; contigs.len()]))?;
+    Some(
+        (0..contigs.len())
+            .map(|i| masks.iter().filter(|&&m| m >> i & 1 == 1).count())
+            .collect(),
+    )
+}

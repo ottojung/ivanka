@@ -1,5 +1,5 @@
 use super::{
-    append_preserving_diversity, canonical_kmer, encode, native_fragments, rc,
+    append_preserving_diversity, canonical_kmer, encode, native_fragments, rc, read_backed,
     rolling_canonical_kmers, select_with_read_depth, write_results, write_snv_audit, FastMap,
     Reads, K,
 };

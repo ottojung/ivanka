@@ -19,7 +19,7 @@ mod pair_tests;
 mod split_tests;
 #[cfg(all(test, feature = "tandem-homolog-split-experiment"))]
 mod tests;
-use super::{encode, rc, rolling_canonical_kmers, FastMap, Reads, K};
+use super::{encode, rc, read_backed, rolling_canonical_kmers, FastMap, Reads, K};
 
 /// Rewrite the FASTA at `path`; return the number of contigs it now holds.
 pub(super) fn split(
@@ -30,7 +30,7 @@ pub(super) fn split(
 ) -> std::io::Result<usize> {
     let count = rewrite::tandem(path, written)?;
     let count = bridge::run(path, count, reads, max)?;
-    let count = contained::drop(path, count)?;
+    let count = contained::drop(path, count, reads)?;
     #[cfg(feature = "closed-cycle-linearization-experiment")]
     super::sequence::rotate(path, reads, super::super::read_backed::linearize)?;
     Ok(count)

@@ -6,6 +6,7 @@ mod anchors;
 mod graph;
 mod paths;
 mod select;
+mod span;
 
 pub(super) fn recover(
     output: &mut Vec<Entry>,

@@ -1,4 +1,4 @@
-use super::support;
+use super::{span, support};
 use std::collections::BTreeMap;
 
 pub(super) fn choose(
@@ -27,10 +27,7 @@ pub(super) fn choose(
     // The seed source only pre-screens: the residual path itself must later
     // explain 90% of placed pairs, so the source may explain somewhat less.
     let alt = (1..seqs.len())
-        .filter(|&i| {
-            eligible[i]
-                && seqs[i].len().min(seqs[0].len()) * 5 >= seqs[i].len().max(seqs[0].len()) * 4
-        })
+        .filter(|&i| eligible[i] && span::comparable(&seqs[i], &seqs[0]))
         .filter_map(|i| {
             let f = support::fit(&hist, 0, i);
             (f.union * 100 >= placed * 85 && f.novel * 100 >= placed * 5).then_some((

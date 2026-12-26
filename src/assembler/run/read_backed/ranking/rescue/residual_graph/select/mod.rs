@@ -1,4 +1,4 @@
-use super::{paths::Candidate, support};
+use super::{paths::Candidate, span, support};
 use std::collections::BTreeMap;
 use support::Fit;
 mod fit;
@@ -24,7 +24,7 @@ pub(super) fn choose(seqs: &[&[u8]], paths: &[Candidate], masks: &[u64]) -> Opti
                 continue;
             }
             let (x, y) = (seqs[a].len(), seqs[b].len());
-            if x.min(y) * 5 < x.max(y) * 4 {
+            if !span::comparable(seqs[a], seqs[b]) {
                 continue;
             }
             let f = fit::fit(&hist, a, b);

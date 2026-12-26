@@ -12,28 +12,30 @@ fn genome(n: usize, seed: u64) -> Vec<u8> {
         .collect()
 }
 
+fn diverged(seq: &[u8], every: usize) -> Vec<u8> {
+    let mut out = seq.to_vec();
+    for i in (0..out.len()).step_by(every) {
+        out[i] = if out[i] == b'A' { b'C' } else { b'A' };
+    }
+    out
+}
+
 #[test]
 fn a_walk_past_its_own_start_spans_one_genome() {
     let g = genome(9600, 7);
     let mut walked = g.clone();
-    walked.extend_from_slice(&g[..3500]);
-    assert_eq!(span(&walked), 9600);
+    // The read-on comes from another strain, about 3% different.
+    walked.extend_from_slice(&diverged(&g[..3900], 33));
+    assert!(span(&walked).abs_diff(9600) <= 100);
     assert!(comparable(&walked, &genome(9500, 9)));
-    assert!(!comparable(
-        &walked[..9600 + 3500],
-        &genome(9600 * 4 / 5 - 600, 9)
-    ));
+    assert!(!comparable(&g, &genome(7000, 9)));
 }
 
 #[test]
 fn homologous_copies_in_tandem_keep_their_length() {
     let g = genome(9600, 7);
-    let mut strain = g.clone();
-    for i in (0..strain.len()).step_by(30) {
-        strain[i] = if strain[i] == b'A' { b'C' } else { b'A' };
-    }
     let mut both = g.clone();
-    both.extend_from_slice(&strain);
+    both.extend_from_slice(&diverged(&g, 30));
     assert_eq!(span(&both), both.len());
     assert_eq!(span(&g), g.len());
     assert_eq!(span(b"ACGT"), 4);

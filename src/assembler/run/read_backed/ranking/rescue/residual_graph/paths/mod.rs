@@ -13,10 +13,10 @@ pub(super) fn generate(
     alt: usize,
     scaffolds: &[usize],
 ) -> Vec<Candidate> {
-    let seeds = seeds::select(g, &seqs[0], &seqs[alt]);
+    let seeds = seeds::select(g, &seqs[0], &seqs[alt]); eprintln!("IVANKA_RG seeds={}", seeds.len());
     let mut out = BTreeMap::<Vec<u8>, Candidate>::new();
     for (i, depth) in seeds {
-        let Some(path) = graph::extend(g, &seqs[alt][i..i + 31], depth) else {
+        let Some(path) = graph::extend(g, &seqs[alt][i..i + 31], depth) else { eprintln!("IVANKA_RG extend_failed i={i} depth={depth}");
             continue;
         };
         let reverse = rc(&path);
@@ -27,7 +27,7 @@ pub(super) fn generate(
             let scaffold = &seqs[s][..span::span(&seqs[s])];
             let words = anchors::unique(scaffold);
             for q in [&path, &reverse] {
-                let Some(seq) = anchors::crop(q, scaffold, seqs[s].len(), &words) else {
+                let Some(seq) = anchors::crop(q, scaffold, seqs[s].len(), &words) else { eprintln!("IVANKA_RG crop_failed s={s} q={}", q.len());
                     continue;
                 };
                 let rev = rc(&seq);
@@ -41,7 +41,7 @@ pub(super) fn generate(
                         seq,
                         scaffolds: 1 << s,
                     });
-                if out.len() > 32 {
+                if out.len() > 32 { eprintln!("IVANKA_RG overflow");
                     return Vec::new();
                 }
             }

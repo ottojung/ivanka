@@ -1,14 +1,19 @@
 //! A mosaic contig, none of whose 31-mers is new and no one of the other
 //! contigs holds 95% of, adds no sequence, only work for MiCall downstream.
-//! Such contigs are dropped, the one with the fewest exactly placed read
-//! pairs first (a mosaic loses the pairs across its junction), while at least
-//! one copy of every 31-mer stays, so the written k-mers never change. A contig inside
-//! one other contig is left to the tandem and repeat stages.
+//! Such a contig is dropped when next to no read pair places on it and on no
+//! other kept contig (an assembly mosaic's junctions have no read support of
+//! their own; a real recombinant's do), never the longest contig, one at a
+//! time, while at least one copy of every 31-mer stays, so the written k-mers
+//! never change. A contig inside one other contig is left to the tandem and
+//! repeat stages.
 use super::{fasta, read_backed, rolling_canonical_kmers, Reads};
 mod choose;
+mod words;
 use choose::keep;
 #[cfg(test)]
 mod tests;
+#[cfg(test)]
+mod tests_cover;
 
 /// Rewrite the FASTA at `path` without contained contigs; return its count.
 /// Only MiCall's unconfigured (`standard`) call; seeded and audit runs keep
@@ -19,15 +24,12 @@ pub(in super::super) fn drop(
     reads: &Reads,
     standard: bool,
 ) -> std::io::Result<usize> {
-    if !standard {
+    if !standard || count < 3 {
         return Ok(count);
     }
     let records = fasta::read(path)?;
     let seqs: Vec<&[u8]> = records.iter().map(|(_, s)| s.as_slice()).collect();
-    let Some(support) = read_backed::placed_pairs(&seqs, reads) else {
-        return Ok(count);
-    };
-    let keep = keep(&seqs, &support);
+    let keep = keep(&seqs, || read_backed::placed_masks(&seqs, reads));
     if keep.iter().all(|&k| k) {
         return Ok(count);
     }

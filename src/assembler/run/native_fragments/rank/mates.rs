@@ -17,8 +17,8 @@ pub(crate) fn identity<'a>(forward: &'a [u8], reverse: &'a [u8]) -> &'a [u8] {
 /// many mates or hidden copies. Of the distinct pairs, the one whose mate
 /// identity has the most distinct-pair support wins; ties keep the first.
 /// A mate seen in a single pair may carry a sequencing or PCR error, and a
-/// fragment merged with it would present that error as new sequence, so the
-/// choice must not depend on which pair the read order happens to put first.
+/// fragment merged with it would present that error as new sequence, so a
+/// better-supported mate must win wherever the read order puts it.
 pub(crate) fn pairs<'a>(
     reads: &'a Reads,
     support: &Counts<'a>,

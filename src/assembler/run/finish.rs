@@ -1,7 +1,7 @@
 use super::{
     append_preserving_diversity, canonical_kmer, encode, native_fragments, rc,
-    rolling_canonical_kmers, select_supported_contigs_with_kmers, write_results, write_snv_audit,
-    FastMap, Reads, K,
+    rolling_canonical_kmers, select_with_read_depth, write_results, write_snv_audit, FastMap,
+    Reads, K,
 };
 mod audit;
 mod reservoir;

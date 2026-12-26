@@ -47,6 +47,7 @@ pub(super) fn write(
         mas,
     )?;
     let count = tandem::split(out, count, &reads, max)?;
+    let count = tandem::drop_contained(out, count, &reads, standard)?;
     audit::write(audit_path, &audit, &contigs, &reads.seed_counts.counts)?;
     if let Some(candidates) = candidates {
         crate::model::after_write(standard, out, &candidates, &reads.seqs);

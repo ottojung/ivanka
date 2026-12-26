@@ -11,7 +11,17 @@ use choose::keep;
 mod tests;
 
 /// Rewrite the FASTA at `path` without contained contigs; return its count.
-pub(super) fn drop(path: &str, count: usize, reads: &Reads) -> std::io::Result<usize> {
+/// Only MiCall's unconfigured (`standard`) call; seeded and audit runs keep
+/// their contigs.
+pub(in super::super) fn drop(
+    path: &str,
+    count: usize,
+    reads: &Reads,
+    standard: bool,
+) -> std::io::Result<usize> {
+    if !standard {
+        return Ok(count);
+    }
     let records = fasta::read(path)?;
     let seqs: Vec<&[u8]> = records.iter().map(|(_, s)| s.as_slice()).collect();
     let Some(support) = read_backed::placed_pairs(&seqs, reads) else {

@@ -7,6 +7,7 @@
 mod band;
 mod bridge;
 mod contained;
+pub(super) use contained::drop as drop_contained;
 mod detect;
 mod fasta;
 mod pair;
@@ -30,7 +31,6 @@ pub(super) fn split(
 ) -> std::io::Result<usize> {
     let count = rewrite::tandem(path, written)?;
     let count = bridge::run(path, count, reads, max)?;
-    let count = contained::drop(path, count, reads)?;
     #[cfg(feature = "closed-cycle-linearization-experiment")]
     super::sequence::rotate(path, reads, super::super::read_backed::linearize)?;
     Ok(count)

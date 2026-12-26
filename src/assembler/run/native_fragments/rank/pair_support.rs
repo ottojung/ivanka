@@ -2,7 +2,7 @@ use super::mates::identity;
 use super::{rolling_canonical_kmers, Reads};
 use std::collections::{HashMap, HashSet};
 
-type Counts<'a> = HashMap<&'a [u8], (&'a [u8], usize)>;
+pub(crate) type Counts<'a> = HashMap<&'a [u8], (&'a [u8], usize)>;
 
 /// Count identities from distinct observed pairs; equal-mate pairs vote once.
 pub(crate) fn counts(reads: &Reads) -> (Counts<'_>, usize) {

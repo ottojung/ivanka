@@ -20,7 +20,7 @@ pub(super) const MIN_SHARE_DENOMINATOR: usize = 100;
 /// only surviving candidates are copied by the caller.
 pub(super) fn ranked(reads: &Reads) -> Vec<(Vec<u8>, usize)> {
     let (support, total) = rank::counts(reads);
-    let mates = rank::pairs(reads);
+    let mates = rank::pairs(reads, &support);
     let mut candidates = support
         .into_iter()
         .filter(|&(id, (_, n))| {

@@ -1,4 +1,4 @@
-use super::{anchors, graph, rc};
+use super::{anchors, graph, rc, span};
 use std::collections::BTreeMap;
 mod seeds;
 
@@ -21,9 +21,12 @@ pub(super) fn generate(
         };
         let reverse = rc(&path);
         for &s in scaffolds {
-            let words = anchors::unique(&seqs[s]);
+            // A scaffold that walks on past its own start is placed as one
+            // genome: its first span, without the duplicated stretch.
+            let scaffold = &seqs[s][..span::span(&seqs[s])];
+            let words = anchors::unique(scaffold);
             for q in [&path, &reverse] {
-                let Some(seq) = anchors::crop(q, &seqs[s], &words) else {
+                let Some(seq) = anchors::crop(q, scaffold, &words) else {
                     continue;
                 };
                 let rev = rc(&seq);

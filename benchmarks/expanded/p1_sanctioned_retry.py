@@ -663,7 +663,7 @@ def verify_procedure(doc, matches, bindings, *, case, now, publication=DEFAULT_P
                                             and SHA.fullmatch(v) for k, v in kept.items()),
              "procedure kept evidence root differs")
     records = {identity: grant for identity, _pin, grant in matches}
-    roots, classes = set(), []
+    roots, classes, class_ids = set(), [], []
     for pinned in _pinned_grants(doc):
         grant = records[pinned["id"]]
         root = grant.get("evidence_root")
@@ -678,6 +678,7 @@ def verify_procedure(doc, matches, bindings, *, case, now, publication=DEFAULT_P
             _require(not Path(root).exists() and not Path(root).is_symlink(),
                      "sanctioned rerun prior evidence root still exists")
             classes.append({"evidence_root": root, "class": "gone"})
+        class_ids.append(pinned["id"])
     _require(set(kept) <= roots, "procedure kept evidence root differs")
     _require(bindings.get("evidence_root") not in roots,
              "sanctioned retry must use a fresh evidence root")
@@ -691,7 +692,13 @@ def verify_procedure(doc, matches, bindings, *, case, now, publication=DEFAULT_P
     elif counted[1] == "success":
         # Evidence lost: the counted success's root is gone, and it runs once;
         # later grants that ended in harness faults count for nothing (rule 3).
-        _require(sum(c["class"] == "gone" for c in classes) == 1
+        # A gone root that a later pinned grant's own proof shows had left the
+        # arm without a counted success (it was reissued as never measured or
+        # as a harness-fault failure) is not a lost outcome.
+        empty = _proven_without_success(records, _pinned_grants(doc), case=case,
+                                        tool=bindings["calibration_rival"]["tool"])
+        _require(sum(c["class"] == "gone" and i not in empty
+                     for c, i in zip(classes, class_ids)) == 1
                  and all(c["class"] in ("gone", "harness_fault") for c in classes),
                  "procedure published success is not evidence lost once")
         reason = "evidence_lost"
@@ -706,6 +713,41 @@ def verify_procedure(doc, matches, bindings, *, case, now, publication=DEFAULT_P
             "counted": None if counted is None else list(counted),
             "prior_classes": classes, "reason": reason,
             "authorization_sha256": doc["authorization_sha256"], "expires_utc": doc["expires_utc"]}
+
+
+def _proven_without_success(records, pinned, *, case, tool):
+    """Prior grant ids that a later pinned grant's sealed proof shows ended with
+    no counted success: that grant was itself issued because the arm was never
+    measured (the never-measured-arm kind) or because its counted outcome was a
+    harness-fault failure (this procedure), so the grants it pinned produced no
+    success that could have been lost.
+
+    It only ever loosens rule 4 for grants the proof pins exactly (id and file
+    digest) and for this case and rival, and not at all once any pinned grant
+    was issued to rerun a success (a rule-4 rerun or a purged-success kind)."""
+    shas = {item["id"]: item["sha256"] for item in pinned}
+    success_reruns = {PURGED_PROOF_SCHEMA, UNSEALED_PROOF_SCHEMA, INTERRUPTED_PROOF_SCHEMA}
+    empty = set()
+    for item in pinned:
+        proof = records[item["id"]].get("sanctioned_retry")
+        if not isinstance(proof, dict):
+            continue
+        schema = proof.get("schema")
+        if schema in success_reruns or (schema == PROCEDURE_PROOF_SCHEMA
+                                        and proof.get("reason") == "evidence_lost"):
+            return set()
+        never = ((schema == NEVER_PROOF_SCHEMA and isinstance(proof.get("unpublished"), dict))
+                 or (schema == PROCEDURE_PROOF_SCHEMA
+                     and proof.get("reason") in ("never_measured", "counted_failure_harness_fault")))
+        prior = proof.get("prior_grants")
+        if not (never and proof.get("case") == case and proof.get("rival") == tool
+                and isinstance(prior, list) and prior):
+            continue
+        ids = [g.get("id") for g in prior if isinstance(g, dict)]
+        if (len(ids) == len(prior) and item["id"] not in ids
+                and all(shas.get(g["id"]) == g.get("sha256") for g in prior)):
+            empty |= set(ids)
+    return empty
 
 
 def verify_purged(doc, matches, bindings, *, case, now,

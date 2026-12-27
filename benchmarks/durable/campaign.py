@@ -69,6 +69,7 @@ HERE = Path(__file__).resolve().parent
 NS = HERE / "storage_ns.sh"
 MAX_TRIES = 60          # not-launched and deferred tries never count as attempts
 WAIT = 120              # seconds between capacity retries, as before
+TURN_POLL = 10          # seconds between cheap checks while a lane waits its turn
 FAST_MARK = ".ivanka-fast-copy-complete"
 LOG_LOCK = threading.Lock()
 
@@ -639,6 +640,59 @@ def harness_fault(base, case, n):
     return True
 
 
+class Turns:
+    """Lanes of one campaign take freed capacity in the order they began to wait.
+
+    A lane whose row was refused for capacity waits in line. A lane that just
+    finished a row joins the back of that line instead of taking the slot its
+    own row freed, so no lane starves while the others keep every slot busy.
+    The order is a counter, not a clock, so two lanes never tie.
+    """
+
+    def __init__(self):
+        self.lock = threading.Lock()
+        self.since = {}
+        self.count = 0
+
+    def _join(self, lane):
+        if lane not in self.since:
+            self.count += 1
+            self.since[lane] = self.count
+
+    def first(self, lane):
+        """True when `lane` may try now; otherwise it is placed in line."""
+        with self.lock:
+            if lane not in self.since and not self.since:
+                return True
+            self._join(lane)
+            return min(self.since, key=self.since.get) == lane
+
+    def wait(self, lane):
+        with self.lock:
+            self._join(lane)
+
+    def leave(self, lane):
+        with self.lock:
+            self.since.pop(lane, None)
+
+
+TURNS = Turns()
+
+
+def wait_for_slot(spec):
+    """After a capacity refusal, retry as soon as a reservation is released.
+
+    Counting the reservation files is cheap and starts nothing, so a freed
+    slot is taken within TURN_POLL seconds; the old WAIT stays the longest
+    pause, for refusals that no released reservation explains.
+    """
+    held = len(live_claims(spec))
+    waited = 0
+    while waited < WAIT and len(live_claims(spec)) >= held:
+        time.sleep(TURN_POLL)
+        waited += TURN_POLL
+
+
 def run_lane(spec, lane, skip):
     base = real(spec, spec["root"]) / lane
     base.mkdir(parents=True, exist_ok=True)
@@ -656,7 +710,11 @@ def run_lane(spec, lane, skip):
         while tries < MAX_TRIES:
             if stop_requested(spec):
                 log(spec, "lane %s stops: STOP file" % lane)
+                TURNS.leave(lane)
                 return
+            if not TURNS.first(lane):
+                time.sleep(TURN_POLL)
+                continue
             n += 1
             if (base / ("%s-try%d" % (case, n))).exists():
                 continue
@@ -664,9 +722,12 @@ def run_lane(spec, lane, skip):
             try:
                 state, rc, out = attempt(spec, lane, case, plan_sha, n)
             except (OSError, RuntimeError, subprocess.CalledProcessError) as exc:
+                TURNS.leave(lane)
                 log(spec, "%s %s try%d harness fault: %s" % (lane, case, n, exc))
                 time.sleep(WAIT)
                 continue
+            if state not in ("not_launched", "deferred"):
+                TURNS.leave(lane)
             if state == "terminal":
                 if plan_sha and interrupted(spec, out, case):
                     if harness_fault(base, case, n):
@@ -696,14 +757,16 @@ def run_lane(spec, lane, skip):
                 # Waiting for capacity or a ready watchdog is not an attempt:
                 # a busy pool must never make a lane give up on a row.
                 tries -= 1
+                TURNS.wait(lane)
                 log(spec, "%s %s %s try%d, waiting" % (lane, case, state.replace("_", " "), n))
-                time.sleep(WAIT)
+                wait_for_slot(spec)
                 continue
             (base / (case + ".review")).write_text("stopped; see %s.log\n" % out)
             log(spec, "%s %s stopped try%d (rc %s), needs review" % (lane, case, n, rc))
             break
         else:
             log(spec, "%s %s gave up after %d tries" % (lane, case, MAX_TRIES))
+    TURNS.leave(lane)
     log(spec, "lane %s finished" % lane)
 
 

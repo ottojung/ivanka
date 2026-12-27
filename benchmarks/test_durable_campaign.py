@@ -416,3 +416,75 @@ class CampaignTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class TurnTests(unittest.TestCase):
+    """Lanes take freed capacity in the order they began to wait."""
+
+    def test_a_lone_lane_always_may_try(self):
+        turns = campaign.Turns()
+        self.assertTrue(turns.first("syn-a"))
+        self.assertTrue(turns.first("syn-a"))
+
+    def test_a_lane_that_finished_a_row_queues_behind_a_waiting_one(self):
+        turns = campaign.Turns()
+        turns.wait("repl")
+        self.assertFalse(turns.first("syn-b"))
+        self.assertTrue(turns.first("repl"))
+        turns.leave("repl")
+        self.assertTrue(turns.first("syn-b"))
+
+    def test_order_is_the_order_of_waiting(self):
+        turns = campaign.Turns()
+        for lane in ("phys-a", "repl", "syn-a"):
+            turns.wait(lane)
+        turns.wait("phys-a")  # waiting again keeps its place
+        self.assertEqual([l for l in ("repl", "syn-a", "phys-a") if turns.first(l)], ["phys-a"])
+        turns.leave("phys-a")
+        self.assertTrue(turns.first("repl"))
+        self.assertFalse(turns.first("syn-a"))
+
+
+class FairLaneTests(CampaignTests):
+    def setUp(self):
+        super().setUp()
+        patcher = mock.patch.object(campaign, "TURNS", campaign.Turns())
+        patcher.start()
+        self.addCleanup(patcher.stop)
+
+    def test_lane_waits_its_turn_without_trying(self):
+        campaign.TURNS.wait("repl")  # another lane was refused first
+        tried, sleeps = [], []
+
+        def fake_attempt(spec, lane, case, plan, n):
+            (self.lane_dir / lane / ("%s-try%d" % (case, n))).mkdir(parents=True)
+            tried.append((case, n, len(sleeps)))
+            return "terminal", 0, "x"
+
+        def fake_sleep(seconds):
+            sleeps.append(seconds)
+            if len(sleeps) == 3:  # the waiting lane got its slot and left the line
+                campaign.TURNS.leave("repl")
+
+        with mock.patch.object(campaign, "attempt", fake_attempt), \
+                mock.patch.object(campaign.time, "sleep", fake_sleep), \
+                mock.patch.object(campaign, "published", return_value=("published", "ok")):
+            campaign.run_lane(self.spec, "syn", set())
+        self.assertEqual(sleeps[:3], [campaign.TURN_POLL] * 3)
+        self.assertEqual(tried[0], ("a", 1, 3))  # no attempt before its turn
+        self.assertFalse(campaign.TURNS.since)  # a finished lane leaves the line
+
+    def test_refused_lane_retries_once_a_reservation_is_released(self):
+        claims = [["c1", "c2", "c3"], ["c1", "c2", "c3"], ["c1", "c2"]]
+        seen = []
+
+        def fake_claims(spec):
+            seen.append(1)
+            return claims[min(len(seen) - 1, len(claims) - 1)]
+
+        with mock.patch.object(campaign, "live_claims", fake_claims):
+            calls = self.run_lane("syn", {("a", 1): "deferred", ("a", 2): "terminal",
+                                          ("b", 1): "terminal"})
+        self.assertEqual(calls, [("a", 1), ("a", 2), ("b", 1)])
+        self.assertEqual(len(seen), 3)  # one count at the refusal, two while waiting
+        self.assertFalse(campaign.TURNS.since)

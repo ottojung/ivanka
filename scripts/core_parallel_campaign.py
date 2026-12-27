@@ -133,6 +133,42 @@ def require_new_frozen_rival(grant_dir, bindings, *, sanctioned_retry=None):
     return sanctioned_retry.verify(matches[0], bindings)
 
 
+def grant_ledger(grant_dir):
+    """The identities and pins of every issued grant, to see whether the ledger moved."""
+    return sorted((identity, pin) for identity, pin, _previous in historical_grants(grant_dir))
+
+
+def early_rival_proof(grant_dir, bindings, sanctioned_retry):
+    """Verify a sanctioned retry before taking the global slot lock.
+
+    The verification reads every publication readback, which can take an hour
+    on a busy storage disk; under the lock it would stall every other launcher.
+    Returns the ledger it saw and the proof, or None when there is nothing to
+    reuse (no authorization, or any refusal, which is then raised under the lock).
+    """
+    if sanctioned_retry is None:
+        return None
+    try:
+        ledger = grant_ledger(grant_dir)
+        return ledger, require_new_frozen_rival(grant_dir, bindings,
+                                                sanctioned_retry=sanctioned_retry)
+    except Exception:
+        return None
+
+
+def locked_rival_proof(grant_dir, bindings, sanctioned_retry, early):
+    """Under the lock: reuse the early proof only if no grant was issued since
+    and its authorization has not expired; otherwise verify again here."""
+    if early is not None:
+        ledger, proof = early
+        now = getattr(sanctioned_retry, "now", time.time)()
+        expires = proof.get("expires_utc") if isinstance(proof, dict) else None
+        if (ledger == grant_ledger(grant_dir) and isinstance(expires, (int, float))
+                and not isinstance(expires, bool) and now <= expires):
+            return proof
+    return require_new_frozen_rival(grant_dir, bindings, sanctioned_retry=sanctioned_retry)
+
+
 def issue_grant(doc, *, slot, case, out, expires, require_novel=False, auth_root=None,
                 sanctioned_retry=None):
     grant = runner.parallel_slot_path(slot, auth_root=auth_root)
@@ -148,14 +184,15 @@ def issue_grant(doc, *, slot, case, out, expires, require_novel=False, auth_root
     # Serialize the read-before-create operation with other current launchers
     # and with slot consumption. Older unupgraded launchers are not made
     # transactional by this change.
+    if require_novel:
+        from benchmarks.expanded.calibration_rival import ORIGINAL_RIVALS
+        if (bindings.get("calibration_rival", {}).get("tool") not in ORIGINAL_RIVALS
+                or not bindings.get("calibration_plan_sha256")):
+            raise ValueError("novelty check requires frozen original-rival calibration")
+    early = early_rival_proof(grant.parent, bindings, sanctioned_retry) if require_novel else None
     with resource_pool.locked(grant.parent.parent / runner.SLOT_AUTH_LOCK.name):
         if require_novel:
-            from benchmarks.expanded.calibration_rival import ORIGINAL_RIVALS
-            if (bindings.get("calibration_rival", {}).get("tool") not in ORIGINAL_RIVALS
-                    or not bindings.get("calibration_plan_sha256")):
-                raise ValueError("novelty check requires frozen original-rival calibration")
-            proof = require_new_frozen_rival(grant.parent, bindings,
-                                             sanctioned_retry=sanctioned_retry)
+            proof = locked_rival_proof(grant.parent, bindings, sanctioned_retry, early)
             if proof is not None:
                 record["sanctioned_retry"] = proof
         resource_pool._create(grant, record)

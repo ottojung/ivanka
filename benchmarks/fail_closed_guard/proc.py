@@ -11,6 +11,15 @@ live task may be sampled up to three more times within the same snapshot, with i
 starttime and PID namespace rechecked before accepting the measurement.
 A null VmRSS may be skipped only when the exact task is proven exited.
 A live unreadable VmRSS is never converted to zero.
+
+A process that exits between the directory listing and its first ``stat``
+read leaves no /proc entry behind. Its PID names no process any more, so it
+is left out of the table rather than kept as a record of unknown identity:
+such a record could be a member of any process group and so made every
+group-absence proof fail on a busy host (about one snapshot in twenty on
+marceline-dev with the campaign paused), which left a finished COPY build's
+lease unreleased. A /proc entry that is still there after an unreadable
+``stat`` stays a structurally unavailable record and still fails closed.
 """
 import hashlib
 import os
@@ -74,6 +83,18 @@ def _reread_missing_rss(entry, record, first):
             return
 
 
+def _vanished(entry):
+    """True only when the /proc entry itself is gone: the process has exited
+    and been reaped, so no process holds this PID now."""
+    try:
+        os.lstat(entry)
+    except FileNotFoundError:
+        return True
+    except OSError:
+        return False
+    return False
+
+
 def _record(entry):
     """Read one /proc entry, preserving every fact that could be read.
 
@@ -99,6 +120,10 @@ def _record(entry):
         record["ppid"] = ppid
         record["pgid"] = pgid  # stat field 5, exact process group
         record["starttime"] = start  # stat field 22
+    except (FileNotFoundError, ProcessLookupError) as exc:
+        if _vanished(entry):
+            return None
+        record["stat_first_error"] = type(exc).__name__
     except (OSError, ValueError, IndexError) as exc:
         record["stat_first_error"] = type(exc).__name__
     try:
@@ -144,21 +169,30 @@ def _record(entry):
     return record
 
 
+def _unavailable(pid):
+    return {"pid": pid, "ppid": None, "pgid": None,
+            "starttime": None, "pid_ns": None,
+            "cmdline_sha": None, "state": None,
+            "exit_proven": False, "rss": None,
+            "stat_first_error": None, "stat_second_error": None,
+            "status_error": None, "cgroup": None,
+            "structural_unavailable": True}
+
+
 def snapshot(root="/proc"):
-    """Return {pid: record}; unreadable RSS is null, structural facts survive."""
+    """Return {pid: record}; unreadable RSS is null, structural facts survive.
+
+    A PID whose /proc entry disappears while it is read is left out: it has
+    exited and been reaped."""
     table = {}
     for entry in Path(root).iterdir():
         if not entry.name.isdecimal():
             continue
         pid = int(entry.name)
         try:
-            table[pid] = _record(entry)
+            record = _record(entry)
         except (OSError, ValueError, IndexError):
-            table[pid] = {"pid": pid, "ppid": None, "pgid": None,
-                          "starttime": None, "pid_ns": None,
-                          "cmdline_sha": None, "state": None,
-                          "exit_proven": False, "rss": None,
-                          "stat_first_error": None, "stat_second_error": None,
-                          "status_error": None, "cgroup": None,
-                          "structural_unavailable": True}
+            record = None if _vanished(entry) else _unavailable(pid)
+        if record is not None:
+            table[pid] = record
     return table

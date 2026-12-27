@@ -440,7 +440,7 @@ REVIEWED_GUARD_DIGESTS = {
     "tree": ("fail_closed_guard/tree.py",
                      "877a6919312ad7d24e1342fc6292ea07b2e695f5eab1949ad8b434807eef4bfe"),
     "proc": ("fail_closed_guard/proc.py",
-                     "662697fee91d72b62eb569bb6cd3e358d91af3bd6a5c10a63ade5c47af703d43"),
+                     "320a25a55b75a3cfe65ecd52ef7a3151e35e88abedc37a4458bc2c86ece33a58"),
     "natural_exit": ("fail_closed_guard/natural_exit.py",
                      "9e7e4dda884896fa102e0d5af50d743780aa5617025698ea2574284b7af55daa"),
     "watch": ("fail_closed_guard/watch.py",

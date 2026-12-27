@@ -8,10 +8,13 @@
 //! repeat stages.
 use super::{fasta, read_backed, rolling_canonical_kmers, Reads};
 mod choose;
+mod copies;
 mod words;
 use choose::keep;
 #[cfg(test)]
 mod tests;
+#[cfg(test)]
+mod tests_copies;
 #[cfg(test)]
 mod tests_cover;
 
@@ -29,7 +32,13 @@ pub(in super::super) fn drop(
     }
     let records = fasta::read(path)?;
     let seqs: Vec<&[u8]> = records.iter().map(|(_, s)| s.as_slice()).collect();
-    let keep = keep(&seqs, || read_backed::placed_masks(&seqs, reads));
+    let mut masks = None;
+    let mut keep = keep(&seqs, || {
+        masks = read_backed::placed_masks(&seqs, reads);
+        masks.clone()
+    });
+    let ask = || read_backed::placed_masks(&seqs, reads);
+    copies::drop(&seqs, masks, ask, &mut keep);
     if keep.iter().all(|&k| k) {
         return Ok(count);
     }

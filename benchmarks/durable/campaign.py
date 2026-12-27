@@ -795,6 +795,11 @@ def main(argv=None):
         t.start()
     for t in threads:
         t.join()
+    if stop_requested(spec):
+        # Lanes left between attempts with rows still to run. The keepalive
+        # treats "all lanes finished" as done, so a stop must never say it.
+        log(spec, "campaign %s: stopped by its STOP file" % spec["name"])
+        return 0
     log(spec, "campaign %s: all lanes finished" % spec["name"])
     return 0
 

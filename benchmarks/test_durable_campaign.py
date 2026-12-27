@@ -406,6 +406,24 @@ class CampaignTests(unittest.TestCase):
         self.assertEqual(out, "/workspace/c/syn/a-try1/run")
         self.assertEqual(state, "not_launched")
 
+    def run_main_with_lanes_that_return_at_once(self, stop):
+        path = Path(self.tmp.name) / "spec.json"
+        path.write_text(json.dumps(self.spec))
+        if stop:
+            (self.lane_dir / "STOP").write_text("between attempts\n")
+        with mock.patch.object(campaign, "run_lane", lambda spec, lane, skip: None), \
+                mock.patch.object(campaign, "done_elsewhere", lambda spec: set()):
+            self.assertEqual(campaign.main([str(path)]), 0)
+        return (self.lane_dir / "campaign.log").read_text().splitlines()[-1]
+
+    def test_a_stopped_campaign_never_says_its_lanes_finished(self):
+        last = self.run_main_with_lanes_that_return_at_once(stop=True)
+        self.assertIn("stopped by its STOP file", last)
+        self.assertNotIn("all lanes finished", last)
+
+    def test_a_finished_campaign_says_so(self):
+        self.assertIn("all lanes finished", self.run_main_with_lanes_that_return_at_once(stop=False))
+
     def test_spec_needs_two_disks(self):
         path = Path(self.tmp.name) / "spec.json"
         spec = dict(self.spec, host_root=self.spec["storage_root"])
@@ -413,9 +431,6 @@ class CampaignTests(unittest.TestCase):
         with self.assertRaises(SystemExit):
             campaign.main([str(path)])
 
-
-if __name__ == "__main__":
-    unittest.main()
 
 
 class TurnTests(unittest.TestCase):
@@ -488,3 +503,7 @@ class FairLaneTests(CampaignTests):
         self.assertEqual(calls, [("a", 1), ("a", 2), ("b", 1)])
         self.assertEqual(len(seen), 3)  # one count at the refusal, two while waiting
         self.assertFalse(campaign.TURNS.since)
+
+
+if __name__ == "__main__":
+    unittest.main()

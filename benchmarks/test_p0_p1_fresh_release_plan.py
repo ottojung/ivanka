@@ -145,3 +145,161 @@ class FreshPlan(unittest.TestCase):
             for lane in rb["lanes"]:
                 self.assertFalse(Path(lane["out"]).exists())
                 f.queue.pinned(lane["plan_path"],lane["plan_sha256"])
+
+    def physical_spec(self):
+        return {"cases": {f"physical-canary-R{i:03d}":
+                {"r1_sha256": f"{i:064x}", "r2_sha256": f"{i+198:064x}"}
+                for i in range(1, 199)}}
+
+    def test_physical_only_needs_no_synthetic_witnesses(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            _, contract, _ = self.fixture(root)
+            out = root / "physical-only"
+            with patch.object(f.qualification, "verified_inventory") as inventory, \
+                    patch.object(f.qualification, "witness_identity") as witnesses, \
+                    patch.object(f.core, "historical_grants") as grants, \
+                    patch.object(f, "candidate_contract", return_value=contract), \
+                    patch.object(f.runner, "load_pinned_json",
+                                 return_value=(self.physical_spec(), "f"*64)):
+                report = f.prepare_physical(receipt_path=contract["receipt_path"],
+                    receipt_pin=contract["receipt_sha256"], out=out, owner="earlier",
+                    runner_path=contract["runner_path"])
+            inventory.assert_not_called()
+            witnesses.assert_not_called()
+            grants.assert_not_called()
+            self.assertEqual(report["schema"], f.PHYSICAL_SCHEMA)
+            self.assertEqual(report["physical"]["cases"],
+                             [f"physical-canary-R{i:03d}" for i in range(1,199)])
+            self.assertFalse(report["qualification_claim"])
+            self.assertFalse(report["launch_authority"])
+            self.assertFalse(report["physical"]["launch_authority"])
+            self.assertEqual(report["physical"]["owner"], "earlier-physical")
+            self.assertEqual(report["physical"]["priority"], 0)
+            self.assertEqual(report["physical"]["slots"], 1)
+            self.assertEqual(list(out.iterdir()), [out/"physical-campaign-plan.json"])
+            self.assertFalse(Path(report["physical"]["out"]).exists())
+
+    def test_reuse_exact_physical_lane_when_combined_selection_ready(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            inv, contract, options = self.fixture(root)
+            early = root/"earlier"
+            out = root/"combined"
+            with patch.object(f.qualification, "verified_inventory", return_value=({}, inv, {})), \
+                    patch.object(f.qualification, "witness_identity"), \
+                    patch.object(f, "candidate_contract", return_value=contract), \
+                    patch.object(f.runner, "SLOT_AUTH_ROOT", root), \
+                    patch.object(f.runner, "load_pinned_json",
+                                 return_value=(self.physical_spec(), "f"*64)), \
+                    patch.object(f.core, "historical_grants", return_value=[]):
+                first = f.prepare_physical(receipt_path=contract["receipt_path"],
+                    receipt_pin=contract["receipt_sha256"], out=early, owner="earlier",
+                    runner_path=contract["runner_path"])
+                plan = early/"physical-campaign-plan.json"
+                pin = f.core.sha(plan)
+                # The earlier campaign may have already started or completed.
+                campaign = Path(first["physical"]["out"])
+                campaign.mkdir()
+                original = campaign/"immutable-evidence"
+                original.write_text("do not touch")
+                report = f.prepare(selection_path=root/"sel", selection_pin="a"*64,
+                    inventory_path=options["inventory_path"], inventory_pin=options["inventory_pin"],
+                    original_registry=root/"orig", plan_paths={}, receipt_path=contract["receipt_path"],
+                    receipt_pin=contract["receipt_sha256"], out=out, owner="later",
+                    grant_directory=root/"parallel-grants", runner_path=contract["runner_path"],
+                    rival_runner=options["rival_runner"], physical_plan_path=plan, physical_plan_pin=pin)
+            self.assertEqual(first["physical"], report["physical"])
+            self.assertEqual(report["reused_physical_plan"], {"path": str(plan), "sha256": pin})
+            self.assertEqual(f.core.sha(plan), pin)
+            self.assertEqual(original.read_text(), "do not touch")
+            self.assertFalse((out/"physical-campaign").exists())
+            self.assertEqual(report["counts"]["candidate_original"]+
+                             report["counts"]["candidate_replacement"], 464)
+
+    def test_prior_physical_tampering_or_identity_mismatch_refused(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            _, contract, _ = self.fixture(root)
+            out = root/"physical-only"
+            with patch.object(f, "candidate_contract", return_value=contract), \
+                    patch.object(f.runner, "load_pinned_json",
+                                 return_value=(self.physical_spec(), "f"*64)):
+                report = f.prepare_physical(receipt_path=contract["receipt_path"],
+                    receipt_pin=contract["receipt_sha256"], out=out, owner="release",
+                    runner_path=contract["runner_path"])
+                path=out/"physical-campaign-plan.json"
+                original=json.loads(path.read_bytes())
+                self.assertEqual(f.reuse_physical(path, f.core.sha(path), contract),
+                                 report["physical"])
+                for key, value in (("priority",1), ("slots",2), ("cases",["physical-canary-R001"]),
+                                  ("out",str(root/"other")), ("launch_authority",True),
+                                  ("spec_sha256","e"*64), ("image","f"*64), ("owner","foreign")):
+                    bad = {**original, "physical":{**original["physical"], key:value}}
+                    path.write_text(json.dumps(bad))
+                    with self.subTest(key=key), self.assertRaisesRegex(ValueError,"physical descriptor differs"):
+                        f.reuse_physical(path, f.core.sha(path), contract)
+                path.write_text(json.dumps(original))
+                for key,value in (("image","d"*64),("source","e"*40),("receipt_sha256","d"*64),
+                                  ("runner_sha256","e"*64)):
+                    with self.subTest(key=key), self.assertRaisesRegex(ValueError,"different candidate"):
+                        f.reuse_physical(path, f.core.sha(path), {**contract,key:value})
+                with self.assertRaisesRegex(ValueError,"pinned file identity"):
+                    f.reuse_physical(path,"0"*64,contract)
+                link=out/"alias.json"
+                link.symlink_to(path)
+                with self.assertRaisesRegex(ValueError,"pinned file identity"):
+                    f.reuse_physical(link,f.core.sha(path),contract)
+
+    def test_physical_only_refuses_missing_receipt_before_writes(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root=Path(tmp)
+            _, contract, _ = self.fixture(root)
+            out=root/"absent"
+            with patch.object(f, "candidate_contract", side_effect=ValueError("not verified")):
+                with self.assertRaisesRegex(ValueError,"not verified"):
+                    f.prepare_physical(receipt_path=contract["receipt_path"],
+                        receipt_pin=contract["receipt_sha256"], out=out, owner="release",
+                        runner_path=contract["runner_path"])
+            self.assertFalse(out.exists())
+
+    def test_cli_requires_explicit_mode_and_pair_pins(self):
+        args=["--receipt","/receipt","--receipt-sha256","a"*64,
+              "--owner","release","--out","/out"]
+        with patch.object(f,"prepare_physical",return_value={"physical":{"cases":[1]}}) as physical, \
+                patch.object(f,"prepare") as combined:
+            f.main([*args,"--physical-only"])
+            physical.assert_called_once()
+            combined.assert_not_called()
+            for extra in ([],["--physical-only","--selection","/s"],
+                          ["--physical-only","--prior-physical-plan","/p"],
+                          ["--selection","/s","--inventory","/i"]):
+                with self.subTest(extra=extra), self.assertRaises(SystemExit):
+                    f.main([*args,*extra])
+
+
+    def test_combined_output_must_not_occupy_prior_physical_path(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root=Path(tmp)
+            inv,contract,options=self.fixture(root)
+            early=root/"earlier"
+            with patch.object(f.qualification,"verified_inventory",return_value=({},inv,{})), \
+                    patch.object(f.qualification,"witness_identity"), \
+                    patch.object(f,"candidate_contract",return_value=contract), \
+                    patch.object(f.runner,"SLOT_AUTH_ROOT",root), \
+                    patch.object(f.runner,"load_pinned_json",return_value=(self.physical_spec(),"f"*64)), \
+                    patch.object(f.core,"historical_grants",return_value=[]):
+                report=f.prepare_physical(receipt_path=contract["receipt_path"],
+                    receipt_pin=contract["receipt_sha256"],out=early,owner="release",
+                    runner_path=contract["runner_path"])
+                path=early/"physical-campaign-plan.json"
+                for out in (Path(report["physical"]["out"]), early/"new-synthetic"):
+                    with self.subTest(out=out), self.assertRaisesRegex(ValueError,"overlaps prior physical"):
+                        f.prepare(selection_path=root/"sel",selection_pin="a"*64,
+                            inventory_path=options["inventory_path"],inventory_pin=options["inventory_pin"],
+                            original_registry=root/"orig",plan_paths={},receipt_path=contract["receipt_path"],
+                            receipt_pin=contract["receipt_sha256"],out=out,owner="combined",
+                            grant_directory=root/"parallel-grants",runner_path=contract["runner_path"],
+                            rival_runner=options["rival_runner"],physical_plan_path=path,
+                            physical_plan_pin=f.core.sha(path))
+                    self.assertFalse(out.exists())

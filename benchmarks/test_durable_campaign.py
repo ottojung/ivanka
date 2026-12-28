@@ -459,6 +459,17 @@ class TurnTests(unittest.TestCase):
         self.assertTrue(turns.first("repl"))
         self.assertFalse(turns.first("syn-a"))
 
+    def test_a_lane_running_an_attempt_keeps_its_place_but_blocks_nobody(self):
+        turns = campaign.Turns()
+        turns.wait("phys-b")       # refused for capacity, first in line
+        turns.wait("repl")
+        turns.begin("phys-b")      # its next attempt is running for the whole row
+        self.assertTrue(turns.first("repl"))
+        self.assertFalse(turns.first("syn-a"))
+        turns.end("phys-b")        # refused again: back at the head of the line
+        self.assertTrue(turns.first("phys-b"))
+        self.assertFalse(turns.first("repl"))
+
 
 class FairLaneTests(CampaignTests):
     def setUp(self):

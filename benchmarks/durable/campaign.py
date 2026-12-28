@@ -652,6 +652,7 @@ class Turns:
     def __init__(self):
         self.lock = threading.Lock()
         self.since = {}
+        self.running = set()
         self.count = 0
 
     def _join(self, lane):
@@ -665,7 +666,18 @@ class Turns:
             if lane not in self.since and not self.since:
                 return True
             self._join(lane)
-            return min(self.since, key=self.since.get) == lane
+            # A lane that is running an attempt keeps its place but blocks nobody:
+            # its attempt may take the whole row, and capacity may be free meanwhile.
+            ready = [other for other in self.since if other not in self.running]
+            return min(ready, key=self.since.get) == lane
+
+    def begin(self, lane):
+        with self.lock:
+            self.running.add(lane)
+
+    def end(self, lane):
+        with self.lock:
+            self.running.discard(lane)
 
     def wait(self, lane):
         with self.lock:
@@ -719,13 +731,16 @@ def run_lane(spec, lane, skip):
             if (base / ("%s-try%d" % (case, n))).exists():
                 continue
             tries += 1
+            TURNS.begin(lane)
             try:
                 state, rc, out = attempt(spec, lane, case, plan_sha, n)
             except (OSError, RuntimeError, subprocess.CalledProcessError) as exc:
+                TURNS.end(lane)
                 TURNS.leave(lane)
                 log(spec, "%s %s try%d harness fault: %s" % (lane, case, n, exc))
                 time.sleep(WAIT)
                 continue
+            TURNS.end(lane)
             if state not in ("not_launched", "deferred"):
                 TURNS.leave(lane)
             if state == "terminal":

@@ -44,7 +44,8 @@ COUNTED_PURGED_RERUNS = {
     ('905ef4d395ad14a2110792173a38e88deaa7f64b56b19368f9714f84f1e9cc46', "synthetic", 'H029-660e4f9913aadd3c'): {
         "replaced_evidence_sha256": '23943b62946b5c0183e080112ac1e0d05332b503f0c82d63096854a79102e968',
         "replaced_outcome": 'failure',
-        "counted_evidence_sha256": 'f0b216d69e6156ce7aea0bcd08e870d83c1ed2a6c136edea9826a461e7e4eeb9',
+        # The intent 025 rerun's folder was later lost; its rerun70 run counts instead.
+        "counted_evidence_sha256": "2b6276570c0eb17950de05173c7de0c70a0f5db710a80e49705b56ed33216132",
         "counted_outcome": 'success',
         "input_sha256": '660e4f9913aadd3c4fe556423f0854e5804653efc9a52b3c59ec3ee81438c3d0',
     },
@@ -2318,6 +2319,347 @@ COUNTED_PURGED_RERUNS = {
         "counted_evidence_sha256": "fe7359d1d96f7d5966c1195cbf71cd200e11f1fcf6e8f3e52f53b6476173ff9e",
         "counted_outcome": "success",
         "input_sha256": "513f04851723011c69d6c564e026fc07129135081363b7177fe63e6b0a728362",
+    },
+    # Intent 025 (rule 4, lost evidence): 42 frozen-rival arms on replacement inputs whose run
+    # folders were gone, so their read metrics could not be recomputed, ran once more
+    # (rerun70). Each rerun counts in place of the published primary, as published in
+    # snapshot 0d1fcb52. A 43rd, megahit H029, updates its earlier pin above. The other
+    # finished arms of rerun70 are not published yet.
+    # abyss H019
+    ("4041a048297a9101fc15652c9523a21be09f4a0bd10b674ed9dbfd53b7f5b206", "synthetic", "H019-698f9fa5dd216b85"): {
+        "replaced_evidence_sha256": "cc5ff0af963223a3acbbfc49d5c889017e5c3a697256c1e3b9a6c52a032ec5d6",
+        "replaced_outcome": "success",
+        "counted_evidence_sha256": "92bf4d09c82821c44c1dffcd4b8ce89930a39001a2011622416bf0efda40a182",
+        "counted_outcome": "success",
+        "input_sha256": "698f9fa5dd216b8515adb49d53df5bf1c28b7dab9df3a0b1c64cb59122a11ef5",
+    },
+    # abyss H025
+    ("4041a048297a9101fc15652c9523a21be09f4a0bd10b674ed9dbfd53b7f5b206", "synthetic", "H025-0357ca4ed85c80db"): {
+        "replaced_evidence_sha256": "982d23100e2d2c6f1fe47114108e00e0c1466d06e74f6451d35c2191a639e26c",
+        "replaced_outcome": "success",
+        "counted_evidence_sha256": "78bc9d3a71efdadc8fb2a6ec530eba6fefd5ba81d7f67458379201cf7a0a57d5",
+        "counted_outcome": "success",
+        "input_sha256": "0357ca4ed85c80dbb1403e90e437a1183609fb79c864b93fd359d9b81d36e36e",
+    },
+    # abyss H027
+    ("4041a048297a9101fc15652c9523a21be09f4a0bd10b674ed9dbfd53b7f5b206", "synthetic", "H027-26da6fe1cd10dc0c"): {
+        "replaced_evidence_sha256": "bdb26835fee138bd4eec40440c6e61a39c0e45ed98bafb0e9076870d1c359b15",
+        "replaced_outcome": "success",
+        "counted_evidence_sha256": "bcd9ec5ad12c124084b1598593eb4edf49cc7622370bd4987a9f498468a866ff",
+        "counted_outcome": "success",
+        "input_sha256": "26da6fe1cd10dc0cdee97bbf214b37ceb812a01498a64fb558ec135cc9c43666",
+    },
+    # abyss H078
+    ("4041a048297a9101fc15652c9523a21be09f4a0bd10b674ed9dbfd53b7f5b206", "synthetic", "H078-2a3d18d2f78df890"): {
+        "replaced_evidence_sha256": "0623c2e2c1e494c6c74dfa3be7d4c9b4c918a0571f70ac8c0af942d24c45df71",
+        "replaced_outcome": "success",
+        "counted_evidence_sha256": "ad8db2e2f1254b2b39b9a1f1c13e2271aa784a0a770f63e19b5e8244dda4e945",
+        "counted_outcome": "success",
+        "input_sha256": "2a3d18d2f78df890c6f55641292886796ca78038fc4b3ca8ff39a7f161c2e12d",
+    },
+    # abyss H091
+    ("4041a048297a9101fc15652c9523a21be09f4a0bd10b674ed9dbfd53b7f5b206", "synthetic", "H091-54cce25c42a9932d"): {
+        "replaced_evidence_sha256": "0d4d0ea61ff5fb65910bbbb067b3c1d2b46a17435caf6a7000ecb0e9776432af",
+        "replaced_outcome": "success",
+        "counted_evidence_sha256": "4c01ab5ef4c81fb47c8e140bdbb22c6025eb41a7a4258db23ae7409947cdeacd",
+        "counted_outcome": "success",
+        "input_sha256": "54cce25c42a9932d62b8c1af8a354dc9e6580e8a5ee1630b8294b8459401594b",
+    },
+    # haploflow H021
+    ("a8c1a501c92d40df93b8ecd0e1800c8586624b0d4f7412c02d9cc3fd32f9c250", "synthetic", "H021-f10411b36c2d3365"): {
+        "replaced_evidence_sha256": "75ec5e0a6bad6fb39a46b28f665c50d59cf5eb185913dc887321f303279cab99",
+        "replaced_outcome": "success",
+        "counted_evidence_sha256": "06805459e73d3ee1b763dd2cbbeec0fd7c3b349e0dc03942935579aa6d0fb1fe",
+        "counted_outcome": "success",
+        "input_sha256": "f10411b36c2d3365c144a3c23771fb9ab901e010b46cb57c510d045aac7cf90a",
+    },
+    # haploflow H022
+    ("a8c1a501c92d40df93b8ecd0e1800c8586624b0d4f7412c02d9cc3fd32f9c250", "synthetic", "H022-b6db267b85ed3f0d"): {
+        "replaced_evidence_sha256": "2b11d1351ef7f38530393cf63b18358ce98817a459e9f1d384a4432f632a3fa1",
+        "replaced_outcome": "success",
+        "counted_evidence_sha256": "d9c62f09e83a5010331f2abd3ab58b4fea7faf5394dc26d5f46ae4c9112c6086",
+        "counted_outcome": "success",
+        "input_sha256": "b6db267b85ed3f0dde015241ed2ace51beab86e0f286e7be5d39abd6fc1d65cd",
+    },
+    # haploflow H024
+    ("a8c1a501c92d40df93b8ecd0e1800c8586624b0d4f7412c02d9cc3fd32f9c250", "synthetic", "H024-2653ce1bb6f5ed4d"): {
+        "replaced_evidence_sha256": "f804ecca109e6cf82c94a8ac086620f1e73da370f8493863c545f94d800178a4",
+        "replaced_outcome": "success",
+        "counted_evidence_sha256": "d4725fa4eb2f0bcc16b217248820c6a1630d922eb3dac00397fcb97a239d6364",
+        "counted_outcome": "success",
+        "input_sha256": "2653ce1bb6f5ed4d4989db978996b761bb50b44719498aa8be93ddb7a553f97b",
+    },
+    # haploflow H029
+    ("a8c1a501c92d40df93b8ecd0e1800c8586624b0d4f7412c02d9cc3fd32f9c250", "synthetic", "H029-660e4f9913aadd3c"): {
+        "replaced_evidence_sha256": "0c5942302cda0eb6cff2da923c9683556955922ecabe0310f7bba972c2dc487e",
+        "replaced_outcome": "success",
+        "counted_evidence_sha256": "c822e61023cfd3a1bd64a3a3bcb9f098506078e2127bcdbf74fb4e98f3118d5b",
+        "counted_outcome": "success",
+        "input_sha256": "660e4f9913aadd3c4fe556423f0854e5804653efc9a52b3c59ec3ee81438c3d0",
+    },
+    # haploflow H031
+    ("a8c1a501c92d40df93b8ecd0e1800c8586624b0d4f7412c02d9cc3fd32f9c250", "synthetic", "H031-3176333e5a1ba11c"): {
+        "replaced_evidence_sha256": "e746afe582dd1e5bb9e888e804a9b282d1abb4a349f401006ede0fd0334080f8",
+        "replaced_outcome": "success",
+        "counted_evidence_sha256": "b64bdb921caac43cc0a019439a07af5bbb94170f653aae2c5c016113f3851ffd",
+        "counted_outcome": "success",
+        "input_sha256": "3176333e5a1ba11c050c41bc10ce7b5ae6b2e2c4d9cf3f03966b19ceff33dfeb",
+    },
+    # haploflow H032
+    ("a8c1a501c92d40df93b8ecd0e1800c8586624b0d4f7412c02d9cc3fd32f9c250", "synthetic", "H032-6bd51d8c93952f3b"): {
+        "replaced_evidence_sha256": "c8881da28ae7d67532c5f10a4675a670cd8d020de17d1f667b4e3d3be8f2c771",
+        "replaced_outcome": "success",
+        "counted_evidence_sha256": "1042c4a328f329b1c5eb4d5595dd31c5937946a5acd54dd16aad7fbca764c4a3",
+        "counted_outcome": "success",
+        "input_sha256": "6bd51d8c93952f3bedcf19968d31cb7e620a698df4cfaa18e5ef83fbf5430d81",
+    },
+    # haploflow H056
+    ("a8c1a501c92d40df93b8ecd0e1800c8586624b0d4f7412c02d9cc3fd32f9c250", "synthetic", "H056-f7801f8b88f113b0"): {
+        "replaced_evidence_sha256": "d7aa0101f5aee6e87c9b3719ed7f76917ad7e11946f2ebf70f3c95960a95cf8f",
+        "replaced_outcome": "success",
+        "counted_evidence_sha256": "bbb52d791bfbf2f84719ff02b4687ef24e54031c0df5a7858e408a42da14b8f3",
+        "counted_outcome": "success",
+        "input_sha256": "f7801f8b88f113b01bb91ec1559cefee9f7cad5b5f36e42cdc5af20bbdd963b4",
+    },
+    # haploflow H060
+    ("a8c1a501c92d40df93b8ecd0e1800c8586624b0d4f7412c02d9cc3fd32f9c250", "synthetic", "H060-58a08d9562f5e64d"): {
+        "replaced_evidence_sha256": "1035bcf09ec96ad0b7218ae82364029f1bb25bd1e2453a9d57e8f75fda953b03",
+        "replaced_outcome": "success",
+        "counted_evidence_sha256": "6eea622e932985697d4c919d853492f5ca52cbb809238ab40c6d7637a516046f",
+        "counted_outcome": "success",
+        "input_sha256": "58a08d9562f5e64d003e74cf84a901131d94961cf9adc8ba751cd00cace28d8f",
+    },
+    # haploflow H164
+    ("a8c1a501c92d40df93b8ecd0e1800c8586624b0d4f7412c02d9cc3fd32f9c250", "synthetic", "H164-edf43ca20978078d"): {
+        "replaced_evidence_sha256": "5b212a5257ec1da1f6d910ea4ec0bfb0c0fa3a65d865428cdac30cecc9f0004d",
+        "replaced_outcome": "success",
+        "counted_evidence_sha256": "bf4f404514e555f5f0ed6eb18095437410f328a40ef2d3536a3919811b8f3125",
+        "counted_outcome": "success",
+        "input_sha256": "edf43ca20978078dfe4e858dff5e2b41fb9b29e2f36abeedfa546c530b07df93",
+    },
+    # haploflow H289
+    ("a8c1a501c92d40df93b8ecd0e1800c8586624b0d4f7412c02d9cc3fd32f9c250", "synthetic", "H289-c97b41a8266f230d"): {
+        "replaced_evidence_sha256": "77043f096f0683793cb5be80401e3d87f1ee8940c713e862290ac7e3666272fe",
+        "replaced_outcome": "success",
+        "counted_evidence_sha256": "02128b5812cb206b6e046281597e906365804e18937fc402306214d1ae76da4e",
+        "counted_outcome": "success",
+        "input_sha256": "c97b41a8266f230dc2a130125d1ad8d870ffcd85d20d668c274204327c230300",
+    },
+    # haploflow H291
+    ("a8c1a501c92d40df93b8ecd0e1800c8586624b0d4f7412c02d9cc3fd32f9c250", "synthetic", "H291-eddfd60d2c5c57e9"): {
+        "replaced_evidence_sha256": "2bbfdb96709d35f6b0e3599ab60f2a29988e750fb4bda10512563e5b04e168c7",
+        "replaced_outcome": "success",
+        "counted_evidence_sha256": "58424b318d7ac133061ea77de3c933bba80a892cb0e01c3d798c5d11a7cc90c9",
+        "counted_outcome": "success",
+        "input_sha256": "eddfd60d2c5c57e92f5af17663b6a3ef7e9ee9837393349838ff2e73686e4aa8",
+    },
+    # haploflow H292
+    ("a8c1a501c92d40df93b8ecd0e1800c8586624b0d4f7412c02d9cc3fd32f9c250", "synthetic", "H292-657bbe8a8955052f"): {
+        "replaced_evidence_sha256": "9bb86b378ed7021db30216d46e4ed0f2eb60a3b96753257b31fcaec06748a451",
+        "replaced_outcome": "success",
+        "counted_evidence_sha256": "666742e154c83e19982f69b5e5364b65fb155c45d31c81f516db79251f9b7729",
+        "counted_outcome": "success",
+        "input_sha256": "657bbe8a8955052f03b40e86f3cf126728e04365eaabf12817917fecfe58a144",
+    },
+    # haploflow H298
+    ("a8c1a501c92d40df93b8ecd0e1800c8586624b0d4f7412c02d9cc3fd32f9c250", "synthetic", "H298-b389fd5e75895a84"): {
+        "replaced_evidence_sha256": "97e20b7bf0b36a2436dfe9e16e2ee93dcfa5fcd1ee96783416e4c109407d030a",
+        "replaced_outcome": "success",
+        "counted_evidence_sha256": "4ecf6b61a579a90cab1acce4376eac1229dd1e7a669af5f2bed225ebfb96a5de",
+        "counted_outcome": "success",
+        "input_sha256": "b389fd5e75895a8470463c43a0934b541c16a8bdda86bb8ae576a946c606cb45",
+    },
+    # haploflow H299
+    ("a8c1a501c92d40df93b8ecd0e1800c8586624b0d4f7412c02d9cc3fd32f9c250", "synthetic", "H299-8335cea644ccb240"): {
+        "replaced_evidence_sha256": "879ec3bf2ff3e950b5dc787fd94c923fdfd65c9a80ee21649880cdb1975cd786",
+        "replaced_outcome": "success",
+        "counted_evidence_sha256": "a847d5431e44d4202ada7ece8257036471c1908a51710fc505df6be0334e64a4",
+        "counted_outcome": "success",
+        "input_sha256": "8335cea644ccb240d5c6a4e4ce4f8f6e48070775c07123e2da5150702b6c6802",
+    },
+    # haploflow H300
+    ("a8c1a501c92d40df93b8ecd0e1800c8586624b0d4f7412c02d9cc3fd32f9c250", "synthetic", "H300-b11001336a72308f"): {
+        "replaced_evidence_sha256": "906822952e284332fa8c674e2c2701be7212cc2c56cef9fb81a55ca65d1bc1d5",
+        "replaced_outcome": "success",
+        "counted_evidence_sha256": "9402c5c8c49d89a722ee501499731fc519af0d0f4e4bc1dc3aaf272596b8701e",
+        "counted_outcome": "success",
+        "input_sha256": "b11001336a72308f23e07a3eceb5bfeeeefe3732dd4aa92915f028e53433e2af",
+    },
+    # haploflow H371
+    ("a8c1a501c92d40df93b8ecd0e1800c8586624b0d4f7412c02d9cc3fd32f9c250", "synthetic", "H371-7817b67ac8f9777e"): {
+        "replaced_evidence_sha256": "2e6ee41dcf82aa557397717cb4e2d538e0fc35734f00b55b52f80a775da1be71",
+        "replaced_outcome": "success",
+        "counted_evidence_sha256": "91ebaf23657a1529c4eaad6fafa086f8617f6b6eb5d4f9665b770ccb88943cc1",
+        "counted_outcome": "success",
+        "input_sha256": "7817b67ac8f9777eac561d17d8df48db5b187119471258602622e9a4b2018320",
+    },
+    # haploflow H374
+    ("a8c1a501c92d40df93b8ecd0e1800c8586624b0d4f7412c02d9cc3fd32f9c250", "synthetic", "H374-4d2d0ac359df0843"): {
+        "replaced_evidence_sha256": "445f1282a7f214d5f4eb74c790ef3cb9837377131dcc00d1f8e8c3d9ac53b0b8",
+        "replaced_outcome": "success",
+        "counted_evidence_sha256": "dc1a749fd519d5088f9174719fc4722f4e9a2f90020c4ae6ea080154693a87bf",
+        "counted_outcome": "success",
+        "input_sha256": "4d2d0ac359df0843e1d6ebf2a3e21b36742c9ef2fc9118ba5d9d98fb1b82f5a9",
+    },
+    # haploflow H377
+    ("a8c1a501c92d40df93b8ecd0e1800c8586624b0d4f7412c02d9cc3fd32f9c250", "synthetic", "H377-0f9ffe578c09b5a1"): {
+        "replaced_evidence_sha256": "b1b3580220c803cfab42a03f8cd0ee4bbec7a725cbf143193489781c3b900cb0",
+        "replaced_outcome": "success",
+        "counted_evidence_sha256": "5226d6107b4057e0a3c66db1907a94ab538fa2f8d8d7bca0c3f230b5aa7ee804",
+        "counted_outcome": "success",
+        "input_sha256": "0f9ffe578c09b5a1224aec1a5007c890ce2cc376caa1b450958a9ba5981a6545",
+    },
+    # haploflow H378
+    ("a8c1a501c92d40df93b8ecd0e1800c8586624b0d4f7412c02d9cc3fd32f9c250", "synthetic", "H378-80621defac9c3543"): {
+        "replaced_evidence_sha256": "cbab5bdfcb006a03acce6e87698485c2413a83297ab3136ef5592b36e7a24184",
+        "replaced_outcome": "success",
+        "counted_evidence_sha256": "acdb5aa8c83d0cbeb60a282851fd8fc6d791c53d3a293ff79495737e631ab614",
+        "counted_outcome": "success",
+        "input_sha256": "80621defac9c354331ca6333dbbe3557343ca8606566736af02d1698cab5e084",
+    },
+    # haploflow H381
+    ("a8c1a501c92d40df93b8ecd0e1800c8586624b0d4f7412c02d9cc3fd32f9c250", "synthetic", "H381-c6e1c232aa35adf2"): {
+        "replaced_evidence_sha256": "5569622fb6cefd76e811e82997a6e7ebd649c32a0d2261ffcb33258afe302305",
+        "replaced_outcome": "success",
+        "counted_evidence_sha256": "496ed6b50d80f6153ec9fdd8e5b39a1244a8409ff35caba59610139178b63a02",
+        "counted_outcome": "success",
+        "input_sha256": "c6e1c232aa35adf20d61bffada5257175570bcab0207b99f6b524a461d68d275",
+    },
+    # haploflow H383
+    ("a8c1a501c92d40df93b8ecd0e1800c8586624b0d4f7412c02d9cc3fd32f9c250", "synthetic", "H383-4cc5c1e1380686e4"): {
+        "replaced_evidence_sha256": "24746bc11bc96b3eb33a27a4c1cb33d220acf964ab6f895529b8ab2b009e2f30",
+        "replaced_outcome": "success",
+        "counted_evidence_sha256": "a25eefca18cb79a316f97b999462fb83b06d23d21be7876b176856e4ab354b34",
+        "counted_outcome": "success",
+        "input_sha256": "4cc5c1e1380686e45619d9ad9a7a5567a50f4f1e96897e21edaa7ce79e0c8984",
+    },
+    # haploflow H384
+    ("a8c1a501c92d40df93b8ecd0e1800c8586624b0d4f7412c02d9cc3fd32f9c250", "synthetic", "H384-c2111f51d26d1c1b"): {
+        "replaced_evidence_sha256": "aaf39850c6dd5e889b2213a9d46e476eaf9f5e6f616ceddddda10c09feacc934",
+        "replaced_outcome": "success",
+        "counted_evidence_sha256": "f6064f2e36b1121c8e46a2002b9898adeced3b52d5e26f2dc05b4676f1181397",
+        "counted_outcome": "success",
+        "input_sha256": "c2111f51d26d1c1b68a106994e8463b7cd38326b98758dfeb83fa45ab0d866a8",
+    },
+    # iva H051
+    ("16afbb25642dae3ce9e09eeaf22ddc3c41ecf02f71fadef910494ef564d39fd9", "synthetic", "H051-e1a3a3a18bd84f22"): {
+        "replaced_evidence_sha256": "6bbfb0cd4e2ad569833182ae70754732d4de833506f0892103f86d990823ad6d",
+        "replaced_outcome": "success",
+        "counted_evidence_sha256": "58b8bc8b39bafe5d9ebdeb9cf6692122b4eb538bb4f9f511f323ba73282a4a81",
+        "counted_outcome": "success",
+        "input_sha256": "e1a3a3a18bd84f22fb6ef8e9f70a91ce5d13b8dd73ebbf563b5db7c2738f911e",
+    },
+    # iva H078
+    ("16afbb25642dae3ce9e09eeaf22ddc3c41ecf02f71fadef910494ef564d39fd9", "synthetic", "H078-2a3d18d2f78df890"): {
+        "replaced_evidence_sha256": "5915972dd39c9a79afd0add819b778cdbef70bd3d7fe285a7ce5ef808b30241d",
+        "replaced_outcome": "success",
+        "counted_evidence_sha256": "bbeedf9cda4f3f459e40c9037b550453d34b3e3059af44e51c22189bd666518b",
+        "counted_outcome": "success",
+        "input_sha256": "2a3d18d2f78df890c6f55641292886796ca78038fc4b3ca8ff39a7f161c2e12d",
+    },
+    # iva H132
+    ("16afbb25642dae3ce9e09eeaf22ddc3c41ecf02f71fadef910494ef564d39fd9", "synthetic", "H132-e0f5ff39581ec363"): {
+        "replaced_evidence_sha256": "619f429e6c4afb42a31d010452b688fc88495140806653bcfa18d91b5daad907",
+        "replaced_outcome": "success",
+        "counted_evidence_sha256": "bfcb4b269da12fcfc3f757a99055c46e2bbf89031b42e5fc991c817c8d4043e8",
+        "counted_outcome": "success",
+        "input_sha256": "e0f5ff39581ec36343612639d7bb5302ef6436c2304a6d49415d05d72c02a2c1",
+    },
+    # iva H139
+    ("16afbb25642dae3ce9e09eeaf22ddc3c41ecf02f71fadef910494ef564d39fd9", "synthetic", "H139-bd93fdef0dcc6204"): {
+        "replaced_evidence_sha256": "4ce4c11d48957d2765b9f866959ed527ba488d758608f3f7fcca7c8ab7b6f8bd",
+        "replaced_outcome": "success",
+        "counted_evidence_sha256": "e3f2e5c1346145ea7e7b6f5b3619b4e59b6ed2984cdffc7f116adae8edfd02e0",
+        "counted_outcome": "success",
+        "input_sha256": "bd93fdef0dcc620419df241ff2e633df08ea34676c5e0baf89bb1746f8dd4803",
+    },
+    # iva H299
+    ("16afbb25642dae3ce9e09eeaf22ddc3c41ecf02f71fadef910494ef564d39fd9", "synthetic", "H299-8335cea644ccb240"): {
+        "replaced_evidence_sha256": "963b67a90fadadeb7998616542623cea1efee59fca4c5410628bafdab3049b73",
+        "replaced_outcome": "success",
+        "counted_evidence_sha256": "817f32ee345f4cc9abca75b48451e923ef50ddf8b043a2ba2b5589e4f51ce1b7",
+        "counted_outcome": "success",
+        "input_sha256": "8335cea644ccb240d5c6a4e4ce4f8f6e48070775c07123e2da5150702b6c6802",
+    },
+    # iva H383
+    ("16afbb25642dae3ce9e09eeaf22ddc3c41ecf02f71fadef910494ef564d39fd9", "synthetic", "H383-4cc5c1e1380686e4"): {
+        "replaced_evidence_sha256": "e525f58553be9ee92aa9c8492984e1635c17b9a63723475743748f985a2562a4",
+        "replaced_outcome": "success",
+        "counted_evidence_sha256": "e3db979637efb1831fe5346f85ba62432f287e819650e61fca43657053c06b9b",
+        "counted_outcome": "success",
+        "input_sha256": "4cc5c1e1380686e45619d9ad9a7a5567a50f4f1e96897e21edaa7ce79e0c8984",
+    },
+    # iva H418
+    ("16afbb25642dae3ce9e09eeaf22ddc3c41ecf02f71fadef910494ef564d39fd9", "synthetic", "H418-78a33cf4af6840e4"): {
+        "replaced_evidence_sha256": "6777e4f72cb0a8d1ad838f7e05457f76957ec435f8d8ecffc4ab618c6a442c90",
+        "replaced_outcome": "success",
+        "counted_evidence_sha256": "5304cf2cb6960af02d80d28ea5e7b6d842850f65d5b102e6c07b45dd48e075d2",
+        "counted_outcome": "success",
+        "input_sha256": "78a33cf4af6840e40e344222140ee25c1b8b717a425f2df2099da1dbf1f89d6e",
+    },
+    # iva H430
+    ("16afbb25642dae3ce9e09eeaf22ddc3c41ecf02f71fadef910494ef564d39fd9", "synthetic", "H430-9164a70c032bcba5"): {
+        "replaced_evidence_sha256": "5d21fc7edcec948ac386c6e262a93d706dafba4e03331e7926bf7471dad8b834",
+        "replaced_outcome": "success",
+        "counted_evidence_sha256": "b1a31305edbcf035ecd9a7121b5547bbc1797395c4242363f2ada81915fd087e",
+        "counted_outcome": "success",
+        "input_sha256": "9164a70c032bcba5cd699d760504fb203c2a850c681309604a2fc70498d329d6",
+    },
+    # megahit H021
+    ("905ef4d395ad14a2110792173a38e88deaa7f64b56b19368f9714f84f1e9cc46", "synthetic", "H021-f10411b36c2d3365"): {
+        "replaced_evidence_sha256": "87d3527cc535bec6b17ebbdceaa3b9b1d54b654c50420346261a9b4135b76a85",
+        "replaced_outcome": "success",
+        "counted_evidence_sha256": "fd8de62d836626527ad5d45a8a1ed797c6ddb1f2c18230c1a54f0d3611e370f5",
+        "counted_outcome": "success",
+        "input_sha256": "f10411b36c2d3365c144a3c23771fb9ab901e010b46cb57c510d045aac7cf90a",
+    },
+    # megahit H022
+    ("905ef4d395ad14a2110792173a38e88deaa7f64b56b19368f9714f84f1e9cc46", "synthetic", "H022-b6db267b85ed3f0d"): {
+        "replaced_evidence_sha256": "04d344227a9ffde1a00455c6f252f974fbfac058a226cd8fd35e7caabc378e0a",
+        "replaced_outcome": "success",
+        "counted_evidence_sha256": "1b3cb3478728050fbc9f5e376ce96e26162178bda02572684826714b19ba9008",
+        "counted_outcome": "success",
+        "input_sha256": "b6db267b85ed3f0dde015241ed2ace51beab86e0f286e7be5d39abd6fc1d65cd",
+    },
+    # megahit H023
+    ("905ef4d395ad14a2110792173a38e88deaa7f64b56b19368f9714f84f1e9cc46", "synthetic", "H023-c47fffaa9c83af1b"): {
+        "replaced_evidence_sha256": "9b4e65f74a609ae6bbf716ede2e481458f75c216042ae79a9e930f235af8e41d",
+        "replaced_outcome": "success",
+        "counted_evidence_sha256": "b9601f1b8a0d68a7ffc844ae917d1727cf80cb9beb51adb7a65967d1bae1ea4a",
+        "counted_outcome": "success",
+        "input_sha256": "c47fffaa9c83af1be1e33e1780b09a9fef245340ef2fdf50644bcc7c447858e6",
+    },
+    # megahit H030
+    ("905ef4d395ad14a2110792173a38e88deaa7f64b56b19368f9714f84f1e9cc46", "synthetic", "H030-9524c3621123c696"): {
+        "replaced_evidence_sha256": "4aeb32787066df111e42047700e8dea6185bea75aa1766db731d03cac52d1ace",
+        "replaced_outcome": "success",
+        "counted_evidence_sha256": "921139c2743740257d2ccf1182a5cc605118a008508bde94195319e009f98120",
+        "counted_outcome": "success",
+        "input_sha256": "9524c3621123c69609a91602053708840c854d8cfe7cc2463fbd9522ecac81c1",
+    },
+    # megahit H031
+    ("905ef4d395ad14a2110792173a38e88deaa7f64b56b19368f9714f84f1e9cc46", "synthetic", "H031-3176333e5a1ba11c"): {
+        "replaced_evidence_sha256": "330b78c2359fa552bb94807a1470787db474d00f460af8a795f45a77e0210982",
+        "replaced_outcome": "success",
+        "counted_evidence_sha256": "02d0d61dd3d33df35ab747551d2ba42c7a73fac754b82f8eafd9291897bca9e4",
+        "counted_outcome": "success",
+        "input_sha256": "3176333e5a1ba11c050c41bc10ce7b5ae6b2e2c4d9cf3f03966b19ceff33dfeb",
+    },
+    # megahit H032
+    ("905ef4d395ad14a2110792173a38e88deaa7f64b56b19368f9714f84f1e9cc46", "synthetic", "H032-6bd51d8c93952f3b"): {
+        "replaced_evidence_sha256": "bcc0714d744a4d422e8eb1177f6ec85c8b199e3e361c25a682bdf5537fe1eb4f",
+        "replaced_outcome": "success",
+        "counted_evidence_sha256": "271bc9079512641c46603f852a672980a491ecea75d6c529d01bf5b9f5868e6e",
+        "counted_outcome": "success",
+        "input_sha256": "6bd51d8c93952f3bedcf19968d31cb7e620a698df4cfaa18e5ef83fbf5430d81",
+    },
+    # megahit H058
+    ("905ef4d395ad14a2110792173a38e88deaa7f64b56b19368f9714f84f1e9cc46", "synthetic", "H058-9046b0c8e3652901"): {
+        "replaced_evidence_sha256": "7941cc7ddeb54a92cce5acb9101590c713f4d5deb010a34424a49109ed6192ad",
+        "replaced_outcome": "success",
+        "counted_evidence_sha256": "e06b3bd7062394ac2980c52bc3ece71cdf44a563555c6e2d4cc4e305c7e5ffe9",
+        "counted_outcome": "success",
+        "input_sha256": "9046b0c8e3652901d692d321de922ecbb56e369493fd22e3111d9d7c0f9144e6",
     },
 }
 

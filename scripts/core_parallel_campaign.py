@@ -133,9 +133,13 @@ def require_new_frozen_rival(grant_dir, bindings, *, sanctioned_retry=None):
     return sanctioned_retry.verify(matches[0], bindings)
 
 
-def grant_ledger(grant_dir):
-    """The identities and pins of every issued grant, to see whether the ledger moved."""
-    return sorted((identity, pin) for identity, pin, _previous in historical_grants(grant_dir))
+def grant_ledger(grant_dir, bindings):
+    """The issued grants that match this case and rival: all the proof depends on.
+
+    Grants for other cases or rivals are issued all the time by other launchers
+    (the candidate campaign among them); they cannot change this arm's proof.
+    """
+    return sorted(matching_frozen_grants(list(historical_grants(grant_dir)), bindings))
 
 
 def early_rival_proof(grant_dir, bindings, sanctioned_retry):
@@ -149,7 +153,7 @@ def early_rival_proof(grant_dir, bindings, sanctioned_retry):
     if sanctioned_retry is None:
         return None
     try:
-        ledger = grant_ledger(grant_dir)
+        ledger = grant_ledger(grant_dir, bindings)
         return ledger, require_new_frozen_rival(grant_dir, bindings,
                                                 sanctioned_retry=sanctioned_retry)
     except Exception:
@@ -157,13 +161,14 @@ def early_rival_proof(grant_dir, bindings, sanctioned_retry):
 
 
 def locked_rival_proof(grant_dir, bindings, sanctioned_retry, early):
-    """Under the lock: reuse the early proof only if no grant was issued since
-    and its authorization has not expired; otherwise verify again here."""
+    """Under the lock: reuse the early proof only if no grant for this case and
+    rival was issued since and its authorization has not expired; otherwise
+    verify again here."""
     if early is not None:
         ledger, proof = early
         now = getattr(sanctioned_retry, "now", time.time)()
         expires = proof.get("expires_utc") if isinstance(proof, dict) else None
-        if (ledger == grant_ledger(grant_dir) and isinstance(expires, (int, float))
+        if (ledger == grant_ledger(grant_dir, bindings) and isinstance(expires, (int, float))
                 and not isinstance(expires, bool) and now <= expires):
             return proof
     return require_new_frozen_rival(grant_dir, bindings, sanctioned_retry=sanctioned_retry)

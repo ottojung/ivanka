@@ -2783,7 +2783,16 @@ COUNTED_PURGED_RERUNS = {
     # velvet H051: its rerun stopped at the wall-time limit with 113 s of processor time and
     # 817 s held up by the disk under a 2,398 s limit. Under intent 025's starved-run rule
     # (2026-12-29T17:21Z "Adopt the rule") that is a harness fault, which counts for nothing
-    # (rule 3), so it is no longer pinned; the arm's lost success is reissued under rule 4.
+    # (rule 3); the arm's lost success is reissued under rule 4. The rerun's own readback
+    # publishes it as a case, so this pin names the published primary as the counted
+    # outcome: it keeps counting, and the rerun procedure sees one counted outcome.
+    ("89ab32ea07c367d8823237c4e5d0b4801e55ba80cd24fa608f97c087514e051c", "synthetic", "H051-e1a3a3a18bd84f22"): {
+        "replaced_evidence_sha256": "c5e95375cee148928c11900dbbdadc877a28ba8b00e7448d34f5507f74018de4",
+        "replaced_outcome": "success",
+        "counted_evidence_sha256": "c5e95375cee148928c11900dbbdadc877a28ba8b00e7448d34f5507f74018de4",
+        "counted_outcome": "success",
+        "input_sha256": "e1a3a3a18bd84f22fb6ef8e9f70a91ce5d13b8dd73ebbf563b5db7c2738f911e",
+    },
     # velvet H078
     ("89ab32ea07c367d8823237c4e5d0b4801e55ba80cd24fa608f97c087514e051c", "synthetic", "H078-2a3d18d2f78df890"): {
         "replaced_evidence_sha256": "ee2599fafe250a10c650a4ad92f715a1571118518546ae7b9ad114ca25c9ae70",
@@ -2956,6 +2965,13 @@ def counted_cases(version, decisions=None, unavailable=None):
             continue  # this signed version predates the pin
         _require(len(where) == 1, f"counted rerun {alias}: published case missing")
         current = cases[where[0]]
+        if counted == replaced:
+            # The later published attempts were harness faults (intent 025
+            # rule 3): the published primary keeps counting, unswapped.
+            _require(_is_pinned(current, counted, pins["counted_outcome"], variant)
+                     and pins.get("replaced_outcome", "success") == pins["counted_outcome"],
+                     f"counted rerun {alias}: published case changed")
+            continue
         if not _is_pinned(current, replaced, pins.get("replaced_outcome", "success"),
                           variant):
             # A version that already carries the counted outcome as its primary

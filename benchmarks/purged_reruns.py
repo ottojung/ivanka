@@ -2661,8 +2661,9 @@ COUNTED_PURGED_RERUNS = {
         "counted_outcome": "success",
         "input_sha256": "9046b0c8e3652901d692d321de922ecbb56e369493fd22e3111d9d7c0f9144e6",
     },
-    # Intent 025 (rule 4, lost evidence): 17 more rerun70 arms, published in snapshot
-    # b1a5b782. Each rerun counts in place of the published primary.
+    # Intent 025 (rule 4, lost evidence): 23 more rerun70 arms, published in snapshot
+    # b1a5b782. Each rerun counts in place of the published primary. Six of them are
+    # arms with two published replacement inputs; each rerun's pin names the input it ran.
     # megahit H056
     ("905ef4d395ad14a2110792173a38e88deaa7f64b56b19368f9714f84f1e9cc46", "synthetic", "H056-f7801f8b88f113b0"): {
         "replaced_evidence_sha256": "e7e4fa42ad440f62f6722f0415c3406e2d40acec2bbaa25f16e1cc018e93964f",
@@ -2798,6 +2799,62 @@ COUNTED_PURGED_RERUNS = {
         "counted_evidence_sha256": "30129f40602fe01086c1d8ea8793c7a06a52b3216bde751a467931fac9be86aa",
         "counted_outcome": "success",
         "input_sha256": "80621defac9c354331ca6333dbbe3557343ca8606566736af02d1698cab5e084",
+    },
+    # haploflow H165
+    ("a8c1a501c92d40df93b8ecd0e1800c8586624b0d4f7412c02d9cc3fd32f9c250", "synthetic", "H165-37aa0fa3d394b739"): {
+        "replaced_evidence_sha256": "5cfbed342f56350c3489997a7f60e54e6d80baf5bb5abd8424073bd034197a68",
+        "replaced_outcome": "success",
+        "counted_evidence_sha256": "e4bf67db9b7ad2005f408e2d119d0e8c9e02759a7e2a12b1226cf4a0f436bee0",
+        "counted_outcome": "success",
+        "input_sha256": "37aa0fa3d394b739432f67358a745796261e34d85eaa831188b6c093ca80bd7b",
+    },
+    # haploflow H168
+    ("a8c1a501c92d40df93b8ecd0e1800c8586624b0d4f7412c02d9cc3fd32f9c250", "synthetic", "H168-c58caaa769398f4a"): {
+        "replaced_evidence_sha256": "97f05546acf13e2c16a189b6862569284877af3371fa4b5e1c64cfdd9c1bfe6e",
+        "replaced_outcome": "success",
+        "counted_evidence_sha256": "aecddc12502592002dc55b37bcadefc19d3a360624d4f8a362987323919c11a5",
+        "counted_outcome": "success",
+        "input_sha256": "c58caaa769398f4a449a8220241c2cc3eea71ed623dc1befd5a3096c091d1af0",
+    },
+    # haploflow H175
+    ("a8c1a501c92d40df93b8ecd0e1800c8586624b0d4f7412c02d9cc3fd32f9c250", "synthetic", "H175-c3ea0c86d53d5155"): {
+        "replaced_evidence_sha256": "e9670639a8cc594bc9e7aa90e9f11bf60edfb2c1c9aee162550096aa64bd8ccf",
+        "replaced_outcome": "success",
+        "counted_evidence_sha256": "58b69f3a4a0665fff56bf6de306543949eb7d4d11dc13965a2c6d12b92ef5b34",
+        "counted_outcome": "success",
+        "input_sha256": "c3ea0c86d53d5155e5b549ae3804c3125097c9562ce4670c3f06b7ebbf76af06",
+    },
+    # iva H168
+    ("16afbb25642dae3ce9e09eeaf22ddc3c41ecf02f71fadef910494ef564d39fd9", "synthetic", "H168-c58caaa769398f4a"): {
+        "replaced_evidence_sha256": "0c639d796ff717a03c73fb93f7fd2affb9005e48e16942d41bcacd00a11dd3c0",
+        "replaced_outcome": "success",
+        "counted_evidence_sha256": "a600729371cf3b8ef08dff37346c29fef52a6b559194780878e14cc1f23bc8ec",
+        "counted_outcome": "success",
+        "input_sha256": "c58caaa769398f4a449a8220241c2cc3eea71ed623dc1befd5a3096c091d1af0",
+    },
+    # megahit H168
+    ("905ef4d395ad14a2110792173a38e88deaa7f64b56b19368f9714f84f1e9cc46", "synthetic", "H168-c58caaa769398f4a"): {
+        "replaced_evidence_sha256": "cea3addec1772f5e4b3d51de2967de125d8379840531638aa4fc089ae8db976a",
+        "replaced_outcome": "success",
+        "counted_evidence_sha256": "7634a8b015307afc1b31d3543ea78a44f67010b1673081668fddae2237bc96c1",
+        "counted_outcome": "success",
+        "input_sha256": "c58caaa769398f4a449a8220241c2cc3eea71ed623dc1befd5a3096c091d1af0",
+    },
+    # spades H165
+    ("a0e7e98d143499fad423c2430aec061871015ee644b7d93d9cd0e29dc84c6c64", "synthetic", "H165-37aa0fa3d394b739"): {
+        "replaced_evidence_sha256": "3da14ea7a21c042402f04936b346ae49883dfb39a2a44c16c74b839a46c28318",
+        "replaced_outcome": "success",
+        "counted_evidence_sha256": "4d7f7c20275bd3fa5cd95885e1aacae4014e87d3577591dc0a1b87839a035739",
+        "counted_outcome": "success",
+        "input_sha256": "37aa0fa3d394b739432f67358a745796261e34d85eaa831188b6c093ca80bd7b",
+    },
+    # velvet H165
+    ("89ab32ea07c367d8823237c4e5d0b4801e55ba80cd24fa608f97c087514e051c", "synthetic", "H165-37aa0fa3d394b739"): {
+        "replaced_evidence_sha256": "fd5f24f89b4b52fdfb9b7881bc8b91eecc55b5de7bb5609fcccd67e87f2564c0",
+        "replaced_outcome": "success",
+        "counted_evidence_sha256": "896d901c3a5d41186f307b99302c509e69af8d31e93e67c7c2e7993acffdcfae",
+        "counted_outcome": "success",
+        "input_sha256": "37aa0fa3d394b739432f67358a745796261e34d85eaa831188b6c093ca80bd7b",
     },
 }
 

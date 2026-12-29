@@ -315,7 +315,9 @@ turns the decisions above into one procedure that agents apply themselves,
 for the candidate and every rival: each arm counts exactly one whole run; a
 grant that ends in a harness fault (classified from the grant's own records)
 counts for nothing and the arm is issued again on the same terms, at most
-five grants in all, after which P5 records it as `infrastructure_unavailable`;
+five grants in all, after which P5 records it as `infrastructure_unavailable`
+and only that assembler is left out on that sample, its earlier numbers unused
+(2026-12-29T18:19Z "Only that assembler");
 a measured outcome or a proven assembler failure stands; a counted outcome
 whose evidence was lost runs once more, once for each loss (2026-12-29T16:24Z
 "Yes to both": a rule-4 rerun whose own folder is later lost runs again);

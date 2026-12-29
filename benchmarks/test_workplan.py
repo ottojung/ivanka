@@ -166,6 +166,27 @@ class WorkPlan(unittest.TestCase):
         self.assertFalse(GRAPH.query(Context(missing, facts,
                                             resolutions=resolutions))["nodes"]["P5"]["done"])
 
+    def test_p5_arm_with_no_counted_outcome_is_left_out_only_for_itself(self):
+        # Intent 025 rule 5 (2026-12-29 "Only that assembler"): the arm is absent,
+        # and only an infrastructure_unavailable record resolves it; a failed arm
+        # cannot be resolved that way, nor an absent one as an assembler failure.
+        arms = good_arms()
+        del arms["velvet"]
+        p = panel(physical=("p",), synthetic=("s",),
+                  rows=(row("p", arms), row("s", good_arms())))
+        facts = frozenset({"px_and_remap_complete"})
+        self.assertFalse(GRAPH.query(Context(p, facts))["nodes"]["P5"]["done"])
+        for reason in ("irreducible_assembler_failure", "historical_unrecoverable"):
+            wrong = {("p", "velvet", "execution"): reason}
+            self.assertFalse(GRAPH.query(Context(p, facts, resolutions=wrong))["nodes"]["P5"]["done"])
+        resolutions = {("p", "velvet", "execution"): "infrastructure_unavailable"}
+        self.assertTrue(GRAPH.query(Context(p, facts, resolutions=resolutions))["nodes"]["P5"]["done"])
+        arms["velvet"] = {"status": "failed"}
+        failed = panel(physical=("p",), synthetic=("s",),
+                       rows=(row("p", arms), row("s", good_arms())))
+        self.assertFalse(GRAPH.query(Context(failed, facts,
+                                             resolutions=resolutions))["nodes"]["P5"]["done"])
+
     def test_p5_historical_metric_resolution(self):
         arms = good_arms()
         del arms["iva"]["metrics"]["retired_instructions"]

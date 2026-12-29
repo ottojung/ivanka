@@ -93,7 +93,9 @@ and is consistent with rule 3.
 this intent only through `ivanka.p1.sanctioned-rerun-procedure-025.v1`, which
 pins every matching grant and re-derives each prior grant's class from its
 own records: a kept root must hold an unsealed fail-closed row, a root
-stopped before its ledger, or a sealed failure showing no assembler cause
+stopped before its ledger, a controller error before the root was created
+(the campaign's pinned summary row, and no outcome in the case's home), or a
+sealed failure showing no assembler cause
 (not the 4 GB limit, the wall-time limit, a kernel OOM kill or a non-zero
 assembler exit). A gone root is a harness fault when the arm's counted
 outcome (after the pinned counting tables) is absent or a failure; a gone

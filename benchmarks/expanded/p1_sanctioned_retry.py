@@ -599,11 +599,44 @@ def _published_outcomes(arm, bindings, publication):
     return found
 
 
+# Launcher rows for a controller that raised; never an assembler outcome.
+CONTROLLER_FAULTS = frozenset({"controller_error", "controller_storage_error",
+                               "controller_infrastructure_error"})
+
+
+def _controller_fault_before_root(path, case, pinned):
+    """A kept grant whose controller raised before it created its root.
+
+    The launcher writes ``<out>/<case>/result`` only once the controller runs;
+    a controller that raised first leaves its home (preflight check and log)
+    and the campaign's pinned summary row, and no outcome anywhere."""
+    home = path.parent
+    summary = home.parent / "controller-summary.json"
+    _require(path.name == "result" and home.name == case
+             and home.is_dir() and not home.is_symlink()
+             and summary.is_file() and not summary.is_symlink()
+             and file_sha256(summary) == pinned,
+             "procedure prior controller summary differs")
+    rows = _mapping(json.loads(summary.read_bytes()), "procedure prior summary is unreadable")
+    mine = [r for r in rows.get("controllers", []) if isinstance(r, dict) and r.get("case") == case]
+    _require(len(mine) == 1 and mine[0].get("status") in CONTROLLER_FAULTS,
+             "procedure prior grant is not a harness fault")
+    _require(not any(item.name in ("terminal_evidence.json", "terminal_summary.json",
+                                   "summary.json", "results.jsonl")
+                     for item in home.rglob("*")),
+             "procedure prior root holds a terminal outcome")
+    return {"evidence_root": str(path), "class": "harness_fault",
+            "error": mine[0]["status"], "controller_summary_sha256": pinned}
+
+
 def _procedure_root(root, case, pinned):
     """Classify one prior root still present: a harness fault or refuse."""
     path = Path(root)
-    _require(path.is_absolute() and path.resolve() == path
-             and path.is_dir() and not path.is_symlink(),
+    _require(path.is_absolute() and not path.is_symlink(),
+             "procedure prior evidence root is unsafe")
+    if not path.exists():
+        return _controller_fault_before_root(path, case, pinned)
+    _require(path.resolve() == path and path.is_dir(),
              "procedure prior evidence root is unsafe")
     seal = path / case / "terminal_evidence.json"
     ledger = path / "results.jsonl"

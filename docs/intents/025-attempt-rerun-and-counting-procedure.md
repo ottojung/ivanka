@@ -35,7 +35,14 @@ extends this text.
      records do not show the assembler caused it. A container killed by
      SIGKILL (exit 137) whose own complete kernel accounting shows no
      out-of-memory kill is such a failure: something outside the assembler
-     stopped it.
+     stopped it. So is a run stopped at the wall-time limit whose own
+     complete kernel accounting shows the machine starved it: processor time
+     under a tenth of the limit, and the disk holding the run up (I/O
+     pressure "full") for over a quarter of the limit. Both must hold; the
+     rule is the same for Ivanka and every rival, and a run without complete
+     kernel accounting keeps its count (2026-12-29 "Adopt the rule", for
+     velvet H051: 113 s of processor time and 817 s held up by the disk under
+     a 2,398 s limit).
   4. **Evidence lost.** A measured outcome or assembler failure whose
      retained evidence no longer lets a required metric be computed (whole
      root purged, or a seal that does not pin the table a metric needs).
@@ -101,7 +108,9 @@ stopped before its ledger, a controller error before the root was created
 (the campaign's pinned summary row, and no outcome in the case's home), or a
 sealed failure showing no assembler cause
 (not the 4 GB limit, the wall-time limit, a kernel OOM kill or a non-zero
-assembler exit). A gone root is a harness fault when the arm's counted
+assembler exit; a SIGKILL or a wall-time stop that the seal's own complete
+kernel accounting shows came from outside the assembler counts as no
+assembler cause). A gone root is a harness fault when the arm's counted
 outcome (after the pinned counting tables) is absent or a failure; a gone
 root behind a counted success is evidence lost, reissued once for each loss
 no earlier rerun answered (a rerun whose own kept root shows a harness fault

@@ -177,6 +177,54 @@ def _external_kill(record):
     return counts.get("oom_kill") == "0" and counts.get("oom") == "0"
 
 
+# A wall-time failure counts as the assembler's only when the run's own kernel
+# accounting shows it was working (2026-12-29 founder decision, "Adopt the
+# rule"). When its processor time is under a tenth of the time limit and the
+# disk held the whole run up (io.pressure "full") over a quarter of the limit,
+# the machine starved it: a harness fault, reissued under rule 3. The same rule
+# applies to Ivanka and every rival; a run with no complete accounting keeps
+# its count.
+STARVED_CPU_SHARE = 0.10
+STARVED_IO_SHARE = 0.25
+
+
+def _counter(text, pattern):
+    match = re.search(pattern, text) if isinstance(text, str) else None
+    return int(match.group(1)) if match else None
+
+
+def _wall_limit_seconds(argv):
+    if not isinstance(argv, list):
+        return None
+    values = [argv[i + 1] for i, item in enumerate(argv[:-1]) if item == "--timeout"]
+    if len(values) != 1 or not isinstance(values[0], str) or not values[0].isdigit():
+        return None
+    return int(values[0]) or None
+
+
+def _starved_wall_limit(record):
+    """A kept seal that ended at the wall-time limit while its own complete kernel
+    accounting shows the machine, not the assembler, used the time."""
+    failure = record.get("failure") or {}
+    candidate = record.get("candidate") or {}
+    if (failure.get("error") != "wall_limit" or failure.get("exit_code") is not None
+            or candidate.get("oom_kill") is True):
+        return False
+    accounting = candidate.get("kernel_accounting") or {}
+    cgroup = accounting.get("cgroup") or {}
+    events = cgroup.get("memory.events")
+    limit = _wall_limit_seconds(candidate.get("argv"))
+    cpu = _counter(cgroup.get("cpu.stat"), r"(?m)^usage_usec (\d+)$")
+    stall = _counter(cgroup.get("io.pressure"), r"(?m)^full avg10=\S+ avg60=\S+ avg300=\S+ total=(\d+)$")
+    if (accounting.get("status") != "complete" or not isinstance(events, str)
+            or limit is None or cpu is None or stall is None):
+        return False
+    counts = dict(line.split() for line in events.splitlines() if len(line.split()) == 2)
+    return (counts.get("oom_kill") == "0" and counts.get("oom") == "0"
+            and cpu < STARVED_CPU_SHARE * limit * 1_000_000
+            and stall > STARVED_IO_SHARE * limit * 1_000_000)
+
+
 TEARDOWN_METHODS = ("exact_cid_absence", "verified_prelaunch_no_spawn")
 
 
@@ -647,7 +695,8 @@ def _procedure_root(root, case, pinned):
         failure = record.get("failure")
         _require(record.get("sealed") is True and isinstance(failure, dict),
                  "procedure prior grant has a measured outcome")
-        _require(not _assembler_failure(failure) or _external_kill(record),
+        _require(not _assembler_failure(failure) or _external_kill(record)
+                 or _starved_wall_limit(record),
                  "procedure prior grant is not a harness fault")
         return {"evidence_root": root, "class": "harness_fault",
                 "error": str(failure.get("error")), "terminal_evidence_sha256": pinned}

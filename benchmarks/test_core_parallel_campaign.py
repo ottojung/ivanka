@@ -330,6 +330,7 @@ class CampaignTests(unittest.TestCase):
         self.assertEqual([r["case"] for r in rows], ["a", "b", "c"])
         self.assertEqual([r["status"] for r in rows],
                          ["controller_terminal", "controller_error", "controller_terminal"])
+        self.assertEqual(rows[1]["message"], "preflight refused")
 
     def test_calibration_retries_only_proven_capacity_refusals(self):
         a = SimpleNamespace(admission_wait_seconds=30, lease_root=Path("/unused"), armed=True)

@@ -841,8 +841,9 @@ def run_many(cases, slots, worker, *, stop_on_failure=False, drain=lambda: False
         except Exception as exc:
             # A controller failure is not a scientific result. Other exact
             # requests can finish naturally; report this case as unresolved.
+            # Keep the cause: a bare exception type cannot be traced afterwards.
             row = {"case": case, "status": "controller_error",
-                   "error": type(exc).__name__, "returncode": 1}
+                   "error": type(exc).__name__, "message": str(exc)[:500], "returncode": 1}
             if isinstance(exc, OSError):
                 row["errno"] = exc.errno
                 if exc.errno in (errno.ENOSPC, errno.EDQUOT, errno.EROFS, errno.EIO):

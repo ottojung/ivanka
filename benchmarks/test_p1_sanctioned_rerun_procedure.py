@@ -87,7 +87,7 @@ class ProcedureRerunTests(unittest.TestCase):
         self.fx.issue(self.authorization([self.fx.first, third], kept_roots={str(stopped): pin}))
         # A second gone root means a rerun already ran to an outcome that was lost.
         second = self.fx.write_grant("second", self.fx.root/"gone-2"/"result")
-        with self.assertRaisesRegex(ValueError, "evidence lost once"):
+        with self.assertRaisesRegex(ValueError, "one unanswered evidence loss"):
             self.fx.issue(self.authorization([self.fx.first, third, second],
                                              kept_roots={str(stopped): pin}))
 
@@ -108,19 +108,22 @@ class ProcedureRerunTests(unittest.TestCase):
                                      sanctioned_retry=never)
         proof = self.fx.issue(self.authorization([self.fx.first, second]))
         self.assertEqual(proof["reason"], "evidence_lost")
-        # After that rerun, its proof says evidence lost: no further one, even
-        # with a later record that claims the earlier grants never measured.
+        # That rerun's outcome was lost too: each loss gets one rerun
+        # (2026-12-29), so the arm runs once more.
         lost = self.proof([self.fx.first, second], schema=retry.PROCEDURE_PROOF_SCHEMA,
                           reason="evidence_lost")
         third = self.fx.write_grant("lost-again", self.fx.root/"gone-3"/"result",
                                     sanctioned_retry=lost)
-        with self.assertRaisesRegex(ValueError, "evidence lost once"):
-            self.fx.issue(self.authorization([self.fx.first, second, third]))
+        proof = self.fx.issue(self.authorization([self.fx.first, second, third]))
+        self.assertEqual(proof["reason"], "evidence_lost")
+        # A later record that claims the earlier grants never measured cannot
+        # erase their losses: it covers a rerun of a success, so it is ignored,
+        # and its own gone root is a loss no rerun answered.
         forged = self.proof([self.fx.first, second, third], schema=retry.NEVER_PROOF_SCHEMA,
                             unpublished={"identity": self.fx.image})
         fourth = self.fx.write_grant("forged", self.fx.root/"gone-4"/"result",
                                      sanctioned_retry=forged)
-        with self.assertRaisesRegex(ValueError, "evidence lost once"):
+        with self.assertRaisesRegex(ValueError, "one unanswered evidence loss"):
             self.fx.issue(self.authorization([self.fx.first, second, third, fourth]))
 
     def test_a_rule_4_rerun_that_ended_in_a_harness_fault_is_reissued(self):
@@ -143,6 +146,27 @@ class ProcedureRerunTests(unittest.TestCase):
         self.assertEqual([c["class"] for c in proof["prior_classes"]],
                          ["gone", "gone", "harness_fault"])
 
+    def test_a_rule_4_rerun_whose_outcome_was_lost_too_runs_once_more(self):
+        # Haploflow H181 (2026-12-29): the first success's root was purged, its
+        # rule-4 rerun counted a new success whose root was then purged too,
+        # and two later grants ended in harness faults. Each loss gets one
+        # rerun, so the arm is issued once more, within the five-grant bound.
+        self.publish([self.item("success")])
+        lost = self.proof([self.fx.first], schema=retry.PROCEDURE_PROOF_SCHEMA,
+                          reason="evidence_lost")
+        second = self.fx.write_grant("rerun", self.fx.root/"gone-2"/"result",
+                                     sanctioned_retry=lost)
+        kept = {}
+        grants = [self.fx.first, second]
+        for name in ("fault-a", "fault-b"):
+            root = self.fx.root/name/"result"
+            kept[str(root)] = self.unsealed(root)
+            grants.append(self.fx.write_grant(name, root))
+        proof = self.fx.issue(self.authorization(grants, kept_roots=kept))
+        self.assertEqual(proof["reason"], "evidence_lost")
+        self.assertEqual([c["class"] for c in proof["prior_classes"]],
+                         ["gone", "gone", "harness_fault", "harness_fault"])
+
     def test_never_measured_proof_must_bind_this_arm_and_its_grants(self):
         self.publish([self.item("success")])
         wrong = [self.proof([self.fx.first], schema=retry.NEVER_PROOF_SCHEMA,
@@ -154,7 +178,7 @@ class ProcedureRerunTests(unittest.TestCase):
             with self.subTest(i=i):
                 second = self.fx.write_grant("w%d" % i, self.fx.root/("w-%d" % i)/"result",
                                              sanctioned_retry=never)
-                with self.assertRaisesRegex(ValueError, "evidence lost once"):
+                with self.assertRaisesRegex(ValueError, "one unanswered evidence loss"):
                     self.fx.issue(self.authorization([self.fx.first, second]))
                 second.unlink()
 

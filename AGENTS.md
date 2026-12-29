@@ -317,7 +317,9 @@ grant that ends in a harness fault (classified from the grant's own records)
 counts for nothing and the arm is issued again on the same terms, at most
 five grants in all, after which P5 records it as `infrastructure_unavailable`;
 a measured outcome or a proven assembler failure stands; a counted outcome
-whose evidence was lost runs once more; exact computation budgets stay fixed.
+whose evidence was lost runs once more, once for each loss (2026-12-29T16:24Z
+"Yes to both": a rule-4 rerun whose own folder is later lost runs again);
+exact computation budgets stay fixed.
 Further grants under it use `ivanka.p1.sanctioned-rerun-procedure-025.v1`.
 Only a case the procedure does not decide goes to the founder.
 

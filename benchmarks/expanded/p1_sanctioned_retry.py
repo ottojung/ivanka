@@ -110,7 +110,7 @@ NEVER_DECISION = {
 # one written procedure instead of case-by-case questions. A grant that ended
 # in a harness fault counts for nothing and the arm is issued again on the same
 # terms; a measured outcome or a proven assembler failure stands; a published
-# success whose evidence was lost runs once more; an arm gets at most
+# success whose evidence was lost runs once more, once per loss; an arm gets at most
 # PROCEDURE_MAX_GRANTS grants. See docs/intents/025-attempt-rerun-and-counting-procedure.md.
 PROCEDURE_SCHEMA = "ivanka.p1.sanctioned-rerun-procedure-025.v1"
 PROCEDURE_PROOF_SCHEMA = "ivanka.p1.sanctioned-rerun-procedure-025-proof.v1"
@@ -723,19 +723,25 @@ def verify_procedure(doc, matches, bindings, *, case, now, publication=DEFAULT_P
         _require(not published, "procedure published outcome is not counted")
         reason = "never_measured"
     elif counted[1] == "success":
-        # Evidence lost: the counted success's root is gone, and it runs once;
-        # later grants that ended in harness faults count for nothing (rule 3).
-        # A gone root that a later pinned grant's own proof shows had left the
-        # arm without a counted success (it was reissued as never measured or
-        # as a harness-fault failure) is not a lost outcome.
+        # Evidence lost: each loss of a counted outcome's evidence gets one
+        # rerun (2026-12-29 founder decision, "Yes to both"). Every gone root
+        # held an outcome that was lost, except one that a later pinned
+        # grant's own proof shows left the arm without a counted success (it
+        # was reissued as never measured or as a harness-fault failure).
+        # Every earlier loss must already have had its rerun, so exactly one
+        # loss, the counted success's, is unanswered. Grants that ended in
+        # harness faults count for nothing (rule 3).
         faulted = {i for c, i in zip(classes, class_ids) if c["class"] == "harness_fault"}
-        empty = _proven_without_success(records, _pinned_grants(doc), case=case,
+        pinned_grants = _pinned_grants(doc)
+        empty = _proven_without_success(records, pinned_grants, case=case,
                                         tool=bindings["calibration_rival"]["tool"],
                                         faulted=faulted)
-        _require(sum(c["class"] == "gone" and i not in empty
-                     for c, i in zip(classes, class_ids)) == 1
+        losses = sum(c["class"] == "gone" and i not in empty
+                     for c, i in zip(classes, class_ids))
+        answered = len(_success_reruns(records, pinned_grants, faulted))
+        _require(losses == answered + 1
                  and all(c["class"] in ("gone", "harness_fault") for c in classes),
-                 "procedure published success is not evidence lost once")
+                 "procedure published success is not one unanswered evidence loss")
         reason = "evidence_lost"
     else:
         # A counted failure whose kept root shows an assembler failure was
@@ -750,6 +756,24 @@ def verify_procedure(doc, matches, bindings, *, case, now, publication=DEFAULT_P
             "authorization_sha256": doc["authorization_sha256"], "expires_utc": doc["expires_utc"]}
 
 
+def _success_reruns(records, pinned, faulted=frozenset()):
+    """Pinned grant ids that were issued to rerun a counted success whose
+    evidence was lost (a rule-4 rerun or a purged-success kind), leaving out
+    any whose own kept root shows a harness fault: that run produced no
+    outcome (rule 3), so the loss it answered is still unanswered."""
+    kinds = {PURGED_PROOF_SCHEMA, UNSEALED_PROOF_SCHEMA, INTERRUPTED_PROOF_SCHEMA}
+    found = set()
+    for item in pinned:
+        proof = records[item["id"]].get("sanctioned_retry")
+        if not isinstance(proof, dict) or item["id"] in faulted:
+            continue
+        schema = proof.get("schema")
+        if schema in kinds or (schema == PROCEDURE_PROOF_SCHEMA
+                               and proof.get("reason") == "evidence_lost"):
+            found.add(item["id"])
+    return found
+
+
 def _proven_without_success(records, pinned, *, case, tool, faulted=frozenset()):
     """Prior grant ids that a later pinned grant's sealed proof shows ended with
     no counted success: that grant was itself issued because the arm was never
@@ -758,23 +782,18 @@ def _proven_without_success(records, pinned, *, case, tool, faulted=frozenset())
     success that could have been lost.
 
     It only ever loosens rule 4 for grants the proof pins exactly (id and file
-    digest) and for this case and rival, and not at all once any pinned grant
-    was issued to rerun a success (a rule-4 rerun or a purged-success kind),
-    unless that rerun's own root is kept and shows a harness fault: it produced
-    no outcome, so it counts for nothing (rule 3) and the earlier accounting stands."""
+    digest) and for this case and rival. A proof that covers a grant issued to
+    rerun a success (an unfaulted rule-4 rerun or a purged-success kind) is
+    ignored: a success existed before that rerun, so the proof cannot show the
+    arm was never measured."""
     shas = {item["id"]: item["sha256"] for item in pinned}
-    success_reruns = {PURGED_PROOF_SCHEMA, UNSEALED_PROOF_SCHEMA, INTERRUPTED_PROOF_SCHEMA}
+    reruns = _success_reruns(records, pinned, faulted)
     empty = set()
     for item in pinned:
         proof = records[item["id"]].get("sanctioned_retry")
         if not isinstance(proof, dict):
             continue
         schema = proof.get("schema")
-        if schema in success_reruns or (schema == PROCEDURE_PROOF_SCHEMA
-                                        and proof.get("reason") == "evidence_lost"):
-            if item["id"] in faulted:
-                continue
-            return set()
         never = ((schema == NEVER_PROOF_SCHEMA and isinstance(proof.get("unpublished"), dict))
                  or (schema == PROCEDURE_PROOF_SCHEMA
                      and proof.get("reason") in ("never_measured", "counted_failure_harness_fault")))
@@ -783,7 +802,7 @@ def _proven_without_success(records, pinned, *, case, tool, faulted=frozenset())
                 and isinstance(prior, list) and prior):
             continue
         ids = [g.get("id") for g in prior if isinstance(g, dict)]
-        if (len(ids) == len(prior) and item["id"] not in ids
+        if (len(ids) == len(prior) and item["id"] not in ids and not set(ids) & reruns
                 and all(shas.get(g["id"]) == g.get("sha256") for g in prior)):
             empty |= set(ids)
     return empty

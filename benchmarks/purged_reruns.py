@@ -2661,8 +2661,8 @@ COUNTED_PURGED_RERUNS = {
         "counted_outcome": "success",
         "input_sha256": "9046b0c8e3652901d692d321de922ecbb56e369493fd22e3111d9d7c0f9144e6",
     },
-    # Intent 025 (rule 4, lost evidence): 23 more rerun70 arms, published in snapshot
-    # b1a5b782. Each rerun counts in place of the published primary. Six of them are
+    # Intent 025 (rule 4, lost evidence): 24 more rerun70 arms, published in snapshot
+    # b1a5b782. Each rerun counts in place of the published primary. Seven of them are
     # arms with two published replacement inputs; each rerun's pin names the input it ran.
     # megahit H056
     ("905ef4d395ad14a2110792173a38e88deaa7f64b56b19368f9714f84f1e9cc46", "synthetic", "H056-f7801f8b88f113b0"): {

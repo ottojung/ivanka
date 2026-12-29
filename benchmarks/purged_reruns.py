@@ -2768,14 +2768,10 @@ COUNTED_PURGED_RERUNS = {
         "counted_outcome": "success",
         "input_sha256": "2653ce1bb6f5ed4d4989db978996b761bb50b44719498aa8be93ddb7a553f97b",
     },
-    # velvet H051
-    ("89ab32ea07c367d8823237c4e5d0b4801e55ba80cd24fa608f97c087514e051c", "synthetic", "H051-e1a3a3a18bd84f22"): {
-        "replaced_evidence_sha256": "c5e95375cee148928c11900dbbdadc877a28ba8b00e7448d34f5507f74018de4",
-        "replaced_outcome": "success",
-        "counted_evidence_sha256": "875197c14378cd13f55884edda0c4bd7901099b5247883cd4ea00c301bd34101",
-        "counted_outcome": "failure",
-        "input_sha256": "e1a3a3a18bd84f22fb6ef8e9f70a91ce5d13b8dd73ebbf563b5db7c2738f911e",
-    },
+    # velvet H051: its rerun stopped at the wall-time limit with 113 s of processor time and
+    # 817 s held up by the disk under a 2,398 s limit. Under intent 025's starved-run rule
+    # (2026-12-29T17:21Z "Adopt the rule") that is a harness fault, which counts for nothing
+    # (rule 3), so it is no longer pinned; the arm's lost success is reissued under rule 4.
     # velvet H078
     ("89ab32ea07c367d8823237c4e5d0b4801e55ba80cd24fa608f97c087514e051c", "synthetic", "H078-2a3d18d2f78df890"): {
         "replaced_evidence_sha256": "ee2599fafe250a10c650a4ad92f715a1571118518546ae7b9ad114ca25c9ae70",

@@ -5,7 +5,7 @@ only neutral numeric values, anonymous cohort aliases, exact identities and
 receipt digests. It never changes the canonical archive or invents scores.
 """
 import argparse
-from contextlib import contextmanager
+from contextlib import contextmanager, nullcontext
 import fcntl
 import hashlib
 import json
@@ -18,7 +18,7 @@ import subprocess
 import tempfile
 
 from benchmarks.harness_fault import external_kill
-from . import run_storage
+from . import collect_memo, run_storage
 from .public_metrics import CATALOG
 from .public_case_metrics import synthetic
 from .public_view import assert_clean_object
@@ -1190,8 +1190,12 @@ def _collection_status(registry,outcomes):
     print("VERSION_COLLECTION_STATUS",outcomes["verified"],outcomes["error_total"],flush=True)
 
 
-def _collect(registry, *, request=None):
+def _collect(registry, *, request=None, reuse=False):
     registry=Path(registry);ready=registry/"ready";ready.mkdir(exist_ok=True)
+    # A full sweep reuses an established result whose every input is exactly
+    # as its last verification recorded (collect_memo); a targeted run always
+    # verifies in full.
+    memo=collect_memo.Memo(registry) if reuse and request is None else None
     _sync_directory(registry)
     paths=sorted((registry/"requests").glob("*.json"))
     # First publication must not wait behind repeated scans of established
@@ -1217,40 +1221,58 @@ def _collect(registry, *, request=None):
         if request is not None and path.stem!=request:continue
         outcomes["requests"]+=1
         stage="request"
+        target=ready/path.name
+        if memo is not None:
+            count=memo.fresh(path,target)
+            if count is not None:
+                outcomes["verified"]+=1
+                print("VERSION_SOURCE_VERIFIED",path.stem,count,"unchanged",flush=True)
+                continue
         try:
-            req=pinned(path,path.stem)
-            require(req["schema"]==REQUEST,"unknown version request")
-            stage="source_manifest"
-            doc=_request_document(registry,req)
-            stage="adapter"
-            adapter={"selected":selected_versions,"physical-pair":physical_pair_versions,
-                     "overlay":overlay_versions,"frozen-calibration":frozen_calibration_versions,
-                     "core-campaign":core_campaign_versions,
-                     "core-calibration":core_calibration_versions}[req["kind"]]
-            values=(adapter(req,doc,mixture_registry=registry)
-                    if req["kind"] in ("selected","overlay","frozen-calibration","core-campaign",
-                                       "core-calibration") else adapter(req,doc))
-            stage="validation"
-            validate(values)
-            target=ready/path.name
-            stage="ready_read"
-            with _ready_transaction(registry):
-                require(not target.is_symlink(), "unsafe ready file")
-                prior=json.loads(target.read_bytes()) if target.exists() else []
-                stage="merge"
-                result=merge(prior,values)
-                stage="ready_write"
-                if target.exists() and result==prior:
-                    # Unchanged: a durable rewrite of every established ready
-                    # file each sweep kept the slow storage disk waiting on its
-                    # journal all day. Only the age that orders the next sweep
-                    # moves, without a sync.
-                    os.utime(target)
-                else:
-                    run_storage.atomic_write(target,encode(result),sync_parent=True)
+            with (collect_memo.recording() if memo is not None else nullcontext()) as rec:
+                req=pinned(path,path.stem)
+                require(req["schema"]==REQUEST,"unknown version request")
+                stage="source_manifest"
+                doc=_request_document(registry,req)
+                stage="adapter"
+                adapter={"selected":selected_versions,"physical-pair":physical_pair_versions,
+                         "overlay":overlay_versions,"frozen-calibration":frozen_calibration_versions,
+                         "core-campaign":core_campaign_versions,
+                         "core-calibration":core_calibration_versions}[req["kind"]]
+                values=(adapter(req,doc,mixture_registry=registry)
+                        if req["kind"] in ("selected","overlay","frozen-calibration","core-campaign",
+                                           "core-calibration") else adapter(req,doc))
+                stage="validation"
+                validate(values)
+                stage="ready_read"
+                with _ready_transaction(registry):
+                    require(not target.is_symlink(), "unsafe ready file")
+                    prior=json.loads(target.read_bytes()) if target.exists() else []
+                    stage="merge"
+                    result=merge(prior,values)
+                    stage="ready_write"
+                    stable=target.exists() and result==prior
+                    if stable:
+                        # Unchanged: a durable rewrite of every established ready
+                        # file each sweep kept the slow storage disk waiting on its
+                        # journal all day. Only the age that orders the next sweep
+                        # moves, without a sync.
+                        os.utime(target)
+                    else:
+                        run_storage.atomic_write(target,encode(result),sync_parent=True)
             outcomes["verified"]+=1
-            print("VERSION_SOURCE_VERIFIED",path.stem,sum(len(v["cases"]) for v in result),flush=True)
+            count=sum(len(v["cases"]) for v in result)
+            if memo is not None:
+                # Only a replay that left the ready file exactly as it was
+                # proves the file is what this replay produces.
+                if stable:
+                    memo.save(path,target,rec,count)
+                else:
+                    memo.forget(path)
+            print("VERSION_SOURCE_VERIFIED",path.stem,count,flush=True)
         except Exception as exc:
+            if memo is not None:
+                memo.forget(path)
             published=(ready/path.name).is_file()
             outcomes["error_total"]+=1
             outcomes["blocked"]+=not published
@@ -1268,10 +1290,10 @@ def _collect(registry, *, request=None):
         _collection_status(registry,outcomes)
 
 
-def collect(registry, *, request=None):
+def collect(registry, *, request=None, reuse=False):
     from .alignment_replay import exact_alignment_replay_cache
     with exact_alignment_replay_cache() as cache_info:
-        _collect(registry,request=request)
+        _collect(registry,request=request,reuse=reuse)
         print("VERSION_ALIGNMENT_REPLAY_CACHE",cache_info(),flush=True)
 
 
@@ -1329,7 +1351,8 @@ def main():
     elif args.command=="register":
         register(args.kind,args.path,args.sha256,registry=args.registry,preferred=args.preferred,
                  baseline=args.baseline,baseline_sha256=args.baseline_sha256)
-    elif args.command=="collect":collect(args.registry,request=args.request)
+    elif args.command=="collect":
+        collect(args.registry,request=args.request,reuse=args.request is None)
     else:apply(args.site,args.registry)
 
 

@@ -695,8 +695,10 @@ def verify_procedure(doc, matches, bindings, *, case, now, publication=DEFAULT_P
         # A gone root that a later pinned grant's own proof shows had left the
         # arm without a counted success (it was reissued as never measured or
         # as a harness-fault failure) is not a lost outcome.
+        faulted = {i for c, i in zip(classes, class_ids) if c["class"] == "harness_fault"}
         empty = _proven_without_success(records, _pinned_grants(doc), case=case,
-                                        tool=bindings["calibration_rival"]["tool"])
+                                        tool=bindings["calibration_rival"]["tool"],
+                                        faulted=faulted)
         _require(sum(c["class"] == "gone" and i not in empty
                      for c, i in zip(classes, class_ids)) == 1
                  and all(c["class"] in ("gone", "harness_fault") for c in classes),
@@ -715,7 +717,7 @@ def verify_procedure(doc, matches, bindings, *, case, now, publication=DEFAULT_P
             "authorization_sha256": doc["authorization_sha256"], "expires_utc": doc["expires_utc"]}
 
 
-def _proven_without_success(records, pinned, *, case, tool):
+def _proven_without_success(records, pinned, *, case, tool, faulted=frozenset()):
     """Prior grant ids that a later pinned grant's sealed proof shows ended with
     no counted success: that grant was itself issued because the arm was never
     measured (the never-measured-arm kind) or because its counted outcome was a
@@ -724,7 +726,9 @@ def _proven_without_success(records, pinned, *, case, tool):
 
     It only ever loosens rule 4 for grants the proof pins exactly (id and file
     digest) and for this case and rival, and not at all once any pinned grant
-    was issued to rerun a success (a rule-4 rerun or a purged-success kind)."""
+    was issued to rerun a success (a rule-4 rerun or a purged-success kind),
+    unless that rerun's own root is kept and shows a harness fault: it produced
+    no outcome, so it counts for nothing (rule 3) and the earlier accounting stands."""
     shas = {item["id"]: item["sha256"] for item in pinned}
     success_reruns = {PURGED_PROOF_SCHEMA, UNSEALED_PROOF_SCHEMA, INTERRUPTED_PROOF_SCHEMA}
     empty = set()
@@ -735,6 +739,8 @@ def _proven_without_success(records, pinned, *, case, tool):
         schema = proof.get("schema")
         if schema in success_reruns or (schema == PROCEDURE_PROOF_SCHEMA
                                         and proof.get("reason") == "evidence_lost"):
+            if item["id"] in faulted:
+                continue
             return set()
         never = ((schema == NEVER_PROOF_SCHEMA and isinstance(proof.get("unpublished"), dict))
                  or (schema == PROCEDURE_PROOF_SCHEMA

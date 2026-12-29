@@ -123,6 +123,26 @@ class ProcedureRerunTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "evidence lost once"):
             self.fx.issue(self.authorization([self.fx.first, second, third, fourth]))
 
+    def test_a_rule_4_rerun_that_ended_in_a_harness_fault_is_reissued(self):
+        # As above, but the rule-4 rerun itself lost its slot after the grant:
+        # its kept root shows a harness fault, so it counts for nothing (rule 3)
+        # and the arm is issued again on the same terms.
+        self.publish([self.item("success")])
+        never = self.proof([self.fx.first], schema=retry.NEVER_PROOF_SCHEMA,
+                           unpublished={"identity": self.fx.image}, interrupted=[])
+        second = self.fx.write_grant("reissued", self.fx.root/"gone-2"/"result",
+                                     sanctioned_retry=never)
+        lost = self.proof([self.fx.first, second], schema=retry.PROCEDURE_PROOF_SCHEMA,
+                          reason="evidence_lost")
+        faulted = self.fx.root/"faulted"/"result"
+        pin = self.unsealed(faulted, error="parallel_capacity_unavailable")
+        third = self.fx.write_grant("faulted", faulted, sanctioned_retry=lost)
+        proof = self.fx.issue(self.authorization([self.fx.first, second, third],
+                                                 kept_roots={str(faulted): pin}))
+        self.assertEqual(proof["reason"], "evidence_lost")
+        self.assertEqual([c["class"] for c in proof["prior_classes"]],
+                         ["gone", "gone", "harness_fault"])
+
     def test_never_measured_proof_must_bind_this_arm_and_its_grants(self):
         self.publish([self.item("success")])
         wrong = [self.proof([self.fx.first], schema=retry.NEVER_PROOF_SCHEMA,

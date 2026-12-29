@@ -1240,7 +1240,14 @@ def _collect(registry, *, request=None):
                 stage="merge"
                 result=merge(prior,values)
                 stage="ready_write"
-                run_storage.atomic_write(target,encode(result),sync_parent=True)
+                if target.exists() and result==prior:
+                    # Unchanged: a durable rewrite of every established ready
+                    # file each sweep kept the slow storage disk waiting on its
+                    # journal all day. Only the age that orders the next sweep
+                    # moves, without a sync.
+                    os.utime(target)
+                else:
+                    run_storage.atomic_write(target,encode(result),sync_parent=True)
             outcomes["verified"]+=1
             print("VERSION_SOURCE_VERIFIED",path.stem,sum(len(v["cases"]) for v in result),flush=True)
         except Exception as exc:

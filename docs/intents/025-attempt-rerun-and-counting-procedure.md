@@ -74,8 +74,16 @@ extends this text.
 5. **Bound.** An arm gets at most five grants in total. When the fifth ends
    in a harness fault, the arm has no counted outcome: P5 records it as
    `infrastructure_unavailable`, citing every grant, and the agent reports
-   it once. No number is filled in. (The P5 resolver gains this resolution
-   with the first arm that reaches the bound.)
+   it once. No number is filled in. Only that assembler is left out on that
+   sample: the other assemblers are still compared there, in P4 and every
+   other check, and the arm's earlier numbers, even of a measured outcome
+   whose evidence was lost, are not used. The same holds for Ivanka and every
+   rival, and a harness fault is never counted as the assembler's failure
+   (2026-12-29 "Only that assembler", for velvet H173: two successes whose
+   folders were purged, then three grants stopped at start by the run
+   guard). `UNAVAILABLE_ARMS` in `benchmarks/purged_reruns.py` pins each such
+   arm and every grant; `benchmarks/work_infrastructure_unavailable.py`
+   regenerates its P5 resolution.
 6. **Exact budgets stay fixed.** A metric with an exact computation budget is
    computed at the primary budget and, if refused there, retried once at the
    existing larger limit, keeping the refusal in the proof. If both refuse,

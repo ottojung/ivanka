@@ -2855,6 +2855,30 @@ COUNTED_PURGED_RERUNS = {
 }
 
 
+# Intent 025 rule 5 (founder decision 2026-12-29T18:19:12Z, "Only that assembler"):
+# an arm whose five grants left it with no counted outcome is left out on that
+# sample, the same for Ivanka and every rival. Its counted evidence below (lost,
+# so no required metric can be computed from it) is dropped from the version's
+# counted cases; the other assemblers are still compared there, and P5 records the
+# arm as infrastructure_unavailable, citing every grant.
+# (version identity, cohort, canonical alias) -> pins
+UNAVAILABLE_ARMS = {
+    # velvet H173: two successes whose roots were purged (the counted one is rerun12's),
+    # then three grants stopped at start by the run guard's watchdog (harness faults).
+    ("89ab32ea07c367d8823237c4e5d0b4801e55ba80cd24fa608f97c087514e051c", "synthetic", "H173-a4214bb8961f4ea3"): {
+        "dropped_evidence_sha256": "14c36e3a96c4e653616653270ceeffd03e893b6b49357d204fe3cc7242109b1c",
+        "input_sha256": "a4214bb8961f4ea33f5ee741bcc9ada1760fb79eaab979ca18b0f782064cbeaa",
+        "grants": (
+            "03c988d4060c8c5b5814166836ae40593f377735f5f0268c0dbff678d4312f2f",
+            "5627a58702fff354b0a8f446390aa70e501692b693ef00156eecf72c879972fa",
+            "5a46cfd134d2a79170fbddf3ad873392d28f659060bfd61869991609df920232",
+            "87f773aa762a9b1f954fb93bb2126529950dda05513c09747e5fe53310d276c2",
+            "a23e1d7c72096764f7f888cff6f0ecffabd77b3a58ff26f7b3780e8443bfad01",
+        ),
+    },
+}
+
+
 def _require(condition, message):
     if not condition:
         raise ValueError(message)
@@ -2874,7 +2898,7 @@ def _is_pinned(row, evidence, outcome, variant):
             and row.get("input_variant") == variant)
 
 
-def counted_cases(version, decisions=None):
+def counted_cases(version, decisions=None, unavailable=None):
     """The version's primary cases with every pinned rerun swapped in.
 
     A pin can name a rerun published after this version was signed. When the
@@ -2923,4 +2947,31 @@ def counted_cases(version, decisions=None):
                  and later.get("input_variant") == variant,
                  f"counted rerun {alias}: rerun is not the pinned attempt")
         cases[where[0]] = later
+    return _without_unavailable(version, cases, unavailable)
+
+
+def _without_unavailable(version, cases, unavailable=None):
+    """Drop each pinned arm that has no counted outcome (intent 025 rule 5).
+
+    A version that does not publish the dropped evidence predates the pin and
+    keeps its cases; one whose counted case for the alias is other evidence
+    has drifted and fails closed.
+    """
+    unavailable = UNAVAILABLE_ARMS if unavailable is None else unavailable
+    identity = version.get("identity")
+    for (key_identity, cohort, alias), pins in unavailable.items():
+        if key_identity != identity:
+            continue
+        where = [i for i, c in enumerate(cases)
+                 if c.get("cohort") == cohort and c.get("canonical_alias") == alias]
+        if pins["dropped_evidence_sha256"] not in _published_evidence(version):
+            _require(not where, f"unavailable arm {alias}: published case changed")
+            continue
+        _require(len(where) == 1, f"unavailable arm {alias}: counted case missing")
+        current = cases[where[0]]
+        _require(current.get("evidence_sha256") == pins["dropped_evidence_sha256"]
+                 and current.get("input_sha256") == pins["input_sha256"]
+                 and current.get("input_variant") == pins["input_sha256"],
+                 f"unavailable arm {alias}: counted case changed")
+        del cases[where[0]]
     return cases

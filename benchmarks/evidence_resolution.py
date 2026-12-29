@@ -6,7 +6,7 @@ from benchmarks.qualification_dsl import CANDIDATE, Physical, ROSTER, RIVALS
 DIAGNOSTICS = ("exact_coverage", "likelihood", "continuity",
                "kmer_precision", "kmer_recall", "soft_clip_count")
 RESOLUTION_REASONS = ("irreducible_assembler_failure", "historical_unrecoverable",
-                      "not_applicable")
+                      "not_applicable", "infrastructure_unavailable")
 
 
 def obligations(panel):
@@ -75,9 +75,15 @@ def resolve(panel, resolutions, *, defer_candidate_execution=False):
     for key, status in obligations(panel):
         sample, tool, metric = key
         reason = resolutions.get(key)
+        # Intent 025 rule 5 (2026-12-29 "Only that assembler"): an arm left with
+        # no counted outcome after five grants is absent from the panel, so it is
+        # missing here, and only a verified infrastructure_unavailable record
+        # resolves it.
         accepted = ((metric == "execution" and status == "failed"
                      and reason == "irreducible_assembler_failure"
                      and (tool != CANDIDATE or not candidate_comparable[sample]))
+                    or (metric == "execution" and status == "missing"
+                        and reason == "infrastructure_unavailable")
                     or (metric != "execution" and reason in
                         ("historical_unrecoverable", "not_applicable")))
         record = {"sample": sample, "tool": tool, "metric": metric, "status": status}

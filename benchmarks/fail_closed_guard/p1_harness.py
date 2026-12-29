@@ -163,6 +163,21 @@ def _release_pre_spawn(lease_root, ident, owner, reason):
     return proof
 
 
+def _refresh_pre_spawn(emitter, lease_root, ident, owner):
+    """Keep the visible lease's heartbeat fresh until the bind loop takes over.
+
+    Between acquisition and spawn the controller does more journal work
+    (start lookup, spawn authorization), each of which can be slow on a busy
+    disk while the watchdog is already observing the lease. A failed refresh
+    closes the still CID-free lease with its proof, like any pre-spawn abort.
+    """
+    try:
+        emitter.refresh()
+    except Exception as exc:
+        _release_pre_spawn(lease_root, ident, owner, "heartbeat_unavailable")
+        raise GuardExceeded("heartbeat_unavailable") from exc
+
+
 def pin_cidfile(root, ident):
     """Reserve a unique project-owned cidfile path before spawn.
 
@@ -464,9 +479,13 @@ def run_prospective(*, owner, lease_root, stop_path, disk_path, spawn,
                                     max_age=watchdog.DEFAULT_HEARTBEAT_MAX_AGE)
         except GuardExceeded as exc:
             raise GuardExceeded("heartbeat_unavailable") from exc
+        # The watchdog judges this heartbeat from the moment the lease is
+        # visible, and acquisition rereads the whole evidence journal first;
+        # on a busy disk that took over 30 s (Dec 29). Refresh it again just
+        # before the active line is written.
         try:
             lease.acquire(lease_root, ident, "pilot", owner=owner,
-                          cidfile=cidfile)
+                          cidfile=cidfile, before_visible=emitter.refresh)
         except Exception as exc:
             raise GuardExceeded("lease_journal_unavailable") from exc
         acquired = lease.acquisition_start(lease_root, ident)
@@ -486,6 +505,7 @@ def run_prospective(*, owner, lease_root, stop_path, disk_path, spawn,
         if time.time() >= deadline_utc:
             _release_pre_spawn(lease_root, ident, owner, "wall_limit")
             raise GuardExceeded("wall_limit")
+        _refresh_pre_spawn(emitter, lease_root, ident, owner)
 
         # The controller heartbeat was published before the lease existed and
         # is refreshed on every bind-wait/watch sample. Watchdog readiness and
@@ -497,6 +517,7 @@ def run_prospective(*, owner, lease_root, stop_path, disk_path, spawn,
         stopper = stop_cid or (lambda c: teardown.stop_verified_cid(env, c))
         if parallel_request is not None:
             ctx.authorize_spawn()
+            _refresh_pre_spawn(emitter, lease_root, ident, owner)
         try:
             extra = ({} if parallel_request is None else
                      {"resource_profile": parallel_request.profile})

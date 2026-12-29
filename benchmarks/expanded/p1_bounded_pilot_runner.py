@@ -428,7 +428,7 @@ GUARD_WATCHDOG_RESAMPLE_AMENDMENT = "92215560abf324e07f9ed6d98f5de92a12efc0ae"
 REVIEWED_GUARD_DIGESTS = {
     "journal_append": ("fail_closed_guard/journal_append.py", "03289d4afe567bb9c74e2b31d73846b85eff05b1ade97beea5532cb4e64dd87e"),
     "watchdog_frontier": ("fail_closed_guard/watchdog_frontier.py", "e7f18b5b6c997a65671d7de61ef8b35f2dcf2e253c905ce6a250cb8632ab3476"),
-    "lease": ("fail_closed_guard/lease.py", "aa42f2295c21ec3eec5887fe8fe7b64933d59cc81ab5ff5eef9a0eea9bff3511"),
+    "lease": ("fail_closed_guard/lease.py", "3172a2c7bfae18f0f7744c827fe9b6999c1f3d11adc5e11ab9101dcca5f94d7f"),
     "watchdog": ("fail_closed_guard/watchdog.py",
                      "dd7596a9ddd93fb5773f76119e6e75f4da176e3c4e8196b87348fe3f00d21c55"),
     "evidence_quarantine": ("fail_closed_guard/evidence_quarantine.py",
@@ -456,7 +456,7 @@ REVIEWED_GUARD_DIGESTS = {
     "p1_helper": ("fail_closed_guard/p1_helper.py",
                   "46e953741d484454f3e8c37406e499bf04d7a76e792bb9105b67c777ec59942b"),
     "p1_harness": ("fail_closed_guard/p1_harness.py",
-                   "b42b8882966196639cdaaa3a11afdcca37953e4f5f0bee531e0de403a4bc3e87"),
+                   "8a58d425b5b9d279b91a089224afe13c72b29e9568d39e0ea0de7690b6f04331"),
 }
 
 
@@ -465,7 +465,7 @@ REVIEWED_GUARD_DIGESTS = {
 PARALLEL_GUARD_HEAD = GUARD_PARALLEL_SPAWN_AMENDMENT
 PARALLEL_GUARD_DIGESTS = {
     'fail_closed_guard/stop.py': 'e39966b2d5b6d4b90d9cd899949550b9f796c4b2c1a4df80989324341506c652',
-    'fail_closed_guard/p1_harness.py': 'b42b8882966196639cdaaa3a11afdcca37953e4f5f0bee531e0de403a4bc3e87',
+    'fail_closed_guard/p1_harness.py': '8a58d425b5b9d279b91a089224afe13c72b29e9568d39e0ea0de7690b6f04331',
     'fail_closed_guard/teardown.py': 'ccead4431bec33bc0c83d509c4b0367e056c027cffbe5ad7bdfdb78fba842be7',
     'fail_closed_guard/resource_pool.py': '0861fc46cfaf87ab8c55d65f98c1d3caf91a1405eebc28010c5c9eb976733dbd',
     # Measured-admission split: the 4 GB per-arm cap, guard limit and every

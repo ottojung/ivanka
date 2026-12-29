@@ -58,7 +58,9 @@ COUNTED_PURGED_RERUNS = {
     ('16afbb25642dae3ce9e09eeaf22ddc3c41ecf02f71fadef910494ef564d39fd9', "synthetic", 'H304-43c4c14547c1237c'): {
         "replaced_evidence_sha256": '2f02486458cfa0e2ef67e577c2386bc36196c5c52f3c6375b7498f46e13e7dea',
         "replaced_outcome": 'failure',
-        "counted_evidence_sha256": 'aed21a68498c1ea94d9a120f96a1324c099ec3580f88cd9479b89e8fe372f20e',
+        # Intent 025 rule 4: this rerun's folder was lost too; its rerun70 run on
+        # Dec 29 counts instead, as published in snapshot cbc1299d.
+        "counted_evidence_sha256": "2e599e586c37d228119ee154ad4831bfb1cef5a818c132a0c05e779cd0bbebab",
         "counted_outcome": 'success',
         "input_sha256": '43c4c14547c1237c0f5e52bfb0c5fbc5d42f647ec73c03ae0aa013fefa7b274d',
     },
@@ -66,7 +68,9 @@ COUNTED_PURGED_RERUNS = {
     ('a0e7e98d143499fad423c2430aec061871015ee644b7d93d9cd0e29dc84c6c64', "synthetic", 'H333-173c31d6321a2fbb'): {
         "replaced_evidence_sha256": '309cea342d4e33d88be5131c68175aed6bcdf1fd37a65d5d27a0e69b5a5d4f7e',
         "replaced_outcome": 'failure',
-        "counted_evidence_sha256": 'a5ef7c808625f183fb638e346f4e8c2155c671307e9c89a8a470fec31bfe6486',
+        # Intent 025 rule 4: this rerun's folder was lost too; its rerun70 run on
+        # Dec 29 counts instead, as published in snapshot cbc1299d.
+        "counted_evidence_sha256": "cb487dcc84d05808cfa0444dc97b96c3d8174666c7cfdee34cc71ef93b986693",
         "counted_outcome": 'success',
         "input_sha256": '173c31d6321a2fbb68178c90b51b8712f7212a48164956769b9eb0c143d6919c',
     },
@@ -74,7 +78,9 @@ COUNTED_PURGED_RERUNS = {
     ('a0e7e98d143499fad423c2430aec061871015ee644b7d93d9cd0e29dc84c6c64', "synthetic", 'H382-14ece8c99385f89b'): {
         "replaced_evidence_sha256": 'f20f15bf5765d569b80752a38223ae47d0b56264a5d5623fbb00a30dd2c66035',
         "replaced_outcome": 'success',
-        "counted_evidence_sha256": 'a998ac8dc95c6fbb86123ed96d088c2c89af4ad0dadada1cd97f25ab0b61810b',
+        # Intent 025 rule 4: this rerun's folder was lost too; its rerun70 run on
+        # Dec 29 counts instead, as published in snapshot cbc1299d.
+        "counted_evidence_sha256": "0e0e5999aa75b5e70e374d819a6839d6bbd8d7783fea51c4f15ac78b71a50c43",
         "counted_outcome": 'success',
         "input_sha256": '14ece8c99385f89bd959c879cb04288796826295f76dce41b20ace2942ab368d',
     },
@@ -82,7 +88,9 @@ COUNTED_PURGED_RERUNS = {
     ('a8c1a501c92d40df93b8ecd0e1800c8586624b0d4f7412c02d9cc3fd32f9c250', "synthetic", 'H181-b5fa1dcc06a421e4'): {
         "replaced_evidence_sha256": 'b78c4c4316b9ce31ad539e266d7f4a1c5bcab96df9d446c976f4c4821eb6002b',
         "replaced_outcome": 'success',
-        "counted_evidence_sha256": '4d9fbca8e92c448177081750ecac2ef01ed2acfba7ddb7359c92e5320053d9bd',
+        # Intent 025 rule 4: this rerun's folder was lost too; its rerun70 run on
+        # Dec 29 counts instead, as published in snapshot cbc1299d.
+        "counted_evidence_sha256": "24f71ce1fe7ad3060bd054b12c8c13555baed3e8889629970a6c59b0e865bddd",
         "counted_outcome": 'success',
         "input_sha256": 'b5fa1dcc06a421e4b07f2162cdc23785bdafac6e7eeba501445fcb8f6697ab85',
     },
@@ -151,7 +159,9 @@ COUNTED_PURGED_RERUNS = {
         "replaced_outcome": 'failure',
         # Intent 025: the Dec 18 run was a SIGKILL with no OOM kill (a harness
         # fault, main 36e5a29a); its reissue (rerun12, grant 3) counts.
-        "counted_evidence_sha256": 'a767405e916ca487e36b26a29e00f1283dc60aabf26d9f77dcae68afa8571f66',
+        # Intent 025 rule 4: this rerun's folder was lost too; its rerun70 run on
+        # Dec 29 counts instead, as published in snapshot cbc1299d.
+        "counted_evidence_sha256": "58c67875ab61e367f3c2a67d614561a69df7f4e1b3b933989e39edfa69bcf54e",
         "counted_outcome": 'success',
         "input_sha256": '7bb4c127e03bb6d66009d757b7d7378c01333831b4366053fb82b728a1e548f1',
     },
@@ -159,7 +169,9 @@ COUNTED_PURGED_RERUNS = {
     ('16afbb25642dae3ce9e09eeaf22ddc3c41ecf02f71fadef910494ef564d39fd9', "synthetic", 'H321-56a2980cea8c3a75'): {
         "replaced_evidence_sha256": '4311163eda11ec6415a1f422745be0d8b3440415df19faf4517d3641c8eb8a08',
         "replaced_outcome": 'failure',
-        "counted_evidence_sha256": '3f9d96887856f6c6b2924b6695277a88f91125a665fe4929c9d7e54b40549827',
+        # Intent 025 rule 4: this rerun's folder was lost too; its rerun70 run on
+        # Dec 29 counts instead, as published in snapshot cbc1299d.
+        "counted_evidence_sha256": "1d1709ca22ed220952f869dcbb141145c30d125555bbfd8abbb8ab4128afb14c",
         "counted_outcome": 'success',
         "input_sha256": '56a2980cea8c3a756b9c7bd124c608f476a89fabfdd568010ffb5dfcc4be9a9d',
     },
@@ -2851,6 +2863,25 @@ COUNTED_PURGED_RERUNS = {
         "counted_evidence_sha256": "896d901c3a5d41186f307b99302c509e69af8d31e93e67c7c2e7993acffdcfae",
         "counted_outcome": "success",
         "input_sha256": "37aa0fa3d394b739432f67358a745796261e34d85eaa831188b6c093ca80bd7b",
+    },
+    # Intent 025 (rule 4, then rule 3): two more rerun70 arms whose evidence was lost, each
+    # reissued after its first rerun ended in a harness fault (spades H191, megahit H177), as
+    # published in snapshot cbc1299d. Each rerun counts in place of the published primary.
+    # spades H191
+    ("a0e7e98d143499fad423c2430aec061871015ee644b7d93d9cd0e29dc84c6c64", "synthetic", "H191-e6a2d1b9ce163209"): {
+        "replaced_evidence_sha256": "dc6553e5d1b46ca53cc011998ca4253d1b738b2808029673aaf441e0ee28e905",
+        "replaced_outcome": "success",
+        "counted_evidence_sha256": "f6a657a4925ed91b3aa087519b2b48b5ca5565c12f35a3f82f3cd3264c56c9aa",
+        "counted_outcome": "success",
+        "input_sha256": "e6a2d1b9ce163209d48cc8e9f9b8bc9c72b6823153898eb6631e3cce815579d3",
+    },
+    # megahit H177
+    ("905ef4d395ad14a2110792173a38e88deaa7f64b56b19368f9714f84f1e9cc46", "synthetic", "H177-edd8ff7c8a54fc03"): {
+        "replaced_evidence_sha256": "4b534bcd777c57e3aa3c6a0623e930c36af896d67d1ca73cbc45f948a98f459f",
+        "replaced_outcome": "success",
+        "counted_evidence_sha256": "476bf8dd074bc0e9e71b3dce25e1da0e39be9a30c51cf10d2189c715a044b22f",
+        "counted_outcome": "success",
+        "input_sha256": "edd8ff7c8a54fc036c9c949b4f7093fcd1f39d61db48068a0bd4d7bb1a67762c",
     },
 }
 

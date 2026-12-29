@@ -1406,6 +1406,49 @@ class SpawnOrderingTests(unittest.TestCase):
             self.assertEqual(len(list(permit.directory(root).glob("*.json"))), 2)
             self.assertEqual([r["state"] for r in lease.latest(lease.events(root)).values()], ["released"])
 
+    def test_heartbeat_is_fresh_when_a_slow_acquisition_makes_the_lease_visible(self):
+        # Dec 29: acquiring the lease reread the whole evidence journal on a
+        # busy disk for over 30 s, so the heartbeat written before it was
+        # already stale when the watchdog first saw the lease. Simulate that
+        # delay inside acquisition and read the heartbeat at the instant the
+        # active line is written, as the watchdog would.
+        from fail_closed_guard import journal_append, watchdog_frontier
+        with tempfile.TemporaryDirectory() as tmp, ExitStack() as stack:
+            root = Path(tmp).resolve()
+            self.setup_root(root)
+            request = Request("core:case", 1, ResourceProfile(10, 4*GIB, False))
+            real_mono, offset, seen = time.monotonic, [0.0], []
+            stack.enter_context(patch("time.monotonic", lambda: real_mono() + offset[0]))
+            real_cursor = watchdog_frontier._cursor
+
+            def slow_cursor(*args, **kwargs):
+                offset[0] += 2 * heartbeat.ALIVE_MAX_AGE
+                return real_cursor(*args, **kwargs)
+
+            real_append = journal_append.append
+
+            def observed_append(target, payload):
+                event = json.loads(payload)
+                if event.get("state") == "active" and Path(target) == lease.path(root):
+                    seen.append(watchdog.read_heartbeat(
+                        heartbeat.path(root, event["lease"]), worker=event["lease"])["age_seconds"])
+                return real_append(target, payload)
+
+            stack.enter_context(patch.object(watchdog_frontier, "_cursor", slow_cursor))
+            stack.enter_context(patch.object(journal_append, "append", observed_append))
+
+            def spawn(cidfile, env, **kwargs):
+                self.assert_authorized(root)
+                raise ProfileUnavailable("fixture no Popen")
+
+            with self.assertRaisesRegex(GuardExceeded, "resource_profile_unavailable"):
+                p1_harness.run_prospective(owner="owner", lease_root=root,
+                    stop_path=root/"STOP", disk_path=str(root), spawn=spawn,
+                    env={}, watchdog_ready=ready, running=lambda: True, measure=lambda: True,
+                    parallel_request=request)
+            self.assertEqual(len(seen), 1)
+            self.assertLess(seen[0], 1.0)
+
     def test_pre_lease_heartbeat_failure_archives_stop(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp).resolve()

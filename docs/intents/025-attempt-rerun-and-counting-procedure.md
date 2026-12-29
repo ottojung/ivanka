@@ -56,10 +56,14 @@ extends this text.
    classified the same way (2026-12-15 "Retry them", 2026-12-17 "Rerun
    them" for failed arms, 2026-12-18 "Count caps, rerun rest" and "Rerun
    them" for never-measured arms).
-4. **Evidence lost is reissued once.** An arm whose counted outcome lost its
-   evidence runs once more on the same terms; that run's outcome, success or
-   failure, replaces the old one whole (2026-12-17 "Rerun them", "Rerun the
-   12"). If that run ends in a harness fault, rule 3 applies to it.
+4. **Evidence lost is reissued once per loss.** An arm whose counted outcome
+   lost its evidence runs once more on the same terms; that run's outcome,
+   success or failure, replaces the old one whole (2026-12-17 "Rerun them",
+   "Rerun the 12"). If that run ends in a harness fault, rule 3 applies to
+   it. If that run's own outcome later loses its evidence too, that is a new
+   loss and the arm runs once more again, still within rule 5's bound
+   (2026-12-29 "Yes to both", for haploflow H181, whose rule-4 rerun's
+   folder was purged after it counted).
 5. **Bound.** An arm gets at most five grants in total. When the fifth ends
    in a harness fault, the arm has no counted outcome: P5 records it as
    `infrastructure_unavailable`, citing every grant, and the agent reports
@@ -99,5 +103,7 @@ sealed failure showing no assembler cause
 (not the 4 GB limit, the wall-time limit, a kernel OOM kill or a non-zero
 assembler exit). A gone root is a harness fault when the arm's counted
 outcome (after the pinned counting tables) is absent or a failure; a gone
-root behind a counted success is evidence lost, reissued once. It refuses a
+root behind a counted success is evidence lost, reissued once for each loss
+no earlier rerun answered (a rerun whose own kept root shows a harness fault
+answers nothing). It refuses a
 measured outcome, a proven assembler failure, and a sixth grant.

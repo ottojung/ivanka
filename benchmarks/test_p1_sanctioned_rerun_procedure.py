@@ -189,6 +189,47 @@ class ProcedureRerunTests(unittest.TestCase):
             kept_roots={str(root): retry.file_sha256(root/"prepared_manifest.json")}))
         self.assertEqual(proof["prior_classes"][1]["error"], "stopped_before_ledger")
 
+    def test_controller_error_before_its_root_is_a_harness_fault(self):
+        # The launcher's controller raised before it created the grant's root:
+        # the case home holds only its preflight, and the campaign summary
+        # records a controller error. No outcome exists, so rule 3 applies.
+        out = self.fx.root/"arm"
+        home = out/self.fx.case
+        (home/"check").mkdir(parents=True)
+        (home/"check"/"prepared_manifest.json").write_text("{}")
+        summary = out/"controller-summary.json"
+        summary.write_text(json.dumps({"controllers": [
+            {"case": self.fx.case, "status": "controller_error", "error": "ValueError",
+             "returncode": 1}]}))
+        root = home/"result"
+        second = self.fx.write_grant("raised", root)
+        kept = {str(root): retry.file_sha256(summary)}
+        proof = self.fx.issue(self.authorization([self.fx.first, second], kept_roots=kept))
+        self.assertEqual(proof["prior_classes"][1],
+                         {"evidence_root": str(root), "class": "harness_fault",
+                          "error": "controller_error",
+                          "controller_summary_sha256": kept[str(root)]})
+
+    def test_a_missing_root_needs_a_controller_fault_and_no_outcome(self):
+        out = self.fx.root/"arm"
+        home = out/self.fx.case
+        home.mkdir(parents=True)
+        summary = out/"controller-summary.json"
+        root = home/"result"
+        second = self.fx.write_grant("raised", root)
+        for row, extra in (({"status": "controller_terminal"}, None),
+                           ({"status": "controller_error"}, "terminal_evidence.json")):
+            with self.subTest(row=row, extra=extra):
+                summary.write_text(json.dumps({"controllers": [dict(row, case=self.fx.case)]}))
+                if extra:
+                    (home/extra).write_text("{}")
+                kept = {str(root): retry.file_sha256(summary)}
+                with self.assertRaisesRegex(ValueError, "not a harness fault|terminal outcome"):
+                    self.fx.issue(self.authorization([self.fx.first, second], kept_roots=kept))
+        with self.assertRaisesRegex(ValueError, "summary differs"):
+            self.fx.issue(self.authorization([self.fx.first, second],
+                                             kept_roots={str(root): "0"*64}))
+
     def test_nonzero_assembler_exit_stands(self):
         root = self.fx.root/"exit"/"result"
         pin = self.sealed(root, {"sealed": True, "failure": {"error": "child_failed", "exit_code": 137}})

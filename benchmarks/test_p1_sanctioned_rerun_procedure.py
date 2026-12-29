@@ -285,6 +285,46 @@ class ProcedureRerunTests(unittest.TestCase):
                                                  kept_roots={str(root): pin}))
         self.assertEqual(proof["prior_classes"][1]["class"], "harness_fault")
 
+    def test_wall_limit_starved_by_the_machine_is_a_harness_fault(self):
+        clean = "low 0\nhigh 0\nmax 0\noom 0\noom_kill 0\noom_group_kill 0"
+
+        def record(cpu_s, stall_s, status="complete", timeout="2398", events=clean):
+            argv = ["podman", "run", "--cpus=10"] + (["--timeout", timeout] if timeout else [])
+            return {"sealed": True, "failure": {"error": "wall_limit", "exit_code": None},
+                    "candidate": {"argv": argv, "error": "wall_limit", "kernel_accounting": {
+                        "status": status, "cgroup": {
+                            "memory.events": events,
+                            "cpu.stat": "usage_usec %d\nuser_usec 1\nsystem_usec 1" % (cpu_s * 1e6),
+                            "io.pressure": ("some avg10=36.96 avg60=41.29 avg300=37.79 total=%d\n"
+                                            "full avg10=36.96 avg60=41.29 avg300=37.79 total=%d"
+                                            % (stall_s * 1e6, stall_s * 1e6))}}}}
+        # The run used the time (processor time at a tenth of the limit or more),
+        # the disk held it up a quarter of the limit or less, the accounting is not
+        # complete, the limit is not recorded, or it was out of memory: it stands.
+        stands = (record(240, 817), record(113, 599), record(113, 817, status="partial"),
+                  record(113, 817, timeout=None),
+                  record(113, 817, events=clean.replace("oom_kill 0", "oom_kill 1")))
+        for i, rec in enumerate(stands):
+            root = self.fx.root/("busy-%d" % i)/"result"
+            pin = self.sealed(root, rec)
+            grant = self.fx.write_grant("busy-%d" % i, root)
+            with self.subTest(i=i), self.assertRaisesRegex(ValueError, "not a harness fault"):
+                self.fx.issue(self.authorization([self.fx.first, grant],
+                                                 kept_roots={str(root): pin}))
+            grant.unlink()
+        # Velvet H051's own figures: 113 s of processor time and 817 s held up by
+        # the disk under a 2398 s limit.
+        self.publish([self.item("failure")])
+        root = self.fx.root/"starved"/"result"
+        pin = self.sealed(root, record(113, 817))
+        second = self.fx.write_grant("starved", root)
+        proof = self.fx.issue(self.authorization([self.fx.first, second],
+                                                 kept_roots={str(root): pin}))
+        self.assertEqual(proof["prior_classes"][1],
+                         {"evidence_root": str(root), "class": "harness_fault",
+                          "error": "wall_limit", "terminal_evidence_sha256": pin})
+        self.assertEqual(proof["reason"], "counted_failure_harness_fault")
+
     def test_present_root_must_be_pinned(self):
         (self.fx.root/"gone-1"/"result").mkdir(parents=True)
         with self.assertRaisesRegex(ValueError, "still exists"):

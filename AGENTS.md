@@ -319,6 +319,10 @@ five grants in all, after which P5 records it as `infrastructure_unavailable`;
 a measured outcome or a proven assembler failure stands; a counted outcome
 whose evidence was lost runs once more, once for each loss (2026-12-29T16:24Z
 "Yes to both": a rule-4 rerun whose own folder is later lost runs again);
+a wall-time failure whose own kernel accounting shows processor time under a
+tenth of the limit and the disk holding it up over a quarter of the limit is a
+harness fault, for Ivanka and every rival alike (2026-12-29T17:21Z "Adopt the
+rule"; a run without such accounting keeps its count);
 exact computation budgets stay fixed.
 Further grants under it use `ivanka.p1.sanctioned-rerun-procedure-025.v1`.
 Only a case the procedure does not decide goes to the founder.

@@ -285,6 +285,30 @@ class ProcedureRerunTests(unittest.TestCase):
                                                  kept_roots={str(root): pin}))
         self.assertEqual(proof["prior_classes"][1]["class"], "harness_fault")
 
+    def test_counted_outcome_ignores_a_harness_fault_pinned_away(self):
+        # A rerun publishes itself as a case in its own readback. When that
+        # rerun was a harness fault (velvet H051, starved), a pin naming the
+        # primary on both sides keeps the primary as the one counted outcome.
+        from benchmarks import purged_reruns
+        arm = {"canonical_alias": self.fx.alias, "input_sha256": self.fx.input}
+        bindings = {"calibration_rival": {"tool": "abyss"}, "image": self.fx.image}
+        self.publish([self.item("success")])
+        fault = dict(self.item("failure"), evidence_sha256="9"*64)
+        (self.ready/"rerun.json").write_text(json.dumps(
+            [{"tool": "abyss", "identity": self.fx.image, "cases": [fault]}]))
+        with self.assertRaisesRegex(ValueError, "counted outcome is ambiguous"):
+            retry._counted_outcome(arm, bindings, self.fx.publication)
+        key = (self.fx.image, "synthetic", self.fx.alias)
+        pin = {"replaced_evidence_sha256": self.fx.evidence, "replaced_outcome": "success",
+               "counted_evidence_sha256": self.fx.evidence, "counted_outcome": "success",
+               "input_sha256": self.fx.input}
+        original = dict(purged_reruns.COUNTED_PURGED_RERUNS)
+        self.addCleanup(lambda: (purged_reruns.COUNTED_PURGED_RERUNS.clear(),
+                                 purged_reruns.COUNTED_PURGED_RERUNS.update(original)))
+        purged_reruns.COUNTED_PURGED_RERUNS[key] = pin
+        self.assertEqual(retry._counted_outcome(arm, bindings, self.fx.publication),
+                         (self.fx.evidence, "success"))
+
     def test_wall_limit_starved_by_the_machine_is_a_harness_fault(self):
         clean = "low 0\nhigh 0\nmax 0\noom 0\noom_kill 0\noom_group_kill 0"
 

@@ -54,6 +54,23 @@ class PurgedRerunCountingTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "published case changed"):
             pr.counted_cases(self.version, self.decisions)
 
+    def test_pin_naming_the_primary_keeps_it_counted(self):
+        # Intent 025 rule 3: a later published attempt that was a harness fault
+        # counts for nothing; a pin naming the primary on both sides says so.
+        failed = dict(self.rerun, outcome="failure")
+        version = dict(self.version, other_attempts=[failed])
+        keep = {("b"*64, "synthetic", self.alias): {
+            "replaced_evidence_sha256": "1"*64, "replaced_outcome": "success",
+            "counted_evidence_sha256": "1"*64, "counted_outcome": "success",
+            "input_sha256": self.fp}}
+        self.assertEqual(pr.counted_cases(version, keep), [self.other, self.primary])
+        # The published primary must still be exactly that evidence.
+        with self.assertRaisesRegex(ValueError, "published case changed"):
+            pr.counted_cases(dict(version, cases=[self.other, self.rerun]), keep)
+        keep[("b"*64, "synthetic", self.alias)]["counted_outcome"] = "failure"
+        with self.assertRaisesRegex(ValueError, "published case changed"):
+            pr.counted_cases(version, keep)
+
     def test_pin_older_than_the_snapshot_keeps_the_primary(self):
         # The replaced case is published but the rerun is not: keep the primary.
         self.assertEqual(pr.counted_cases(dict(self.version, other_attempts=[]),

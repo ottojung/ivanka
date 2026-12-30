@@ -33,7 +33,7 @@ way MiCall runs it), on the plain copies, and with eight option sets on the
 `--mas-anchor`, `--mas-anchor`, `--max-contigs 1` and `3`, and
 `--max-pairs 400` and `120`. `manifest.tsv` records the SHA-256 of every
 input file, and the exit code and the SHA-256 of every output file of all
-2,142 runs (with the targeted cases below). A changed input digest means the generator changed, and the check
+2,151 runs (with the targeted cases below). A changed input digest means the generator changed, and the check
 stops before comparing outputs.
 
 ```sh
@@ -274,6 +274,40 @@ the second (change 1054) needs overlapping copies, for example three in
 tandem, which no input builds;
 and the seed-sampling cut at 50,000 pairs (changes 919 and 870) did not show
 in the output, because later stages assemble the region anyway.
+
+### Round 6
+
+A sixth round (December 30) went back to the 44 reachable audit-B changes with
+no input. Nine cases (`targeted_f.py`) catch 10 of them, each confirmed by the
+rerun rule on the case as the module writes it:
+
+- **Repeat join** (5 changes: 2513, 2547, 2548, 2566, 2567). Two unrelated
+  3.5-kb genomes, one ending and one starting with its own copy of a 560-nt
+  repeat (the copies about 57% identical), are written as two contigs, and the
+  second loses 150 nt of its repeated start. Variants put the overlap's score
+  exactly on the floor (net 60), leave less than 256 nt of one contig outside
+  the overlap, and plant short shared words in the bodies so that the shared
+  15-mers are 1.2% (over the 1% guard) or exactly one over it (38 x 100 =
+  3,799 + 1).
+- **Polish floor** (2399): a 1,019-nt genome whose contig is exactly 999 nt
+  before the terminal polish.
+- **Tandem split** (1067, 1054): a 1,514-nt segment twice in one genome, so
+  the copy hits span exactly 1,499 nt; and three copies of a 2,100-nt unit in
+  tandem, so the first copy runs past the start of the second.
+- **Reservoir search union floor** (4567, 4569): `targeted_c`'s two-strain
+  reservoir case plus 570 or 600 pairs of a third, shorter strain, which put
+  the best pair's union at 90.42% and 89.99% of the placed pairs.
+
+The nine cases add about 4.5 s of single-thread run time (each under 1 s).
+The lock has 2,151 runs. Change 2566 was described wrongly in round 5: it
+turns the refusal into `shared * 100 > total + 1`, an exact tie, not a
+`shared + 100` test. Of audit B's 73 reachable changes, 39 are now caught and
+34 still have no input. Tried this round without a catch: 3221 (the repeated-
+primary test at 1%, with 60- to 100-nt copies in `targeted_b`'s complete-pair
+genomes), 3203 (the same genomes with a 1.5- to 1.8-kb A) and 2346 (the
+novel-path gate needs a second contig of exactly 80% of the longest next to
+supported novel paths; in the two-strain cases the second contig stays about
+as long as the first).
 
 ## When milestone 1 is done
 

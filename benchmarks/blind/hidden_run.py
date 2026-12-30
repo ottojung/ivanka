@@ -42,8 +42,10 @@ from benchmarks.expanded import p1_bounded_pilot_runner as runner
 from benchmarks.expanded.p1_full464_controller import PINS
 from benchmarks.expanded.p1_physical_score import completed_ram_origin
 from benchmarks.expanded.p1_sanctioned_retry import ASSEMBLER_FAILURES, SIGKILL_EXITS
+from benchmarks.fail_closed_guard import lease as guard_lease
 from benchmarks.fail_closed_guard import p1_harness
 from benchmarks.fail_closed_guard import stop as guard_stop
+from benchmarks.fail_closed_guard import teardown as guard_teardown
 from benchmarks.fail_closed_guard.errors import GuardExceeded
 from benchmarks.kernel_accounting import finish_spawn
 from benchmarks.kernel_accounting.public import values as kernel_values
@@ -141,9 +143,54 @@ class Guard:
         self.lock = self.root / "guard.lock"
         self.leases = self.root  # the watchdog supervises the leases in its own root
         self.alive = self.root / ".watchdog-alive.json"
+        self.controller = None
         self.process = None
 
+    def recover(self):
+        """Close the leases a stopped earlier run of this root left open.
+
+        The root is private and one run holds controller.lock for its whole
+        life, so a lease still active here belongs to a run that is gone (a
+        machine restart kills it mid-grant). Its grant is already counted as
+        interrupted (a harness fault). Each such lease is closed only with an
+        exact-CID teardown proof: its container is removed if it is still
+        there and then proven absent by inspect, and its owner STOP is retired
+        through the guard's own audited path. A lease without a readable CID
+        stays open, and the watchdog then keeps the run fail-closed.
+        """
+        active = {key: event for key, event in
+                  guard_lease.latest(guard_lease.events(self.root)).items()
+                  if event.get("state") not in guard_lease.CLOSED}
+        closed = []
+        for key, event in sorted(active.items()):
+            cid = guard_lease._cid_for(event) if event.get("mode") == "pilot" else None
+            if cid is None:
+                continue
+            owner = guard_lease._owner_of(event)
+            proof = guard_teardown.stop_verified_cid(self.env, cid)
+            stop_path = self.root / (owner.removeprefix("hidden-") + ".STOP")
+            if guard_stop.is_armed(stop_path):
+                guard_stop.retire_stop(stop_path, proof, owner=owner, lease_root=self.root,
+                                       cid=cid, lease_id=event.get("lease", key))
+            else:
+                guard_lease.release(self.root, event.get("lease", key), owner=owner, cid=cid,
+                                    proof=proof)
+            closed.append(event.get("lease", key))
+        return closed
+
     def __enter__(self):
+        self.controller = p1_harness.ExclusiveLock(self.root / "controller.lock")
+        try:
+            self.controller.__enter__()
+        except GuardExceeded as exc:
+            raise GuardExceeded("guard_root_in_use") from exc
+        try:
+            closed = self.recover()
+        except BaseException:
+            self.controller.__exit__()
+            raise
+        if closed:
+            print(json.dumps({"recovered_leases": closed}), flush=True)
         log = (self.root / "watchdog.log").open("ab")
         self.process = subprocess.Popen(
             [sys.executable, "-m", "benchmarks.fail_closed_guard.watchdog_cli",
@@ -165,6 +212,9 @@ class Guard:
         if self.process is not None and self.process.poll() is None:
             self.process.terminate()
             self.process.wait(timeout=30)
+        if self.controller is not None:
+            self.controller.__exit__()
+            self.controller = None
 
 
 def run_grant(case_dir, dest, arm, image, timer, env, guard, hashes):

@@ -152,30 +152,40 @@ class Guard:
         The root is private and one run holds controller.lock for its whole
         life, so a lease still active here belongs to a run that is gone (a
         machine restart kills it mid-grant). Its grant is already counted as
-        interrupted (a harness fault). Each such lease is closed only with an
-        exact-CID teardown proof: its container is removed if it is still
-        there and then proven absent by inspect, and its owner STOP is retired
-        through the guard's own audited path. A lease without a readable CID
-        stays open, and the watchdog then keeps the run fail-closed.
+        interrupted (a harness fault). The same holds for a grant whose run
+        stopped on its own at a startup abort (for example identity_lost when
+        the container exited before the guard bound it): the guard records the
+        abort and leaves the lease active, unreleased, for its owner.
+
+        Each such lease is closed only with an exact-CID teardown proof: its
+        container is removed if it is still there and then proven absent by
+        inspect, and its owner STOP is retired through the guard's own audited
+        path. The CID comes from the lease itself or its pinned cidfile, or,
+        when the teardown already removed that file, from the guard's own
+        startup-abort record for this lease, owner and cidfile. A lease with
+        no CID from any of these stays open, and the watchdog then keeps the
+        run fail-closed.
         """
-        active = {key: event for key, event in
-                  guard_lease.latest(guard_lease.events(self.root)).items()
+        table = guard_lease.events(self.root)
+        active = {key: event for key, event in guard_lease.latest(table).items()
                   if event.get("state") not in guard_lease.CLOSED}
         closed = []
         for key, event in sorted(active.items()):
-            cid = guard_lease._cid_for(event) if event.get("mode") == "pilot" else None
+            if event.get("mode") != "pilot":
+                continue
+            ident, owner = event.get("lease", key), guard_lease._owner_of(event)
+            cid = guard_lease._cid_for(event) or _aborted_cid(table, ident, owner, event)
             if cid is None:
                 continue
-            owner = guard_lease._owner_of(event)
             proof = guard_teardown.stop_verified_cid(self.env, cid)
             stop_path = self.root / (owner.removeprefix("hidden-") + ".STOP")
             if guard_stop.is_armed(stop_path):
+                # An unbound lease (no CID in its journal entry) is matched by owner.
                 guard_stop.retire_stop(stop_path, proof, owner=owner, lease_root=self.root,
-                                       cid=cid, lease_id=event.get("lease", key))
+                                       cid=cid, lease_id=ident if event.get("cid") else None)
             else:
-                guard_lease.release(self.root, event.get("lease", key), owner=owner, cid=cid,
-                                    proof=proof)
-            closed.append(event.get("lease", key))
+                guard_lease.release(self.root, ident, owner=owner, cid=cid, proof=proof)
+            closed.append(ident)
         return closed
 
     def __enter__(self):
@@ -215,6 +225,21 @@ class Guard:
         if self.controller is not None:
             self.controller.__exit__()
             self.controller = None
+
+
+def _aborted_cid(table, ident, owner, event):
+    """The CID of the guard's own last startup-abort record for this lease, if proven."""
+    found = None
+    for record in table:
+        if (record.get("event") == "startup_abort" and record.get("lease_id") == ident
+                and record.get("owner") == owner and record.get("cidfile") == event.get("cidfile")):
+            found = record
+    if found is None or found.get("teardown_result") != "proven":
+        return None
+    cid = found.get("cid")
+    if event.get("cid") is not None and cid != event.get("cid"):
+        return None
+    return cid if isinstance(cid, str) and guard_teardown.CID.fullmatch(cid) else None
 
 
 def run_grant(case_dir, dest, arm, image, timer, env, guard, hashes):

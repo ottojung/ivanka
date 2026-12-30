@@ -200,6 +200,43 @@ class GuardRecoveryTest(unittest.TestCase):
                 self.assertEqual(self.guard(root).recover(), [])
             stop.assert_not_called()
 
+    def test_a_startup_abort_without_a_cidfile_is_closed_from_the_guard_record(self):
+        # identity_lost at startup: the guard tore the container down (which
+        # removed its cidfile) and left the unbound lease active for its owner.
+        from benchmarks.fail_closed_guard import lease
+        with tempfile.TemporaryDirectory() as root:
+            name = "ivanka-hidden-cdef"
+            ident = self.open_lease(root, name, None)
+            cidfile = str(Path(root) / "cidfiles" / "x.cid")
+            journal = lease.events(root)
+            journal[-1]["cidfile"] = cidfile
+            Path(lease.path(root)).unlink()
+            for line in journal:
+                lease.append(root, line)
+            abort = {"schema": lease.SCHEMA, "event": "startup_abort", "lease_id": ident,
+                     "owner": "hidden-" + name, "cidfile": cidfile, "reason": "identity_lost",
+                     "lease_state": "active_unreleased", "cid": self.CID,
+                     "teardown": self.proof({}, self.CID), "teardown_result": "proven"}
+            lease.append(root, abort)
+            with mock.patch.object(hidden_run.guard_teardown, "stop_verified_cid",
+                                   side_effect=self.proof) as stop:
+                self.assertEqual(self.guard(root).recover(), [ident])
+            stop.assert_called_once_with({}, self.CID)
+            self.assertEqual(lease.latest(lease.events(root))[ident]["state"], "released")
+            self.assertFalse((Path(root) / f"{name}.STOP").exists())
+
+    def test_an_unproven_startup_abort_leaves_the_lease_open(self):
+        from benchmarks.fail_closed_guard import lease
+        with tempfile.TemporaryDirectory() as root:
+            ident = self.open_lease(root, "ivanka-hidden-0f0f", None)
+            lease.append(root, {"schema": lease.SCHEMA, "event": "startup_abort",
+                                "lease_id": ident, "owner": "hidden-ivanka-hidden-0f0f",
+                                "cidfile": None, "cid": self.CID,
+                                "teardown_result": "unproven"})
+            with mock.patch.object(hidden_run.guard_teardown, "stop_verified_cid") as stop:
+                self.assertEqual(self.guard(root).recover(), [])
+            stop.assert_not_called()
+
     def test_a_container_that_survives_keeps_the_lease_open(self):
         from benchmarks.fail_closed_guard import lease
         from benchmarks.fail_closed_guard.teardown import TeardownError

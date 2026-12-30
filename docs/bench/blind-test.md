@@ -214,6 +214,12 @@ the record's size and CRC64, and every layer against its diff_id:
     python -m benchmarks.blind.bundle ivanka-blind.pyz \
         --storage-conf CONF --store GRAPHROOT --missing-files RECOVERED
 
+A new bundle for the same seven images, for example after a fix to the
+scripts, can take the image archive from an earlier bundle instead of
+reading the store again (`--images-from EARLIER.pyz`). The earlier bundle
+must name exactly the same seven image IDs; the archive's digest is checked
+while it is copied, and every image is verified again as usual.
+
 Copy that one file to the sandbox host and run, as an ordinary user:
 
     python3 ivanka-blind.pyz SECRET_SAMPLES

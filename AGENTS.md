@@ -435,6 +435,15 @@ This supersedes the promotion rule in the next section wherever they differ.
   verdict with the failing checks is posted on the board for the developers of
   `maxloop/next` to fix forward or revert.
 - Intent 025 governs every attempt, rerun and count in these campaigns.
+- Founder decision, 2026-12-30 UTC: "should still make tags for good builds."
+  A measured build whose live work graph reports P0 to P5 done, but whose
+  QMET! objective does not beat main's, is still tagged: the next
+  `v0.1.0-alpha.N`, signed, on the exact commit the build was measured from.
+  The message says that it is not a beta and does not replace main's build,
+  lists what passed and what was not run, and gives its QMET! objective
+  beside main's, with the image, snapshot and work graph readback digest as
+  for other tags. Main and its build stay as they are. The first such tag is
+  `v0.1.0-alpha.13` on build 1efc0e23.
 
 ## Main is the current best established assembler
 

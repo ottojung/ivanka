@@ -61,6 +61,25 @@ class TargetedCaseTest(unittest.TestCase):
             written = (out / "targeted-seeds6x.standard.fasta").read_text().strip()
             self.assertEqual(written, str(corpus / "targeted-seeds6x" / "seeds.fasta"))
 
+    def test_locked_case_names_are_unique_across_rounds(self):
+        from benchmarks.output_lock import targeted_b, targeted_c, targeted_d, targeted_e
+        names = list(targeted.CASES)
+        for module in (targeted_b, targeted_c, targeted_d, targeted_e):
+            self.assertTrue(set(module.LOCKED) <= set(module.CASES))
+            names += module.LOCKED
+        self.assertEqual(len(names), len(set(names)))
+
+    def test_fifth_round_case_is_byte_identical_on_every_build(self):
+        from benchmarks.output_lock import targeted_e
+        with tempfile.TemporaryDirectory() as a, tempfile.TemporaryDirectory() as b:
+            for out in (a, b):
+                targeted_e.CASES["maxc0"](Path(out) / "c")
+            for name in ("R1.fastq.gz", "R2.fastq.gz", "args.txt"):
+                self.assertEqual((Path(a) / "c" / name).read_bytes(),
+                                 (Path(b) / "c" / name).read_bytes())
+            self.assertEqual((Path(a) / "c" / "args.txt").read_text().split(),
+                             ["--max-contigs", "0"])
+
 
 if __name__ == "__main__":
     unittest.main()

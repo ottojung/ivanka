@@ -33,7 +33,7 @@ way MiCall runs it), on the plain copies, and with eight option sets on the
 `--mas-anchor`, `--mas-anchor`, `--max-contigs 1` and `3`, and
 `--max-pairs 400` and `120`. `manifest.tsv` records the SHA-256 of every
 input file, and the exit code and the SHA-256 of every output file of all
-2,114 runs (with the targeted cases below). A changed input digest means the generator changed, and the check
+2,142 runs (with the targeted cases below). A changed input digest means the generator changed, and the check
 stops before comparing outputs.
 
 ```sh
@@ -245,6 +245,36 @@ The 105 changes still uncaught: 44 equivalent, 4 unclear (1474, 1916,
 lists every one by area of the code; the rounds' notes are with the case
 docstrings.
 
+### Audit B (fifth round)
+
+A second sample of 400 changes ("audit B", December 30, again on the beta.1
+tree, whose `src/` is main's) ran against the 2,114-run lock: first a screen
+on the runs that caught earlier changes, then every run. When it stopped (a
+machine restart ended it early), 227 changes were caught, 1 did not build,
+55 had only passed the screen and 117 had survived every run. Each of the
+117 was read in its code, as for sample A:
+`auditB-classification.tsv` gives each one's class, the reason and the case
+that catches it. 42 are equivalent (code behind a cargo feature that is off,
+values that only reach standard error, a test made impossible by an earlier
+one, or a different route to the same value), 2 are unclear (1672, 1994) and
+73 are reachable. Twenty-eight cases (`targeted_e.py`) catch 29 of the
+reachable ones, each confirmed by the rerun rule on the cases as the module
+writes them: input checking (a 65,535-nt read, `--max-contigs 0`), the seed
+quota under `--max-contigs 3`, the SNV test's left bound, the
+single-component supplement and its abundance band (two unrelated genomes,
+one at 11 to 16%), the primary-support and path-breadth floors, the 2,000-nt
+insert bound, read-backed depth from 31-nt reads, end trimming and island
+ties, presentation tiling, the reservoir search at exactly half the pairs
+placed, the contained-primary floor and two native-fragment thresholds. The
+lock has 2,142 runs. The other 44 reachable changes have no input yet; the
+table says what one needs and, where tried, what did not work.
+
+Two side findings: a tandem split whose first copy runs past the start of
+the second (change 1054) needs overlapping copies, for example three in
+tandem, which no input builds;
+and the seed-sampling cut at 50,000 pairs (changes 919 and 870) did not show
+in the output, because later stages assemble the region anyway.
+
 ## When milestone 1 is done
 
 Intent 027 asks for tests that break on any semantic change to the
@@ -286,7 +316,8 @@ The milestone is done when both parts hold on main's build:
   build and goes through the same steps.
 
 At the last count (December 30, 2026) 57 reachable changes and 4 unclear
-ones of the beta.1 sample are still open.
+ones of the beta.1 sample are still open, and of audit B 44 reachable and 2
+unclear (with 55 changes still to finish their full runs).
 
 ## Intended changes
 

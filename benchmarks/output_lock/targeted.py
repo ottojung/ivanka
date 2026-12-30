@@ -167,10 +167,10 @@ def tandem224(d):
 
 def generate(out):
     """Write every targeted case under OUT as targeted-<name>; return the folder names."""
-    from benchmarks.output_lock import targeted_b, targeted_c, targeted_d, targeted_e
+    from benchmarks.output_lock import targeted_b, targeted_c, targeted_d, targeted_e, targeted_f
     out = Path(out)
-    builds = list(CASES.items()) + [(n, m.CASES[n]) for m in (targeted_b, targeted_c, targeted_d, targeted_e)
-                                    for n in m.LOCKED]
+    rounds = (targeted_b, targeted_c, targeted_d, targeted_e, targeted_f)
+    builds = list(CASES.items()) + [(n, m.CASES[n]) for m in rounds for n in m.LOCKED]
     names = []
     for name, build in builds:
         build(out / f"targeted-{name}")

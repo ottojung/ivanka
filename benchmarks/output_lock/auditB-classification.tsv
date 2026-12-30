@@ -29,8 +29,8 @@ id	file	line	from	to	class	reason	caught_by_case
 923	src/assembler/reads/load/validate.rs	6	>	>=	reachable	a read of exactly 65,535 nt is rejected	targeted-len65535
 926	src/assembler/reads/overhang/cache.rs	16	>	<	equivalent	cache policy only: overhang_hits depends only on the cached key (the last max_read_len bases) and the fixed read index, so cached and fresh values are equal	
 931	src/assembler/reads/overhang/cache.rs	20	256	257	equivalent	cache policy only (entry count bound), same reason as 926	
-1054	src/assembler/run/finish/tandem/detect.rs	46	+	-	reachable	first_end becomes q_last - 15 when q_last + 15 > p_first, i.e. when the first copy runs past the start of the second (three or more tandem copies); the one locked tandem split (ts8) has first_end = second_start	
-1067	src/assembler/run/finish/tandem/detect.rs	14	1500	1499	reachable	exact tie: a tandem whose first copy spans exactly 1,499 nt of hits	
+1054	src/assembler/run/finish/tandem/detect.rs	46	+	-	reachable	first_end becomes q_last - 15 when q_last + 15 > p_first, i.e. when the first copy runs past the start of the second (three or more tandem copies); the one locked tandem split (ts8) has first_end = second_start	tan3x
+1067	src/assembler/run/finish/tandem/detect.rs	14	1500	1499	reachable	exact tie: a tandem whose first copy spans exactly 1,499 nt of hits	tan1514
 1068	src/assembler/run/finish/tandem/detect.rs	24	0u32	1u32	equivalent	the start value 1 adds bit 30 to every 15-mer code; codes stay distinct and fit in u32, and band::best sorts keys and folds min/max, so map order does not matter	
 1563	src/assembler/run/native_fragments/extension/evidence/prepare.rs	12	31	32	equivalent	a 31-nt extension candidate cannot strictly contain any contig (contigs are at least 31 nt), so it never extends or recycles anything; its k-mer keys start at 0 either way	
 1576	src/assembler/run/native_fragments/extension/evidence/rank.rs	21	100	99	reachable	fragment extension 1% floor -> about 1.01%	targeted-fext_555
@@ -45,18 +45,18 @@ id	file	line	from	to	class	reason	caught_by_case
 2319	src/assembler/run/read_backed/island.rs	19	0	1	reachable	first island counted one too high	targeted-isl499b
 2332	src/assembler/run/read_backed/island.rs	34	85	84	reachable	island density floor 85% -> 84%	targeted-ihole_102
 2335	src/assembler/run/read_backed/mod.rs	28	0	1	equivalent	the returned count only reaches the "wrote N contigs" line on standard error (tandem::split passes it through)	
-2346	src/assembler/run/read_backed/output/phase_variants/gate/mod.rs	24	>=	>	reachable	exact tie: a contig of exactly 80% of the longest (or shortest variant) length changes the two-haplotype gate of the novel append	
+2346	src/assembler/run/read_backed/output/phase_variants/gate/mod.rs	24	>=	>	reachable	exact tie: a contig of exactly 80% of the longest (or shortest variant) length changes the two-haplotype gate of the novel append; round 6: in the two-strain (mix2) cases the second contig stays about as long as the first, so no tie at 80%	
 2352	src/assembler/run/read_backed/output/phase_variants/gate/mod.rs	18	0	1	equivalent	longest only differs when there are no contigs, and then the full-length list is empty and the gate returns false either way	
-2399	src/assembler/run/read_backed/output/polish/mod.rs	24	1000	999	reachable	exact tie: a longest entry of exactly 999 nt is then polished	
+2399	src/assembler/run/read_backed/output/polish/mod.rs	24	1000	999	reachable	exact tie: a longest entry of exactly 999 nt is then polished	pol999
 2401	src/assembler/run/read_backed/output/polish/mod.rs	44	0	1	reachable	left polish stops with 1 base of budget left; needs a left polish step of exactly 1 base after 149	
 2511	src/assembler/run/read_backed/output/repeat_join/overlap.rs	19	<	<=	equivalent	max == 256 means one sequence is 256 nt long; best_pair then needs len(x) >= overlap + 256 = 512 and drops the overlap anyway	
-2513	src/assembler/run/read_backed/output/repeat_join/overlap.rs	28	<	<=	reachable	exact tie: a repeat-join overlap with net score exactly 60	
+2513	src/assembler/run/read_backed/output/repeat_join/overlap.rs	28	<	<=	reachable	exact tie: a repeat-join overlap with net score exactly 60	rj_net60
 2515	src/assembler/run/read_backed/output/repeat_join/overlap.rs	28	<	<=	equivalent	MIN_NET 60 forces 2*matches - len >= 60, so matches*100 > 50*len; the identity test is never true with < or <=	
 2525	src/assembler/run/read_backed/output/repeat_join/overlap.rs	28	*	+	equivalent	with net >= 60 and len >= 256, matches*100 >= 15,800 > 50 + len (at most 1,550), so the changed identity test is never true either	
-2547	src/assembler/run/read_backed/output/repeat_join/search.rs	20	+	-	reachable	repeat join: drops the x-length guard, so an overlap covering nearly all of x is accepted	
-2548	src/assembler/run/read_backed/output/repeat_join/search.rs	20	+	-	reachable	repeat join: drops the y-length guard, as 2547 for y	
-2566	src/assembler/run/read_backed/output/repeat_join/shared.rs	33	*	+	reachable	repeat join: refusal becomes shared + 100 > total, so strains sharing over 1% of 15-mers are joined	
-2567	src/assembler/run/read_backed/output/repeat_join/shared.rs	9	1	2	reachable	repeat join: shared 15-mer limit 1% -> 2%	
+2547	src/assembler/run/read_backed/output/repeat_join/search.rs	20	+	-	reachable	repeat join: drops the x-length guard, so an overlap covering nearly all of x is accepted	rj_short
+2548	src/assembler/run/read_backed/output/repeat_join/search.rs	20	+	-	reachable	repeat join: drops the y-length guard, as 2547 for y	rj_short
+2566	src/assembler/run/read_backed/output/repeat_join/shared.rs	33	*	+	reachable	exact tie: refusal becomes shared * 100 > total + 1, so a join refused by exactly one (shared * 100 = total + 1) is taken	rj_tie3799
+2567	src/assembler/run/read_backed/output/repeat_join/shared.rs	9	1	2	reachable	repeat join: shared 15-mer limit 1% -> 2%	rj_seg4
 2575	src/assembler/run/read_backed/output/repeat_join/shared.rs	27	0	1	equivalent	best_pair only calls shared_refused when len(y) >= overlap + 256, so total >= 242 and is never 0 or 1	
 2640	src/assembler/run/read_backed/ranking/independent/choice/cover/fit.rs	27	*	+	reachable	pair cover: denominator becomes the total whenever any pair is unplaced; needs a pair-cover case whose 15% shares pass on placed pairs but not on all pairs	
 2666	src/assembler/run/read_backed/ranking/independent/choice/cover/fit.rs	27	3	2	reachable	pair cover: as 2640 (denominator placed only when every pair is placed)	
@@ -69,8 +69,8 @@ id	file	line	from	to	class	reason	caught_by_case
 3042	src/assembler/run/read_backed/ranking/independent/placement/mod.rs	8	2000	1999	reachable	insert bound 2,000 -> 1,999	targeted-ins2000
 3125	src/assembler/run/read_backed/ranking/independent/primary/contained.rs	53	100	101	reachable	contained-primary floor 15% -> about 14.85%	targeted-cq_13450
 3169	src/assembler/run/read_backed/ranking/independent/primary/discordant.rs	13	0usize	1usize	reachable	discordant breadth rule: wins counted one too high (tie at wins = losses or at the 5:4 margin)	
-3203	src/assembler/run/read_backed/ranking/independent/primary/mod.rs	24	||	&&	reachable	primary-choice rules then also run for primaries under 2,500 nt or over 16 contigs; needs a short repeated primary with an eligible competitor	
-3221	src/assembler/run/read_backed/ranking/independent/primary/mod.rs	15	2	1	reachable	repeated-primary threshold 2% -> 1% of windows	
+3203	src/assembler/run/read_backed/ranking/independent/primary/mod.rs	24	||	&&	reachable	primary-choice rules then also run for primaries under 2,500 nt or over 16 contigs; needs a short repeated primary with an eligible competitor; round 6 tried _rdetour with A of 1,500 to 1,800 nt: same output	
+3221	src/assembler/run/read_backed/ranking/independent/primary/mod.rs	15	2	1	reachable	repeated-primary threshold 2% -> 1% of windows; round 6 tried targeted_b _rdetour with 60- to 100-nt copies (with and without Q): same output	
 3236	src/assembler/run/read_backed/ranking/independent/primary/mod.rs	34	95	96	reachable	complete-pair eligibility breadth 95% -> 96%	
 3253	src/assembler/run/read_backed/ranking/independent/primary/primary_choice.rs	7	*	+	reachable	complete-pair choice needs n + 4 >= 5/4 baseline (almost never); on rep16 and rep_dl220 the discordant rule then picks the same path, so a case needs a choice switch that discordant would not make	
 3256	src/assembler/run/read_backed/ranking/independent/primary/primary_choice.rs	2	1	0	reachable	complete-pair choice support is always 0 (no switch); as 3253, the locked switches are repeated by the discordant rule	
@@ -93,8 +93,8 @@ id	file	line	from	to	class	reason	caught_by_case
 3807	src/assembler/run/read_backed/ranking/rescue/collinear/candidates.rs	13	!=	==	reachable	collinear candidates stop when every pair carries bit 0; col2, col5 (collinear split fires) still have unplaced pairs, same output	
 4068	src/assembler/run/read_backed/ranking/rescue/mod.rs	29	1	0	reachable	rescue eligibility denominator one window short: breadth just under 95% by less than one window	
 4519	src/assembler/run/read_backed/ranking/rescue/search.rs	7	<	<=	reachable	reservoir search stops at exactly half placed	targeted-dil60_3889
-4567	src/assembler/run/read_backed/ranking/rescue/search.rs	24	100	101	reachable	reservoir search union floor 90% -> about 89.1% of placed pairs	
-4569	src/assembler/run/read_backed/ranking/rescue/search.rs	24	90	91	reachable	reservoir search union floor 90% -> 91%	
+4567	src/assembler/run/read_backed/ranking/rescue/search.rs	24	100	101	reachable	reservoir search union floor 90% -> about 89.1% of placed pairs	res_c600
+4569	src/assembler/run/read_backed/ranking/rescue/search.rs	24	90	91	reachable	reservoir search union floor 90% -> 91%	res_c570
 4732	src/assembler/run/read_backed/ranking/rescue/support.rs	19	+=	-=	reachable	reservoir fit: ax wraps, so smaller = by whenever 0 < ax < by; needs a pair whose lower-index member has fewer exclusive pairs near the 10% floor (rt_508/515/530, res500, dil60_3889, tie_90_13_249: same)	
 4773	src/assembler/run/read_backed/scoring.rs	20	<	<=	reachable	reads of exactly 31 nt skipped in read-backed depth	targeted-sort31
 4797	src/assembler/run/read_backed/scoring.rs	35	1	2	equivalent	all pair counts double; in the default build stats.pairs is used only in the ranking comparison, where both sides scale by the same factor, and on standard error (rescue append, the other user, is feature-gated)	

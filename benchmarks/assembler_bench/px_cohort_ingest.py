@@ -114,6 +114,70 @@ def _file_identity(stat):
             stat.st_ctime_ns)
 
 
+# Persistent digests of the original physical mates, so a publication cycle
+# does not reread every FASTQ (about 2.4 GB) when nothing changed. A digest is
+# reused only while the file's whole identity (device, inode, size, mtime and
+# ctime) is the one recorded when its bytes were hashed: any write, rename,
+# link or attribute change moves ctime and forces a fresh hash. Each entry is
+# rehashed at least once a day anyway. Set by main(); None disables it.
+DIGEST_CACHE = None
+DIGEST_RECHECK_SECONDS = 24 * 3600
+DIGEST_SPREAD_SECONDS = 6 * 3600
+
+
+def default_digest_cache():
+    configured = os.environ.get("IVANKA_PX_DIGEST_CACHE")
+    if configured:
+        return Path(configured)
+    base = os.environ.get("XDG_CACHE_HOME") or str(Path.home() / ".cache")
+    return Path(base) / "ivanka" / "px-input-digests.json"
+
+
+class _DigestCache:
+    def __init__(self, path):
+        self.path = Path(path)
+        try:
+            data = json.loads(self.path.read_bytes())
+            entries = data["entries"] if data.get("schema") == self.SCHEMA else {}
+        except (OSError, ValueError, KeyError, TypeError):
+            entries = {}
+        self.entries = entries if isinstance(entries, dict) else {}
+
+    SCHEMA = "ivanka.px.input-digest-cache.v1"
+
+    @staticmethod
+    def _spread(path):
+        return int(hashlib.sha256(str(path).encode()).hexdigest()[:8], 16) % DIGEST_SPREAD_SECONDS
+
+    def get(self, path, identity, now):
+        entry = self.entries.get(str(path))
+        if not isinstance(entry, dict) or entry.get("identity") != list(identity):
+            return None
+        digest, hashed_at = entry.get("sha256"), entry.get("hashed_at")
+        if not isinstance(digest, str) or not SHA64.fullmatch(digest):
+            return None
+        if not isinstance(hashed_at, (int, float)):
+            return None
+        if not 0 <= now - hashed_at < DIGEST_RECHECK_SECONDS + self._spread(path):
+            return None
+        return digest
+
+    def put(self, path, identity, digest, now):
+        self.entries[str(path)] = {"identity": list(identity), "sha256": digest,
+                                   "hashed_at": now}
+        try:
+            self.path.parent.mkdir(parents=True, exist_ok=True)
+            blob = json.dumps({"schema": self.SCHEMA, "entries": self.entries},
+                              sort_keys=True).encode()
+            with tempfile.NamedTemporaryFile(dir=self.path.parent, delete=False,
+                                             prefix=self.path.name + ".") as tmp:
+                tmp.write(blob)
+            os.replace(tmp.name, self.path)
+        except OSError as exc:
+            # The cache only saves work; failing to keep it never blocks.
+            logging.warning("PX input digest cache not saved: %s", exc)
+
+
 class _PhysicalBindings:
     """One ingest snapshot: hash each original mate once, verify every receipt.
 
@@ -128,6 +192,7 @@ class _PhysicalBindings:
         self.aliases = None
         self.files = {}
         self.pairs = {}
+        self.cache = _DigestCache(DIGEST_CACHE) if DIGEST_CACHE else None
 
     @staticmethod
     def _stable_content_identity(identity):
@@ -137,6 +202,15 @@ class _PhysicalBindings:
 
     def _hash(self, path, *, expected=None, original=None):
         import os
+        import time
+        if self.cache is not None and expected is None and original is None:
+            if path.is_symlink():
+                raise ValueError("PX original input is a symlink")
+            current = _file_identity(path.stat())
+            digest = self.cache.get(path, current, time.time())
+            if digest is not None:
+                self.files[path] = (current, digest)
+                return digest
         for _ in range(3):
             if path.is_symlink():
                 raise ValueError("PX original input is a symlink")
@@ -153,6 +227,8 @@ class _PhysicalBindings:
                 raise ValueError("PX original input changed while hashing")
             if before == after == current:
                 self.files[path] = (current, digest)
+                if self.cache is not None:
+                    self.cache.put(path, current, digest, time.time())
                 return digest
             # A ctime-only change during the hash is not a valid observation.
             # Retry a fresh hash, bounded; no scientific digest can be reused.
@@ -1176,7 +1252,13 @@ def main():
     parser.add_argument("--automatic-read-metrics-cache",type=Path)
     parser.add_argument("--read-metrics-sibling-registry",type=Path)
     parser.add_argument("--read-metrics-sibling-sha256")
+    parser.add_argument("--digest-cache", type=Path, default=None,
+                        help="persistent digests of the physical mates "
+                             "(default: $IVANKA_PX_DIGEST_CACHE or ~/.cache/ivanka)")
+    parser.add_argument("--no-digest-cache", action="store_true")
     args = parser.parse_args()
+    global DIGEST_CACHE
+    DIGEST_CACHE = None if args.no_digest_cache else (args.digest_cache or default_digest_cache())
     identity = None
     if args.identity_preflight or args.identity_receipts:
         if not (args.identity_preflight and args.identity_receipts

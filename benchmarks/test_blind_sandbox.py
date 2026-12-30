@@ -56,6 +56,22 @@ class BundleTest(unittest.TestCase):
             self.assertEqual(gzip.decompress(images.read_bytes()), b"layers")
             self.assertTrue(os.access(target, os.X_OK))
 
+    def test_the_images_of_an_earlier_bundle_are_reused_byte_for_byte(self):
+        with tempfile.TemporaryDirectory() as root:
+            old = _bundle(root)
+            earlier = Path(root) / "old.pyz"
+            (Path(root) / "b.pyz").rename(earlier)
+            entry = bundle.images_member(earlier, {})
+            files = [(m["name"], Path(root) / "mm2") for m in old["members"][2:3]]
+            written = bundle.write_bundle(Path(root) / "new.pyz", files, ("bundle", earlier, entry),
+                                          {"schema": launcher.SCHEMA, "commit": "d" * 40, "arms": {}})
+            copied = launcher.member(written, "images.tar.gz")
+            self.assertEqual((copied["size"], copied["sha256"]), (entry["size"], entry["sha256"]))
+            images = launcher.copy_out(Path(root) / "new.pyz", copied, Path(root) / "i.tar.gz")
+            self.assertEqual(gzip.decompress(images.read_bytes()), b"layers")
+            with self.assertRaises(SystemExit):
+                bundle.images_member(earlier, {"ivanka": "other"})
+
     def test_a_damaged_member_is_refused(self):
         with tempfile.TemporaryDirectory() as root:
             _bundle(root)

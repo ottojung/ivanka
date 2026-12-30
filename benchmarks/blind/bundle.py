@@ -217,8 +217,24 @@ def verify_image_archive(stream, expected):
     return sorted(found)
 
 
+def append_member(out, name, bundle, entry):
+    """Copy an earlier bundle's member byte for byte, checking its SHA-256."""
+    offset = out.tell()
+    launcher.stream(bundle, entry, out.write)
+    return {"name": name, "offset": offset, "size": entry["size"], "sha256": entry["sha256"]}
+
+
+def images_member(bundle, arms):
+    """The images member of an earlier bundle that holds exactly these seven images."""
+    manifest = launcher.read_manifest(bundle)
+    if manifest.get("arms") != arms:
+        raise SystemExit(f"{bundle} holds other images than this bundle needs: {manifest.get('arms')}")
+    return launcher.member(manifest, "images.tar.gz")
+
+
 def write_bundle(target, files, images, manifest):
-    """files: [(name, path)]; images: (command, env) or None. Writes target atomically."""
+    """files: [(name, path)]; images: (command, env), a callable, ("bundle", path, entry)
+    or None. Writes target atomically."""
     target = Path(target)
     partial = target.with_name(target.name + ".partial")
     with open(partial, "wb") as out:
@@ -226,6 +242,8 @@ def write_bundle(target, files, images, manifest):
         members = [append_file(out, name, path) for name, path in files]
         if callable(images):
             members.append(append_gzip(out, "images.tar.gz", images))
+        elif isinstance(images, tuple) and images[0] == "bundle":
+            members.append(append_member(out, "images.tar.gz", images[1], images[2]))
         elif images is not None:
             members.append(append_stream(out, "images.tar.gz", *images))
         manifest = {**manifest, "members": members}
@@ -457,6 +475,9 @@ def main():
     parser.add_argument("--missing-files", type=Path,
                         help="with --store: recovered copies of files gone from a layer's folder, by path "
                              "inside the layer; each must match its record's size and CRC64")
+    parser.add_argument("--images-from", type=Path,
+                        help="copy the image archive from an earlier bundle that holds exactly the same "
+                             "seven images (its digest is checked, and the archive is verified again)")
     parser.add_argument("--without-images", action="store_true",
                         help="leave the images out (a test bundle for a host whose store has them)")
     parser.add_argument("--cache", type=Path, default=Path.home() / ".cache" / "ivanka-blind",
@@ -470,7 +491,12 @@ def main():
     env = {k: v for k, v in os.environ.items() if not k.startswith("CONTAINERS_")}
     if args.storage_conf is not None:
         env["CONTAINERS_STORAGE_CONF"] = str(args.storage_conf.resolve())
-    check_images(env, arms)
+    if args.images_from is not None:
+        if args.store is not None or args.without_images:
+            parser.error("--images-from takes the images from the earlier bundle alone")
+        earlier = images_member(args.images_from.resolve(), arms)
+    else:
+        check_images(env, arms)
     args.cache.mkdir(parents=True, exist_ok=True)
     out = args.out.resolve()
     with tempfile.TemporaryDirectory(prefix=".ivanka-bundle-", dir=out.parent) as scratch:
@@ -483,6 +509,8 @@ def main():
                 *arms.values()]
         if args.without_images:
             images = None
+        elif args.images_from is not None:
+            images = ("bundle", args.images_from.resolve(), earlier)
         elif args.store is not None:
             def images(sink):
                 export_images(args.store, list(arms.values()), sink, args.missing_files)

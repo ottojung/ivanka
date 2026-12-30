@@ -28,7 +28,9 @@ COUNTED_PURGED_RERUNS = {
     ('4041a048297a9101fc15652c9523a21be09f4a0bd10b674ed9dbfd53b7f5b206', "synthetic", 'H051-e1a3a3a18bd84f22'): {
         "replaced_evidence_sha256": '18d93cb24e79816a21705c269edf74111a53355d887e5f469291f53ce5426f2f',
         "replaced_outcome": 'failure',
-        "counted_evidence_sha256": 'efa8daebf1114793147e0e1ef45751d50a6ffb3791e69effecdd2092958a51e6',
+        # Intent 025 rule 4: this run's folder was lost; its rerun70 run on Dec 29, which
+        # again ended at the 4 GB cap, counts instead, as published in snapshot d88a8720.
+        "counted_evidence_sha256": "06e84faf51f098847691caa7e5b5deed616a2324621757ba96410850d42f416c",
         "counted_outcome": 'failure',
         "input_sha256": 'e1a3a3a18bd84f22fb6ef8e9f70a91ce5d13b8dd73ebbf563b5db7c2738f911e',
     },
@@ -36,7 +38,9 @@ COUNTED_PURGED_RERUNS = {
     ('4041a048297a9101fc15652c9523a21be09f4a0bd10b674ed9dbfd53b7f5b206', "synthetic", 'H165-37aa0fa3d394b739'): {
         "replaced_evidence_sha256": '3be0c2f7923f793138aaf9455bc3f65dc298da8468f45c243e1c9c93da421fe3',
         "replaced_outcome": 'failure',
-        "counted_evidence_sha256": '0b9b131843fba240b95f18b047b34e442ed608477440c1e38529c82c412b83ca',
+        # Intent 025 rule 4: this run's folder was lost; its rerun70 run on Dec 29, which
+        # again ended at the 4 GB cap, counts instead, as published in snapshot d88a8720.
+        "counted_evidence_sha256": "5b57f75905f22f1684d4cc57e2943839e43d87d4903c2ec75648f56ba7829fe9",
         "counted_outcome": 'failure',
         "input_sha256": '37aa0fa3d394b739432f67358a745796261e34d85eaa831188b6c093ca80bd7b',
     },
@@ -2783,13 +2787,15 @@ COUNTED_PURGED_RERUNS = {
     # velvet H051: its rerun stopped at the wall-time limit with 113 s of processor time and
     # 817 s held up by the disk under a 2,398 s limit. Under intent 025's starved-run rule
     # (2026-12-29T17:21Z "Adopt the rule") that is a harness fault, which counts for nothing
-    # (rule 3); the arm's lost success is reissued under rule 4. The rerun's own readback
-    # publishes it as a case, so this pin names the published primary as the counted
-    # outcome: it keeps counting, and the rerun procedure sees one counted outcome.
+    # (rule 3); the arm's lost success was reissued under rule 4. Until that reissue was
+    # published, this pin named the published primary on both sides so it kept counting
+    # (the starved rerun's own readback publishes it as a case).
     ("89ab32ea07c367d8823237c4e5d0b4801e55ba80cd24fa608f97c087514e051c", "synthetic", "H051-e1a3a3a18bd84f22"): {
         "replaced_evidence_sha256": "c5e95375cee148928c11900dbbdadc877a28ba8b00e7448d34f5507f74018de4",
         "replaced_outcome": "success",
-        "counted_evidence_sha256": "c5e95375cee148928c11900dbbdadc877a28ba8b00e7448d34f5507f74018de4",
+        # Intent 025 rule 4: the published success's folder was lost; its rerun70 run on
+        # Dec 29 (no longer starved) counts instead, as published in snapshot d88a8720.
+        "counted_evidence_sha256": "7d3316efaae3270c4567d6aa0e54a83ef5148a8126a84a8aab3b65ceb573fa37",
         "counted_outcome": "success",
         "input_sha256": "e1a3a3a18bd84f22fb6ef8e9f70a91ce5d13b8dd73ebbf563b5db7c2738f911e",
     },
@@ -2891,6 +2897,25 @@ COUNTED_PURGED_RERUNS = {
         "counted_evidence_sha256": "476bf8dd074bc0e9e71b3dce25e1da0e39be9a30c51cf10d2189c715a044b22f",
         "counted_outcome": "success",
         "input_sha256": "edd8ff7c8a54fc036c9c949b4f7093fcd1f39d61db48068a0bd4d7bb1a67762c",
+    },
+    # Intent 025 rule 4 (lost evidence): rerun70 arms whose counted failure's folder was lost,
+    # rerun on Dec 29 and published in snapshot d88a8720. Each ended at the 4 GB cap again,
+    # an assembler failure, and counts in place of the published primary.
+    # abyss H168
+    ("4041a048297a9101fc15652c9523a21be09f4a0bd10b674ed9dbfd53b7f5b206", "synthetic", "H168-c58caaa769398f4a"): {
+        "replaced_evidence_sha256": "9f86aa0f4e42fc03c0addd9a62da58fb6524d269b7e384dbc37c49107d83ac6f",
+        "replaced_outcome": "failure",
+        "counted_evidence_sha256": "8acbb6b78ab8f6585cc14c9d3e66fd1c55fce6dd3678b02579585de6b5163cd7",
+        "counted_outcome": "failure",
+        "input_sha256": "c58caaa769398f4a449a8220241c2cc3eea71ed623dc1befd5a3096c091d1af0",
+    },
+    # abyss H192
+    ("4041a048297a9101fc15652c9523a21be09f4a0bd10b674ed9dbfd53b7f5b206", "synthetic", "H192-3a18a747201e5dce"): {
+        "replaced_evidence_sha256": "2f72aa03844ff15de4eed05b58835d82d6bb7e98f224c7ac8ebad2d81c652386",
+        "replaced_outcome": "failure",
+        "counted_evidence_sha256": "0d4b8ce57f8697aa4c09c71bdbb510910d0080ea969fc0317e1bbc48356843f0",
+        "counted_outcome": "failure",
+        "input_sha256": "3a18a747201e5dce028534d51c174fa2b0e04dc482fcaa88955a306487708c89",
     },
 }
 

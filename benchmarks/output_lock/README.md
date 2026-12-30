@@ -33,7 +33,7 @@ way MiCall runs it), on the plain copies, and with eight option sets on the
 `--mas-anchor`, `--mas-anchor`, `--max-contigs 1` and `3`, and
 `--max-pairs 400` and `120`. `manifest.tsv` records the SHA-256 of every
 input file, and the exit code and the SHA-256 of every output file of all
-2,052 runs. A changed input digest means the generator changed, and the check
+2,114 runs (with the targeted cases below). A changed input digest means the generator changed, and the check
 stops before comparing outputs.
 
 ```sh
@@ -105,6 +105,7 @@ other 394 was run against the lock as it grew:
 | Reading each uncaught change, then 16 targeted cases built for it (`targeted.py`) | 19 | 162 |
 | A second round of targeted cases (`targeted_b.py`) | 25 | 137 |
 | A third round of targeted cases (`targeted_c.py`) | 9 | 128 |
+| A fourth round of targeted cases (`targeted_d.py`) | 23 | 105 |
 
 The cohort's catches came from complex mixtures (29), equal strains (5),
 coverage holes (4), clonal (3) and 30% minorities (2) at 10,000 pairs. The
@@ -204,9 +205,43 @@ The round also found output that looks wrong:
 - **Repeated ends.** Linear genomes whose two ends are the same 300 to
   400 nt come out longer than the genome.
 
-The 128 changes still uncaught: 38 equivalent, 5 unclear, and 85 reachable
-with no input yet, mostly in the split and collinear rescues, the
-independent-path breadth ties and candidate ranking. The survivors page
+A fourth round (December 30) made the two stuck rescues fire for the first
+time. Two strains built as R + body + R, sharing one 100-nt end repeat, are
+joined into one contig, and the reservoir keeps each strain as its own
+piece: with 5% random divergence and 6 to 8 kb bodies the split rescue
+fires, and with evenly spaced divergence (no shared 31-mer) and 12-kb bodies
+the collinear rescue fires, just over its 90% span test. Nineteen cases
+(`targeted_d.py`) catch 23 changes: 8 in the split rescue and its placement, 2 in the
+collinear rescue, 5 in the one-base haplotype and SNV audit rules, 4 in the
+seeded fragment stages, 2 in the pair cover's breadth tie, and one each in
+the depth index and the reservoir pool's length floor. Six more are equivalent:
+346, 382 and 384 (the union-shadow result is not used by the default build),
+2955, 5134, and the unclear 674 (no hash map is iterated in an order that
+reaches the output). The lock has 2,114 runs.
+
+Three of these cases lock output that looks wrong, so a fix there is an
+intended change that updates the manifest:
+
+- **The audit option changes the ordinary FASTA** (`snv_end2975`): the
+  one-base haplotype rules run only with `--unphased-snv-audit`, so this
+  case writes two contigs with the option and one without, although the
+  audit header says `ordinary_micall_fasta_unchanged=true`.
+- **Reverse-complement duplicates** (`snv_tiny128`): the one-base haplotype
+  rule compares contigs in their given orientation, so the reference writes
+  A, B, the reverse complement of B and the reverse complement of A.
+- **A short repeat splits a covered genome** (`rep9x70`): nine copies of a
+  70-nt unit make a fully covered 6-kb genome come out as three pieces
+  (with eight copies it is one contig), because 31-mers placed more than
+  eight times are left out of the depth index.
+
+The round also saw a 65-kb genome with one coverage gap give an empty
+FASTA, even with the whole genome as `--seeds` (every path is over the
+25,000-nt limit), and 1,000 mate-swapped duplicate pairs change which
+pieces are written (they merge in the distinct-pair tables but still add
+depth). Neither input catches an audit change, so neither is in the lock.
+
+The 105 changes still uncaught: 44 equivalent, 4 unclear (1474, 1916,
+1940, 4852), and 57 reachable with no input yet. The survivors page
 lists every one by area of the code; the rounds' notes are with the case
 docstrings.
 
@@ -250,7 +285,7 @@ The milestone is done when both parts hold on main's build:
   marked done, a fresh sample of at least 400 changes is drawn on main's
   build and goes through the same steps.
 
-At the last count (December 25, 2026) 85 reachable changes and 5 unclear
+At the last count (December 30, 2026) 57 reachable changes and 4 unclear
 ones of the beta.1 sample are still open.
 
 ## Intended changes

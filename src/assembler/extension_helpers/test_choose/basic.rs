@@ -12,16 +12,40 @@ fn extension_consensus() {
 fn fork_needs_coverage_and_fraction() {
     let mut mixed = (0..16).map(|_| b"ACGTA".to_vec()).collect::<Vec<_>>();
     mixed.extend((0..8).map(|_| b"ATGTA".to_vec()));
-    let (seq, fork) = choose_extension_forked(&mixed, 4, 1, 100);
+    let (seq, fork) = choose_extension_forked(&mixed, 4, 1, 100, false);
     assert_eq!(seq, b"ACGTA");
     let fork = fork.unwrap();
     assert_eq!((fork.at, fork.base, fork.support), (1, b'T', 8));
     // One minority read is an error, not a haplotype.
     let mut thin = (0..24).map(|_| b"ACGTA".to_vec()).collect::<Vec<_>>();
     thin.push(b"ATGTA".to_vec());
-    assert!(choose_extension_forked(&thin, 4, 1, 100).1.is_none());
+    assert!(choose_extension_forked(&thin, 4, 1, 100, false).1.is_none());
     // A well-covered minority still needs a non-negligible fraction.
     let mut skewed = (0..240).map(|_| b"ACGTA".to_vec()).collect::<Vec<_>>();
     skewed.extend((0..8).map(|_| b"ATGTA".to_vec()));
-    assert!(choose_extension_forked(&skewed, 4, 1, 100).1.is_none());
+    assert!(choose_extension_forked(&skewed, 4, 1, 100, false)
+        .1
+        .is_none());
+}
+
+#[test]
+fn thin_samples_take_agreeing_and_plurality_columns() {
+    let reads = |v: &[&[u8]]| v.iter().map(|s| s.to_vec()).collect::<Vec<_>>();
+    // Two agreeing reads: an ordinary walk stops, a thin sample goes on.
+    let agree = reads(&[b"ACGT", b"ACG"]);
+    assert!(choose_extension_forked(&agree, 4, 1, 100, false)
+        .0
+        .is_empty());
+    assert_eq!(choose_extension_forked(&agree, 4, 1, 100, true).0, b"ACGT");
+    // Five reads split 3:2 at the second base: a thin sample takes the
+    // leading base there and stops, so the next round can collect again.
+    let split = reads(&[b"ACGT", b"ACGT", b"ACGT", b"AGGT", b"AGGT"]);
+    assert_eq!(choose_extension_forked(&split, 4, 1, 100, false).0, b"A");
+    assert_eq!(choose_extension_forked(&split, 4, 1, 100, true).0, b"AC");
+    // A tie, or fewer than four reads in all, still stops.
+    let tie = reads(&[b"ACGT", b"ACGT", b"AGGT", b"AGGT"]);
+    assert_eq!(choose_extension_forked(&tie, 4, 1, 100, true).0, b"A");
+    let few = reads(&[b"ACGT", b"ACGT", b"AGGT"]);
+    assert_eq!(choose_extension_forked(&few, 4, 1, 100, true).0, b"A");
+    // The caller-seed 2:1 walk is never called thin (see probe::scan).
 }

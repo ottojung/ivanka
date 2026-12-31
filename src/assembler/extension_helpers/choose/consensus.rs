@@ -10,6 +10,7 @@ pub(crate) fn choose_extension_forked(
     min_cov: usize,
     min_ratio: usize,
     max_extension: usize,
+    thin: bool,
 ) -> (Vec<u8>, Option<Fork>) {
     let mut out = Vec::new();
     let mut fork = None;
@@ -24,9 +25,9 @@ pub(crate) fn choose_extension_forked(
     for i in 0..max_extension {
         let mut sorted = counts;
         sorted.sort_unstable_by(|a, b| b.cmp(a));
-        if sorted[0] < min_cov || sorted[0] < min_ratio.saturating_mul(sorted[1]) {
+        let Some(last) = super::thin::column(&counts, &sorted, min_cov, min_ratio, thin) else {
             break;
-        }
+        };
         let rank = counts.iter().position(|n| *n == sorted[0]).unwrap();
         let base = BASES[rank];
         if fork.is_none() && sorted[1] >= min_cov.max(6) && sorted[1] * 10 >= sorted[0] + sorted[1]
@@ -41,6 +42,9 @@ pub(crate) fn choose_extension_forked(
             });
         }
         out.push(base);
+        if last {
+            break;
+        }
         lo = exhausted(&suffixes, lo, hi, i);
         let low = edge(&suffixes, lo, hi, i, base, false);
         hi = edge(&suffixes, low, hi, i, base, true);

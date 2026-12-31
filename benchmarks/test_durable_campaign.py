@@ -433,6 +433,66 @@ class CampaignTests(unittest.TestCase):
 
 
 
+class FastDiskTests(unittest.TestCase):
+    """Runs work on the fast disk whenever it has room; only finished folders move."""
+
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+        self.spec = make_spec(self.tmp.name)
+        (Path(self.spec["storage_root"]) / "c" / "runner.py").write_text("x")
+        (Path(self.spec["storage_root"]) / "r.json").write_text("{}")
+
+    def test_the_reserve_is_the_spec_s_but_never_under_the_benchmarks_floor(self):
+        with mock.patch.object(campaign, "free_gb", return_value=39.0):
+            self.assertEqual(campaign.fast_room_gb(self.spec, 2), 39 - 2 - 70)
+            self.assertEqual(campaign.fast_room_gb(dict(self.spec, fast_reserve_gb=10), 2), 27)
+            self.assertEqual(campaign.fast_room_gb(dict(self.spec, fast_reserve_gb=1, min_free_gb=5), 2), 32)
+
+    def test_every_lane_s_attempt_is_counted_against_the_room(self):
+        seen = []
+        with mock.patch.object(campaign, "ensure_store", return_value=True), \
+                mock.patch.object(campaign, "watchdog_refusal", return_value=None), \
+                mock.patch.object(campaign, "fast_room_gb", side_effect=lambda s, need: seen.append(need) or -1), \
+                mock.patch.object(campaign, "wait_for_space"), \
+                mock.patch.object(campaign, "ns", return_value=mock.Mock(returncode=0)):
+            campaign.attempt(dict(self.spec, attempt_gb=3), "syn", "a", None, 1)
+        self.assertEqual(seen, [6])
+
+    def test_a_fast_attempt_is_registered_and_kept_before_it_is_read(self):
+        calls = []
+        with mock.patch.object(campaign, "ensure_store", return_value=True), \
+                mock.patch.object(campaign, "watchdog_refusal", return_value=None), \
+                mock.patch.object(campaign, "fast_room_gb", return_value=1), \
+                mock.patch.object(campaign, "wait_for_space"), \
+                mock.patch.object(campaign, "register_live", side_effect=lambda *a: calls.append("register")), \
+                mock.patch.object(campaign, "keep", side_effect=lambda *a: calls.append("keep")), \
+                mock.patch.object(campaign, "ns_rm", side_effect=lambda *a: calls.append("rm")), \
+                mock.patch.object(campaign, "ns", side_effect=lambda *a, **k: calls.append("run") or mock.Mock(returncode=0)):
+            campaign.attempt(self.spec, "syn", "a", None, 1)
+        self.assertEqual(calls, ["register", "run", "keep", "rm"])
+
+    def test_a_copy_that_differs_is_never_moved_into_place(self):
+        out_fast, out_real = Path(self.tmp.name) / "f", Path(self.tmp.name) / "r"
+        out_fast.mkdir()
+        out_real.mkdir()
+        listings = iter([[("run", "d", "")], [("run", "d", ""), ("run/x", "f", "1")]])
+        run = mock.Mock(return_value=mock.Mock(returncode=0, stderr=""))
+        with mock.patch.object(campaign.subprocess, "run", run), \
+                mock.patch.object(campaign, "sizes", side_effect=lambda root: next(listings)):
+            with self.assertRaises(RuntimeError):
+                campaign.keep(self.spec, out_fast, out_real, "c/syn/a-try1")
+        self.assertFalse(any("mv -T" in " ".join(map(str, c.args[0])) for c in run.call_args_list))
+
+    def test_earlier_tries_leave_nothing_behind(self):
+        leftover = Path(self.spec["host_root"]) / "c" / "syn" / "a-try1"
+        leftover.mkdir(parents=True)
+        removed = []
+        with mock.patch.object(campaign, "set_aside_or_remove", side_effect=lambda s, p: removed.append(p)):
+            campaign.clear_earlier_tries(self.spec, "syn", "a", 2)
+        self.assertEqual(removed, [leftover])
+
+
 class TurnTests(unittest.TestCase):
     """Lanes take freed capacity in the order they began to wait."""
 

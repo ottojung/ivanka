@@ -106,6 +106,23 @@ rerun on image `5dd0d562…` (2026-12-18 "Rerun both"), a measured value that
 rule 2 would otherwise keep. H017 in the same decision was a harness fault
 and is consistent with rule 3.
 
+Disk-caused wall-time stops (2026-12-31T21:35:37Z, Lemko: "keep the rule,
+but make exception for this sample, or like make exceptions for samples where
+we already know that the disk was the problem. Because I don't want to like
+spend a lot of time figuring out where like for which cases the disk was the
+problem versus not the disk."). The starved-run test of class 3 stays as
+written. A run stopped at the wall-time limit runs once more, within rule 5's
+bound of five grants, when it is already known that the disk caused the stop;
+old stops are not searched for such cases. Each one is named here:
+
+- **R038 of f6a9b22e** (image `820c6e7d…`, try 2, stopped 2026-12-31T21:07Z
+  at the 2,398 s limit). The disk held the run up for 818 s (I/O pressure
+  "full"), against 29 s for 1efc0e23's run, which passed in 794 s on the same
+  Ivanka output (the contigs are byte-identical). The run used 1,701 s of
+  processor time and 12.3 trillion instructions before the stop, against
+  14.3 trillion for 1efc0e23's whole run. Its attempt folder was on the
+  storage root's USB disk, which the campaign's other lanes kept 100% busy.
+
 ## Tooling
 
 `benchmarks/expanded/p1_sanctioned_retry.py` issues a further grant under

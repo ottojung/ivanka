@@ -1,3 +1,4 @@
+mod fallback;
 mod match_hit;
 mod rolling;
 use super::{encode, Overhang, Reads, K};
@@ -5,9 +6,9 @@ pub(crate) use rolling::rolling_query;
 // Scan successive query 31-mers by shifting their two-bit codes rather than
 // re-encoding 31 bases on every overlapping index lookup.
 impl Reads {
-    // Returns overhangs from reads overlapping the right end of contig. No aligner or
-    // read mapper: a k-mer is only an inverted-index lookup; the full overlap must be exact.
-    pub(crate) fn overhang_hits(&self, contig: &[u8]) -> Vec<Overhang> {
+    // Overhangs from reads overlapping the right end of contig, found through the
+    // sparse k-mer index; `tolerant` admits a few substitutions in the overlap.
+    fn scan_hits(&self, contig: &[u8], tolerant: bool) -> Vec<Overhang> {
         if contig.len() < K {
             return Vec::new();
         }
@@ -28,13 +29,10 @@ impl Reads {
             let Some(key) = key else {
                 continue;
             };
-            let Some(hits) = self.index.get(&key) else {
+            // Pathological repetitive k-mers cannot be used as reliable extension anchors.
+            let Some(hits) = self.index.get(&key).filter(|h| h.len() <= 50000) else {
                 continue;
             };
-            // Pathological repetitive k-mers cannot be used as reliable extension anchors.
-            if hits.len() > 50000 {
-                continue;
-            }
             for hit in hits {
                 let original = hit.read / 2;
                 let word = original as usize / 64;
@@ -43,7 +41,8 @@ impl Reads {
                     continue;
                 }
                 let read = &self.seqs[hit.read as usize];
-                let Some(extension) = match_hit::matching_suffix(contig, read, q, hit.pos as usize)
+                let Some(extension) =
+                    match_hit::matching_suffix(contig, read, q, hit.pos as usize, tolerant)
                 else {
                     continue;
                 };

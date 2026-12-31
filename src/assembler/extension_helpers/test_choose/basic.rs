@@ -42,10 +42,15 @@ fn thin_samples_take_agreeing_and_plurality_columns() {
     let split = reads(&[b"ACGT", b"ACGT", b"ACGT", b"AGGT", b"AGGT"]);
     assert_eq!(choose_extension_forked(&split, 4, 1, 100, false).0, b"A");
     assert_eq!(choose_extension_forked(&split, 4, 1, 100, true).0, b"AC");
-    // A tie, or fewer than four reads in all, still stops.
+    // A tie still stops, and so does a lone read against another.
     let tie = reads(&[b"ACGT", b"ACGT", b"AGGT", b"AGGT"]);
     assert_eq!(choose_extension_forked(&tie, 4, 1, 100, true).0, b"A");
+    let pair = reads(&[b"ACGT", b"AGGT"]);
+    assert_eq!(choose_extension_forked(&pair, 4, 1, 100, true).0, b"A");
+    // Fewer than four reads split 2:1: a thin sample takes the two, an
+    // ordinary walk does not.
     let few = reads(&[b"ACGT", b"ACGT", b"AGGT"]);
-    assert_eq!(choose_extension_forked(&few, 4, 1, 100, true).0, b"A");
+    assert_eq!(choose_extension_forked(&few, 4, 1, 100, true).0, b"AC");
+    assert!(choose_extension_forked(&few, 4, 1, 100, false).0.is_empty());
     // The caller-seed 2:1 walk is never called thin (see probe::scan).
 }

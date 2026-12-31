@@ -25,7 +25,7 @@ pub(crate) fn choose_extension_forked(
     for i in 0..max_extension {
         let mut sorted = counts;
         sorted.sort_unstable_by(|a, b| b.cmp(a));
-        let Some(last) = super::thin::column(&counts, &sorted, min_cov, min_ratio, thin) else {
+        let Some(last) = super::thin::column(&sorted, min_cov, min_ratio, thin) else {
             break;
         };
         let rank = counts.iter().position(|n| *n == sorted[0]).unwrap();

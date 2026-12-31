@@ -114,6 +114,70 @@ def _file_identity(stat):
             stat.st_ctime_ns)
 
 
+# Persistent digests of the original physical mates, so a publication cycle
+# does not reread every FASTQ (about 2.4 GB) when nothing changed. A digest is
+# reused only while the file's whole identity (device, inode, size, mtime and
+# ctime) is the one recorded when its bytes were hashed: any write, rename,
+# link or attribute change moves ctime and forces a fresh hash. Each entry is
+# rehashed at least once a day anyway. Set by main(); None disables it.
+DIGEST_CACHE = None
+DIGEST_RECHECK_SECONDS = 24 * 3600
+DIGEST_SPREAD_SECONDS = 6 * 3600
+
+
+def default_digest_cache():
+    configured = os.environ.get("IVANKA_PX_DIGEST_CACHE")
+    if configured:
+        return Path(configured)
+    base = os.environ.get("XDG_CACHE_HOME") or str(Path.home() / ".cache")
+    return Path(base) / "ivanka" / "px-input-digests.json"
+
+
+class _DigestCache:
+    def __init__(self, path):
+        self.path = Path(path)
+        try:
+            data = json.loads(self.path.read_bytes())
+            entries = data["entries"] if data.get("schema") == self.SCHEMA else {}
+        except (OSError, ValueError, KeyError, TypeError):
+            entries = {}
+        self.entries = entries if isinstance(entries, dict) else {}
+
+    SCHEMA = "ivanka.px.input-digest-cache.v1"
+
+    @staticmethod
+    def _spread(path):
+        return int(hashlib.sha256(str(path).encode()).hexdigest()[:8], 16) % DIGEST_SPREAD_SECONDS
+
+    def get(self, path, identity, now):
+        entry = self.entries.get(str(path))
+        if not isinstance(entry, dict) or entry.get("identity") != list(identity):
+            return None
+        digest, hashed_at = entry.get("sha256"), entry.get("hashed_at")
+        if not isinstance(digest, str) or not SHA64.fullmatch(digest):
+            return None
+        if not isinstance(hashed_at, (int, float)):
+            return None
+        if not 0 <= now - hashed_at < DIGEST_RECHECK_SECONDS + self._spread(path):
+            return None
+        return digest
+
+    def put(self, path, identity, digest, now):
+        self.entries[str(path)] = {"identity": list(identity), "sha256": digest,
+                                   "hashed_at": now}
+        try:
+            self.path.parent.mkdir(parents=True, exist_ok=True)
+            blob = json.dumps({"schema": self.SCHEMA, "entries": self.entries},
+                              sort_keys=True).encode()
+            with tempfile.NamedTemporaryFile(dir=self.path.parent, delete=False,
+                                             prefix=self.path.name + ".") as tmp:
+                tmp.write(blob)
+            os.replace(tmp.name, self.path)
+        except OSError as exc:
+            # The cache only saves work; failing to keep it never blocks.
+            logging.warning("PX input digest cache not saved: %s", exc)
+
+
 class _PhysicalBindings:
     """One ingest snapshot: hash each original mate once, verify every receipt.
 
@@ -128,6 +192,7 @@ class _PhysicalBindings:
         self.aliases = None
         self.files = {}
         self.pairs = {}
+        self.cache = _DigestCache(DIGEST_CACHE) if DIGEST_CACHE else None
 
     @staticmethod
     def _stable_content_identity(identity):
@@ -137,6 +202,15 @@ class _PhysicalBindings:
 
     def _hash(self, path, *, expected=None, original=None):
         import os
+        import time
+        if self.cache is not None and expected is None and original is None:
+            if path.is_symlink():
+                raise ValueError("PX original input is a symlink")
+            current = _file_identity(path.stat())
+            digest = self.cache.get(path, current, time.time())
+            if digest is not None:
+                self.files[path] = (current, digest)
+                return digest
         for _ in range(3):
             if path.is_symlink():
                 raise ValueError("PX original input is a symlink")
@@ -153,6 +227,8 @@ class _PhysicalBindings:
                 raise ValueError("PX original input changed while hashing")
             if before == after == current:
                 self.files[path] = (current, digest)
+                if self.cache is not None:
+                    self.cache.put(path, current, digest, time.time())
                 return digest
             # A ctime-only change during the hash is not a valid observation.
             # Retry a fresh hash, bounded; no scientific digest can be reused.
@@ -386,6 +462,33 @@ def _failed_case(root, name, receipt, provenance, cohort, alias):
     return fields
 
 
+PROVENANCE_KEYS = ("source_commit", "adapter_commit", "image_sha256")
+
+
+def provenance_matches(receipt, assembler):
+    """Whether a receipt was measured under the assembler's published binding."""
+    provenance = assembler.get("provenance", assembler)
+    return all(receipt.get(key) == provenance.get(key) for key in PROVENANCE_KEYS)
+
+
+def _hold_unbound(receipts, assemblers, *, quiet=False):
+    """Names of receipts measured under a binding that is not published yet.
+
+    A new image or adapter becomes publishable only through a verified
+    registry activation. Until then its receipts are held back: they are not
+    published, and they do not stop the publication of everything else. They
+    are joined on a later cycle once their activation verifies.
+    """
+    held = set()
+    for name, receipt in receipts.items():
+        item = assemblers.get(receipt.get("tool_id"))
+        if item is not None and not provenance_matches(receipt, item):
+            held.add(name)
+            if not quiet:
+                logging.warning("PX receipt held until its binding is activated: %s", name)
+    return held
+
+
 def _case(root, name, receipt, assembler, real_data, bindings=None,
           synthetic_bindings=None):
     """Validate one receipt and its post-hoc result/resource/diagnostic files."""
@@ -393,9 +496,8 @@ def _case(root, name, receipt, assembler, real_data, bindings=None,
     if tool != assembler["id"]:
         raise ValueError("PX case receipt tool mismatch")
     provenance = assembler.get("provenance", assembler)
-    for key in ("source_commit", "adapter_commit", "image_sha256"):
-        if receipt.get(key) != provenance.get(key):
-            raise ValueError("PX case provenance differs from registry")
+    if not provenance_matches(receipt, assembler):
+        raise ValueError("PX case provenance differs from registry")
     if receipt.get("schema") != CASE_SCHEMA or receipt.get("terminal") is not True:
         raise ValueError("PX case is not a terminal receipt")
     if timing.has_proof_keys(receipt) and not timing.attested(receipt):
@@ -850,6 +952,7 @@ def ingest(report, evidence, root, real_data, registry_path=None,
                 blocked[collision_name] = receipts.pop(collision_name)
                 logging.warning("Preserving corrected historical pilot; separate canonical receipt retained: %s", collision_name)
         incoming = []
+        incoming_names = []
         for name, receipt in receipts.items():
             if receipt.get("tool_id") not in assemblers:
                 continue
@@ -857,6 +960,7 @@ def ingest(report, evidence, root, real_data, registry_path=None,
             if not result_path.is_file():
                 continue
             row = _load(result_path).get("samples", [{}])[0]
+            incoming_names.append(name)
             incoming.append({"id": receipt["tool_id"], "cases": [{
                 "cohort": "real" if receipt.get("cohort") == "physical"
                 else receipt.get("cohort"),
@@ -871,11 +975,15 @@ def ingest(report, evidence, root, real_data, registry_path=None,
                 result, registry_path, handoff_dir, version_root=root, report=report)
         for tool in adopted:
             added.append(("registry", tool, "activation"))
+        held = _hold_unbound(receipts, assemblers, quiet=True)
+        incoming = [entry for entry, name in zip(incoming, incoming_names)
+                    if name not in held]
         assert_no_stale_scores(report, result, incoming)
     # Re-scope older evidence rows whose launcher-group reading was published
     # as a comparable peak. Only a hash-bound receipt may re-attest a case;
     # raw receipts are never rewritten.
     bound_receipts = {}
+    held = _hold_unbound(receipts, assemblers)
     bindings = _PhysicalBindings(real_data)
     synthetic_bindings = _SyntheticBindings()
     blocked_keys = set()
@@ -885,9 +993,9 @@ def ingest(report, evidence, root, real_data, registry_path=None,
             bound = _canonical_alias(receipt, real_data, bindings, synthetic_bindings)
             if bound is not None:
                 blocked_keys.add((tool, *bound))
-    for receipt in receipts.values():
+    for name, receipt in receipts.items():
         tool = receipt.get("tool_id")
-        if tool not in assemblers:
+        if tool not in assemblers or name in held:
             continue
         bound = _canonical_alias(receipt, real_data, bindings, synthetic_bindings)
         if bound is not None:
@@ -908,11 +1016,21 @@ def ingest(report, evidence, root, real_data, registry_path=None,
             # execution of the same alias. Keep that snapshot verbatim.
             if distinct.is_pilot(case):
                 continue
-            normalize_case(case, bound_receipts.get(key))
-            timing.normalize_case(case, bound_receipts.get(key))
+            bound = bound_receipts.get(key)
+            if bound is None:
+                # No local receipt for this arm: keep the observation exactly as
+                # the signed prior snapshot published it. Publication reads its
+                # evidence from that snapshot, so a receipt file missing from
+                # this machine (moved by the disk janitor, or never copied to a
+                # new disk) must neither withdraw nor re-attest it. Legacy rows
+                # were already normalized by earlier publications, so leaving
+                # them alone changes nothing.
+                continue
+            normalize_case(case, bound)
+            timing.normalize_case(case, bound)
     for name, receipt in receipts.items():
         tool = receipt.get("tool_id")
-        if tool not in assemblers:
+        if tool not in assemblers or name in held:
             continue
         case = _case(root, name, receipt, assemblers[tool], real_data, bindings,
                      synthetic_bindings)
@@ -1134,7 +1252,13 @@ def main():
     parser.add_argument("--automatic-read-metrics-cache",type=Path)
     parser.add_argument("--read-metrics-sibling-registry",type=Path)
     parser.add_argument("--read-metrics-sibling-sha256")
+    parser.add_argument("--digest-cache", type=Path, default=None,
+                        help="persistent digests of the physical mates "
+                             "(default: $IVANKA_PX_DIGEST_CACHE or ~/.cache/ivanka)")
+    parser.add_argument("--no-digest-cache", action="store_true")
     args = parser.parse_args()
+    global DIGEST_CACHE
+    DIGEST_CACHE = None if args.no_digest_cache else (args.digest_cache or default_digest_cache())
     identity = None
     if args.identity_preflight or args.identity_receipts:
         if not (args.identity_preflight and args.identity_receipts

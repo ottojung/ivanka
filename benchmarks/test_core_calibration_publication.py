@@ -38,7 +38,7 @@ class CoreCalibrationPublicationTests(unittest.TestCase):
 
     def test_registration_binds_campaign_plan_and_measured_image(self):
         with patch.object(rb.execution, "load_plan") as load, patch.object(
-                v, "_published_ivanka_images", return_value={"b" * 64}):
+                v, "_ivanka_image_published", return_value=True):
             request = self.register()
         self.assertEqual(load.call_args.args[-1], self.doc["explicit_case_list"])
         req = json.loads((self.root / "requests" / (request + ".json")).read_bytes())
@@ -63,16 +63,16 @@ class CoreCalibrationPublicationTests(unittest.TestCase):
                     {"calibration_plan_sha256": "d" * 64}, {"explicit_case_list": []}):
             self.campaign.write_bytes(v.encode({**self.doc, **bad}))
             with patch.object(rb.execution, "load_plan"), patch.object(
-                    v, "_published_ivanka_images", return_value={"b" * 64}), \
+                    v, "_ivanka_image_published", return_value=True), \
                     self.assertRaises(ValueError, msg=json.dumps(bad)):
                 self.register()
         self.campaign.write_bytes(v.encode(self.doc))
         with patch.object(rb.execution, "load_plan"), patch.object(
-                v, "_published_ivanka_images", return_value=set()), \
+                v, "_ivanka_image_published", return_value=False), \
                 self.assertRaisesRegex(ValueError, "no published measurement"):
             self.register()
         self.plan.write_text('{"changed":true}')
-        with patch.object(v, "_published_ivanka_images", return_value={"b" * 64}), \
+        with patch.object(v, "_ivanka_image_published", return_value=True), \
                 self.assertRaisesRegex(ValueError, "digest"):
             self.register()
         self.assertFalse((self.root / "requests").exists())
@@ -116,6 +116,67 @@ class CoreCalibrationPublicationTests(unittest.TestCase):
             row.write_text('{"changed":true}')
             with self.assertRaisesRegex(ValueError, "digest"):
                 v.core_calibration_versions({"preferred": False}, self.spec)
+
+
+    def test_host_interruption_is_left_pending_for_its_rerun(self):
+        hashes = {"reads/R1.fastq.gz": "d" * 64, "reads/R2.fastq.gz": "e" * 64}
+        folder = self.root / "result" / "fixture-s001-bg180"
+        folder.mkdir(parents=True)
+        (folder / "case.json").write_text("{}")
+        (folder / "terminal_evidence.json").write_text("{}")
+        record = {"tool": "ivanka", "source_commit": "a" * 40, "image": "b" * 64,
+                  "plan_sha256": self.plan_sha, "case": folder.name, "parent": "fixture-s001",
+                  "candidate_sha256": hashes, "status": "failed", "evidence_root": str(folder),
+                  "case_sha256": v.digest(b"{}"), "terminal_sha256": v.digest(b"{}")}
+        plan = {"candidate_root": str(self.root),
+                "cases": {folder.name: {"parent_id": "fixture-s001", "candidate_sha256": hashes}}}
+        for arm in ({"status": "failed", "error": "watchdog_failed", "exit_code": None},
+                    {"status": "failed", "error": "heartbeat_stale", "exit_code": None,
+                     "score": None},
+                    dict(KILLED)):
+            guard = ({"guard": {"status": "fail_closed"}} if arm["error"] == "heartbeat_stale"
+                     else {"guard": GUARD} if arm.get("exit_code") == 137 else {})
+            (folder / "case.json").write_text(json.dumps(guard))
+            record["case_sha256"] = v.digest((folder / "case.json").read_bytes())
+            with patch.object(rb, "collect", return_value={"records": [record]}), patch.object(
+                    rb.execution, "load_plan", return_value=plan), patch.object(
+                    rb.historical, "verify_row", return_value=arm), patch.object(
+                    v, "canonical", return_value={"fixture-s001": ("H001", "f" * 64, "fixture")}):
+                self.assertEqual(v.core_calibration_versions({"preferred": False}, self.spec), [])
+
+    def test_external_kill_needs_sigkill_and_a_clean_kernel_record(self):
+        self.assertTrue(v.external_kill(KILLED, GUARD))
+        self.assertTrue(v.infrastructure_interruption(KILLED, GUARD))
+        oom = dict(KILLED, kernel_accounting=dict(ACCOUNTING, cgroup={
+            "memory.events": EVENTS.replace("oom_kill 0", "oom_kill 1")}))
+        cases = [
+            (oom, GUARD), (dict(KILLED, exit_code=1), GUARD),
+            (dict(KILLED, error="memory_limit"), GUARD), (dict(KILLED, score=1.0), GUARD),
+            (dict(KILLED, kernel_accounting=dict(ACCOUNTING, status="partial")), GUARD),
+            (dict(KILLED, kernel_accounting={}), GUARD),
+            # The watchdog tears a container down at 4 GB or at the wall limit and the
+            # arm then shows a bare SIGKILL: near either limit the kill may be its own.
+            (dict(KILLED, peak_sampled_rss_bytes=2_500_000_000), GUARD),
+            (KILLED, dict(GUARD, peak_rss=3_900_000_000)),
+            (KILLED, dict(GUARD, deadline_utc=DIED + 60)), (KILLED, {}),
+            (dict(KILLED, teardown={}), GUARD),
+        ]
+        for arm, guard in cases:
+            self.assertFalse(v.external_kill(arm, guard), (arm, guard))
+            self.assertFalse(v.infrastructure_interruption(arm, guard), (arm, guard))
+
+
+EVENTS = "low 0\nhigh 0\nmax 0\noom 0\noom_kill 0\noom_group_kill 0"
+ACCOUNTING = {"status": "complete", "cgroup": {"memory.events": EVENTS},
+              "resource_profile": {"memory_bytes": 4_000_000_000}}
+DIED = 1798240796.0  # 2026-12-25T23:19:56Z
+# A container SIGKILLed from outside mid-run: no timing file, no OOM in its own
+# accounting, 453 MB in use, 40 minutes before its deadline.
+KILLED = {"status": "failed", "exit_code": 137, "score": None, "peak_sampled_rss_bytes": 453_079_040,
+          "error": "FileNotFoundError: [Errno 2] No such file or directory: '.../timing.json'",
+          "kernel_accounting": ACCOUNTING,
+          "teardown": {"absence_proof": {"checked_at_utc": "2026-12-25T23:19:56Z"}}}
+GUARD = {"status": "completed", "peak_rss": 453_079_040, "deadline_utc": DIED + 2361}
 
 
 if __name__ == "__main__":

@@ -15,6 +15,28 @@ class ProfileUnavailable(RuntimeError):
     """Resource setup failed before subprocess.Popen was called."""
 
 
+def _host_root(uid_map=Path("/proc/self/uid_map")):
+    """Whether this process's effective uid is root on the host.
+
+    Inside a user namespace (for example ``podman unshare``, which the
+    benchmark storage runner uses) uid 0 maps to the ordinary user who owns
+    the delegated cgroup; that is not host root and keeps delegation valid.
+    Anything unreadable or ambiguous counts as host root (fail closed).
+    """
+    euid = os.geteuid()
+    if euid != 0:
+        return False
+    try:
+        rows = [line.split() for line in uid_map.read_text().splitlines() if line.strip()]
+        for inside, outside, count in rows:
+            inside, outside, count = int(inside), int(outside), int(count)
+            if inside <= euid < inside + count:
+                return outside + (euid - inside) == 0
+    except (OSError, ValueError):
+        return True
+    return True
+
+
 class Attempt:
     def __init__(self, argv, *, profile=None):
         self.argv = list(argv)
@@ -46,7 +68,7 @@ class Attempt:
         if any(a == key or a.startswith(key + "=") for a in self.argv[start:]
                for key in ("--cgroup-parent", "--cgroups")):
             raise ValueError("existing cgroup configuration")
-        if (os.geteuid() == 0 or ROOT.stat().st_uid != os.geteuid()
+        if (_host_root() or ROOT.stat().st_uid != os.geteuid()
                 or not (ROOT / "ordinary").is_dir()):
             raise OSError("private cgroup delegation unavailable")
         if self.profile is not None:

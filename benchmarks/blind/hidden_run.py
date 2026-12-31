@@ -42,8 +42,10 @@ from benchmarks.expanded import p1_bounded_pilot_runner as runner
 from benchmarks.expanded.p1_full464_controller import PINS
 from benchmarks.expanded.p1_physical_score import completed_ram_origin
 from benchmarks.expanded.p1_sanctioned_retry import ASSEMBLER_FAILURES, SIGKILL_EXITS
+from benchmarks.fail_closed_guard import lease as guard_lease
 from benchmarks.fail_closed_guard import p1_harness
 from benchmarks.fail_closed_guard import stop as guard_stop
+from benchmarks.fail_closed_guard import teardown as guard_teardown
 from benchmarks.fail_closed_guard.errors import GuardExceeded
 from benchmarks.kernel_accounting import finish_spawn
 from benchmarks.kernel_accounting.public import values as kernel_values
@@ -141,9 +143,64 @@ class Guard:
         self.lock = self.root / "guard.lock"
         self.leases = self.root  # the watchdog supervises the leases in its own root
         self.alive = self.root / ".watchdog-alive.json"
+        self.controller = None
         self.process = None
 
+    def recover(self):
+        """Close the leases a stopped earlier run of this root left open.
+
+        The root is private and one run holds controller.lock for its whole
+        life, so a lease still active here belongs to a run that is gone (a
+        machine restart kills it mid-grant). Its grant is already counted as
+        interrupted (a harness fault). The same holds for a grant whose run
+        stopped on its own at a startup abort (for example identity_lost when
+        the container exited before the guard bound it): the guard records the
+        abort and leaves the lease active, unreleased, for its owner.
+
+        Each such lease is closed only with an exact-CID teardown proof: its
+        container is removed if it is still there and then proven absent by
+        inspect, and its owner STOP is retired through the guard's own audited
+        path. The CID comes from the lease itself or its pinned cidfile, or,
+        when the teardown already removed that file, from the guard's own
+        startup-abort record for this lease, owner and cidfile. A lease with
+        no CID from any of these stays open, and the watchdog then keeps the
+        run fail-closed.
+        """
+        table = guard_lease.events(self.root)
+        active = {key: event for key, event in guard_lease.latest(table).items()
+                  if event.get("state") not in guard_lease.CLOSED}
+        closed = []
+        for key, event in sorted(active.items()):
+            if event.get("mode") != "pilot":
+                continue
+            ident, owner = event.get("lease", key), guard_lease._owner_of(event)
+            cid = guard_lease._cid_for(event) or _aborted_cid(table, ident, owner, event)
+            if cid is None:
+                continue
+            proof = guard_teardown.stop_verified_cid(self.env, cid)
+            stop_path = self.root / (owner.removeprefix("hidden-") + ".STOP")
+            if guard_stop.is_armed(stop_path):
+                # An unbound lease (no CID in its journal entry) is matched by owner.
+                guard_stop.retire_stop(stop_path, proof, owner=owner, lease_root=self.root,
+                                       cid=cid, lease_id=ident if event.get("cid") else None)
+            else:
+                guard_lease.release(self.root, ident, owner=owner, cid=cid, proof=proof)
+            closed.append(ident)
+        return closed
+
     def __enter__(self):
+        self.controller = p1_harness.ExclusiveLock(self.root / "controller.lock")
+        try:
+            self.controller.__enter__()
+        except GuardExceeded as exc:
+            raise GuardExceeded("guard_root_in_use") from exc
+        try:
+            closed = self.recover()
+        except BaseException:
+            self.controller.__exit__()
+            raise
+        if closed:
+            print(json.dumps({"recovered_leases": closed}), flush=True)
         log = (self.root / "watchdog.log").open("ab")
         self.process = subprocess.Popen(
             [sys.executable, "-m", "benchmarks.fail_closed_guard.watchdog_cli",
@@ -165,6 +222,24 @@ class Guard:
         if self.process is not None and self.process.poll() is None:
             self.process.terminate()
             self.process.wait(timeout=30)
+        if self.controller is not None:
+            self.controller.__exit__()
+            self.controller = None
+
+
+def _aborted_cid(table, ident, owner, event):
+    """The CID of the guard's own last startup-abort record for this lease, if proven."""
+    found = None
+    for record in table:
+        if (record.get("event") == "startup_abort" and record.get("lease_id") == ident
+                and record.get("owner") == owner and record.get("cidfile") == event.get("cidfile")):
+            found = record
+    if found is None or found.get("teardown_result") != "proven":
+        return None
+    cid = found.get("cid")
+    if event.get("cid") is not None and cid != event.get("cid"):
+        return None
+    return cid if isinstance(cid, str) and guard_teardown.CID.fullmatch(cid) else None
 
 
 def run_grant(case_dir, dest, arm, image, timer, env, guard, hashes):
@@ -302,6 +377,9 @@ def main():
                         help="the open in-container timer (its pinned bytes)")
     parser.add_argument("--storage-conf", type=Path,
                         help="podman storage.conf holding the images (default: the pinned benchmark store)")
+    parser.add_argument("--engine-conf", type=Path,
+                        help="containers.conf override (CONTAINERS_CONF_OVERRIDE), e.g. the cgroupfs "
+                             "manager on a sandbox host whose delegated cgroup is a systemd scope")
     args = parser.parse_args()
     args.samples, args.out, args.timer = (p.resolve() for p in (args.samples, args.out, args.timer))
     if sha256(args.timer) != PINS["inside_container_timing.py"]:
@@ -314,6 +392,8 @@ def main():
     else:
         env = {k: v for k, v in os.environ.items() if not k.startswith("CONTAINERS_")}
         env["CONTAINERS_STORAGE_CONF"] = str(args.storage_conf.resolve())
+    if args.engine_conf is not None:
+        env["CONTAINERS_CONF_OVERRIDE"] = str(args.engine_conf.resolve())
     args.out.mkdir(parents=True, exist_ok=True)
     try:
         with Guard(args.out / ".guard", env) as guard:

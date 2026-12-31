@@ -115,6 +115,90 @@ def test_zero_contig_assembly_is_a_valid_empty_fasta(tmp_path, monkeypatch):
     assert output.read_text() == ""
 
 
+def test_content_multiset_accepts_reordered_and_rewrapped_contigs(tmp_path):
+    first, second = tmp_path / "first.fa", tmp_path / "second.fa"
+    first.write_text(">one\nACGT\n>two\nTTAA\n")
+    second.write_text(">two\nTT\nAA\n>one\nACGT\n")
+    assert first.read_bytes() != second.read_bytes()
+    assert adapter.contig_content_multiset(first) == ((4, "ACGT"), (4, "TTAA"))
+    assert adapter.same_contig_content(first, second)
+
+
+def test_content_multiset_rejects_a_genuine_sequence_change(tmp_path):
+    first, second = tmp_path / "first.fa", tmp_path / "second.fa"
+    first.write_text(">one\nACGT\n>two\nTTAA\n")
+    second.write_text(">one\nACGT\n>two\nTTAT\n")
+    assert not adapter.same_contig_content(first, second)
+
+
+def test_content_multiset_rejects_a_missing_duplicate(tmp_path):
+    first, second = tmp_path / "first.fa", tmp_path / "second.fa"
+    first.write_text(">a\nACGT\n>b\nACGT\n")
+    second.write_text(">a\nACGT\n")
+    assert not adapter.same_contig_content(first, second)
+
+
+def test_content_multiset_of_an_empty_assembly_is_empty(tmp_path):
+    empty = tmp_path / "empty.fa"
+    empty.write_text("")
+    assert adapter.contig_content_multiset(empty) == ()
+
+
+def test_content_multiset_rejects_sequence_before_a_header(tmp_path):
+    malformed = tmp_path / "malformed.fa"
+    malformed.write_text("ACGT\n>one\nACGT\n")
+    with pytest.raises(ValueError, match="before the first header"):
+        adapter.contig_content_multiset(malformed)
+
+
+def test_parallel_contig_reordering_keeps_content_identity(tmp_path, monkeypatch):
+    first, second = sample_reads(tmp_path)
+    raw, content = [], []
+    for text in (">one\nACGT\n>two\nTTAA\n", ">two\nTTAA\n>one\nACGT\n"):
+        monkeypatch.setattr(adapter.subprocess, "run",
+                            fake_minia([], content=text))
+        with WorkDir.using(tmp_path):
+            output = adapter.assemble(first, second, None)
+        raw.append(output.read_bytes())
+        content.append(adapter.contig_content_multiset(output))
+    # The next assemble() owns and clears the previous work directory, so
+    # both values are captured before it runs.
+    assert raw[0] != raw[1]
+    assert content[0] == content[1]
+
+
+def test_stable_assembly_accepts_reverse_complement_orientation(tmp_path):
+    # An assembler may emit either orientation of the same content.  The
+    # canonical k-mer multiset and the length multiset are unchanged while the
+    # contig text differs, exactly as a contig-level identity cannot see.
+    first, second = tmp_path / "first.fa", tmp_path / "second.fa"
+    first.write_text(">a\nACGTT\n")
+    second.write_text(">a\nAACGT\n")
+    assert not adapter.same_contig_content(first, second)
+    assert adapter.same_stable_assembly(first, second, k=3)
+
+
+def test_stable_assembly_rejects_a_changed_kmer(tmp_path):
+    first, second = tmp_path / "first.fa", tmp_path / "second.fa"
+    first.write_text(">a\nACGTACGT\n")
+    second.write_text(">a\nACGTACGA\n")
+    assert not adapter.same_stable_assembly(first, second, k=3)
+
+
+def test_stable_assembly_rejects_a_changed_length_multiset(tmp_path):
+    first, second = tmp_path / "first.fa", tmp_path / "second.fa"
+    first.write_text(">a\nACGTACGT\n")
+    second.write_text(">a\nACGTAC\n>b\nGT\n")
+    assert not adapter.same_stable_assembly(first, second, k=3)
+
+
+def test_stable_assembly_rejects_a_nonpositive_k(tmp_path):
+    contigs = tmp_path / "a.fa"
+    contigs.write_text(">a\nACGT\n")
+    with pytest.raises(ValueError, match="k must be positive"):
+        adapter.canonical_kmer_multiset(contigs, k=0)
+
+
 def test_missing_fasta_fails_closed(tmp_path, monkeypatch):
     first, second = sample_reads(tmp_path)
     monkeypatch.setattr(adapter.subprocess, "run",

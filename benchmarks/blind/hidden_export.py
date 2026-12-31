@@ -215,8 +215,8 @@ def provenance(run_dir, args):
     images = sorted({(arm.name, json.loads((arm / "case.json").read_text()).get("image"))
                      for sample in Path(run_dir).iterdir() if sample.is_dir()
                      for arm in sample.iterdir() if (arm / "case.json").is_file()})
-    commit = subprocess.check_output(["git", "rev-parse", "HEAD"], text=True,
-                                     cwd=Path(__file__).parent).strip()
+    commit = getattr(args, "source_commit", None) or subprocess.check_output(
+        ["git", "rev-parse", "HEAD"], text=True, cwd=Path(__file__).parent).strip()
     return {"source_commit": commit, "images": [{"arm": a, "image": i} for a, i in images],
             "aligner_sha256": args.aligner_sha256, "aligner_version": args.aligner_version,
             "exact_coverage_source_sha256": SOURCE_SHA256,
@@ -237,6 +237,8 @@ def main():
     parser.add_argument("--aligner", required=True)
     parser.add_argument("--aligner-sha256", required=True)
     parser.add_argument("--aligner-version", required=True)
+    parser.add_argument("--source-commit",
+                        help="the source commit, for a source tree without git (the sandbox bundle)")
     args = parser.parse_args()
     if (hashlib.sha256(Path(args.aligner).read_bytes()).hexdigest() != args.aligner_sha256
             or subprocess.check_output([args.aligner, "--version"], text=True).strip()

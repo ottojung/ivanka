@@ -297,6 +297,31 @@ class VersionPublicationTests(unittest.TestCase):
                 v.collect(root)
             self.assertEqual(calls,[1,0])
 
+    def test_unchanged_ready_file_is_not_rewritten(self):
+        with tempfile.TemporaryDirectory() as t:
+            root=Path(t).resolve()
+            spec=root/"spec.json"
+            spec.write_text(json.dumps({"schema":"ivanka.p1.selected-readback.v1","i":0}))
+            ident=v.register("selected",spec,v.digest(spec.read_bytes()),registry=root)
+            (root/"ready").mkdir()
+            target=root/"ready"/(ident+".json")
+            target.write_text("[]")
+            os.utime(target,(1,1))
+            writes=[]
+            real=v.run_storage.atomic_write
+            def counted(path,data,**kw):
+                writes.append(Path(path).name)
+                return real(path,data,**kw)
+            with patch.object(v,"selected_versions",return_value=[]), \
+                    patch.object(v.run_storage,"atomic_write",side_effect=counted):
+                v.collect(root)
+            self.assertNotIn(target.name,writes)
+            self.assertEqual(target.read_text(),"[]")
+            # Its age still moves, so the next sweep revisits it after the others.
+            self.assertGreater(target.stat().st_mtime,1)
+            status=json.loads((root/"collection-status.json").read_bytes())
+            self.assertEqual((status["requests"],status["verified"]),(1,1))
+
     def test_collection_status_records_failures_beside_ready_output(self):
         with tempfile.TemporaryDirectory() as t:
             root=Path(t).resolve()

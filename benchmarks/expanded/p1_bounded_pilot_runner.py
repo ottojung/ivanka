@@ -428,9 +428,9 @@ GUARD_WATCHDOG_RESAMPLE_AMENDMENT = "92215560abf324e07f9ed6d98f5de92a12efc0ae"
 REVIEWED_GUARD_DIGESTS = {
     "journal_append": ("fail_closed_guard/journal_append.py", "03289d4afe567bb9c74e2b31d73846b85eff05b1ade97beea5532cb4e64dd87e"),
     "watchdog_frontier": ("fail_closed_guard/watchdog_frontier.py", "e7f18b5b6c997a65671d7de61ef8b35f2dcf2e253c905ce6a250cb8632ab3476"),
-    "lease": ("fail_closed_guard/lease.py", "aa42f2295c21ec3eec5887fe8fe7b64933d59cc81ab5ff5eef9a0eea9bff3511"),
+    "lease": ("fail_closed_guard/lease.py", "3172a2c7bfae18f0f7744c827fe9b6999c1f3d11adc5e11ab9101dcca5f94d7f"),
     "watchdog": ("fail_closed_guard/watchdog.py",
-                     "24c3f6fddba3ca218df6b302d1a24f41868db176c44bc5cc37468dbe5588090a"),
+                     "dd7596a9ddd93fb5773f76119e6e75f4da176e3c4e8196b87348fe3f00d21c55"),
     "evidence_quarantine": ("fail_closed_guard/evidence_quarantine.py",
                             "6979dcd2715520317cee8521edd25362de76b8606e620252ce51f20a02f92c1f"),
     "build": ("fail_closed_guard/build.py",
@@ -440,7 +440,7 @@ REVIEWED_GUARD_DIGESTS = {
     "tree": ("fail_closed_guard/tree.py",
                      "877a6919312ad7d24e1342fc6292ea07b2e695f5eab1949ad8b434807eef4bfe"),
     "proc": ("fail_closed_guard/proc.py",
-                     "662697fee91d72b62eb569bb6cd3e358d91af3bd6a5c10a63ade5c47af703d43"),
+                     "320a25a55b75a3cfe65ecd52ef7a3151e35e88abedc37a4458bc2c86ece33a58"),
     "natural_exit": ("fail_closed_guard/natural_exit.py",
                      "9e7e4dda884896fa102e0d5af50d743780aa5617025698ea2574284b7af55daa"),
     "watch": ("fail_closed_guard/watch.py",
@@ -456,7 +456,7 @@ REVIEWED_GUARD_DIGESTS = {
     "p1_helper": ("fail_closed_guard/p1_helper.py",
                   "46e953741d484454f3e8c37406e499bf04d7a76e792bb9105b67c777ec59942b"),
     "p1_harness": ("fail_closed_guard/p1_harness.py",
-                   "b42b8882966196639cdaaa3a11afdcca37953e4f5f0bee531e0de403a4bc3e87"),
+                   "8a58d425b5b9d279b91a089224afe13c72b29e9568d39e0ea0de7690b6f04331"),
 }
 
 
@@ -465,7 +465,7 @@ REVIEWED_GUARD_DIGESTS = {
 PARALLEL_GUARD_HEAD = GUARD_PARALLEL_SPAWN_AMENDMENT
 PARALLEL_GUARD_DIGESTS = {
     'fail_closed_guard/stop.py': 'e39966b2d5b6d4b90d9cd899949550b9f796c4b2c1a4df80989324341506c652',
-    'fail_closed_guard/p1_harness.py': 'b42b8882966196639cdaaa3a11afdcca37953e4f5f0bee531e0de403a4bc3e87',
+    'fail_closed_guard/p1_harness.py': '8a58d425b5b9d279b91a089224afe13c72b29e9568d39e0ea0de7690b6f04331',
     'fail_closed_guard/teardown.py': 'ccead4431bec33bc0c83d509c4b0367e056c027cffbe5ad7bdfdb78fba842be7',
     'fail_closed_guard/resource_pool.py': '0861fc46cfaf87ab8c55d65f98c1d3caf91a1405eebc28010c5c9eb976733dbd',
     # Measured-admission split: the 4 GB per-arm cap, guard limit and every
@@ -475,7 +475,9 @@ PARALLEL_GUARD_DIGESTS = {
     'fail_closed_guard/parallel_p1_reservation.py': 'bcb34a0ad232be0a7b439f891bfa37508be18909036159b6383f41681716bcec',
     'fail_closed_guard/parallel_recovery.py': '8e2140cea2a90063be3ac0803e2ac049b19525f385b7b23aad0249725054ecb1',
     'kernel_accounting/profile.py': '690784c9766e43397b796e805b949f3d84c119de26da34a0ec9d9424f339e7b4',
-    'kernel_accounting/attempt.py': '281c7e2534763601f35b9e2fe34ca21ffb827cc699fc97c30c57ad139b30bfb3',
+    # Amendment (Dec 23 2026): a user-namespace root that maps to the
+    # ordinary cgroup owner (storage runner, podman unshare) is not host root.
+    'kernel_accounting/attempt.py': 'f065a5bd4e2019d5b21b6895d3a64b300acf4bba9b934ab65942628596056990',
 }
 
 
@@ -573,6 +575,15 @@ RELEASE_PORTABLE_SCHEMA = "ivanka.p1.release-portable-artifact-plan.v1"
 RELEASE_PORTABLE_PLAN_DIR = Path(__file__).with_name("release_portable_plans")
 PORTABLE_INTERP = "/lib64/ld-linux-x86-64.so.2"
 PORTABLE_NEEDED = ("libgcc_s.so.1", "libc.so.6", "ld-linux-x86-64.so.2")
+# A build whose code calls floating-point ln/exp (the report-only model,
+# src/model) also links glibc's own libm, which the base image's glibc ships.
+# The glibc symbol-version bound below applies to its symbols too.
+PORTABLE_NEEDED_WITH_LIBM = ("libgcc_s.so.1", "libm.so.6", "libc.so.6", "ld-linux-x86-64.so.2")
+
+
+def portable_needed(needed):
+    """Whether a DT_NEEDED list (in order) is one the base image satisfies."""
+    return tuple(needed) in (PORTABLE_NEEDED, PORTABLE_NEEDED_WITH_LIBM)
 PORTABLE_MAX_GLIBC_MINOR = 34
 
 
@@ -770,7 +781,7 @@ def verify_portable_binary(path, source_commit=None, *, plan=None):
         if digest == row["native_binary_sha256"]:
             raise ValueError("native artifact retained; no silent substitution")
         raise ValueError("binary interpreter is not portable")
-    if (info["needed"] != list(PORTABLE_NEEDED)
+    if (not portable_needed(info["needed"])
             or (info["glibc_minor_versions"]
                 and max(info["glibc_minor_versions"]) > PORTABLE_MAX_GLIBC_MINOR)):
         raise ValueError("binary symbol/NEEDED contract differs from base")
@@ -1482,7 +1493,7 @@ class CaseExecution:
         self.started = None
         self.log_handle = None
 
-    def spawn(self, cidfile, env, timeout=60, *, resource_profile=None):
+    def spawn(self, cidfile, env, timeout=120, *, resource_profile=None):
         self.log_path.parent.mkdir(parents=True, exist_ok=True)
         self.log_handle = self.log_path.open("wb")
         from benchmarks.kernel_accounting import measured_spawn
@@ -1614,7 +1625,7 @@ def run_case(*, case_id, role, case_dir, destination, image, commit, timer,
              limit=MEMORY_BYTES, wall_seconds=WALL_CAP_SECONDS,
              deadline_utc=None, snapshot=None, clock=None, sleep=None,
              audit=None, bind_container=None, stop_cid_fn=None,
-             spawn_timeout=60, physical=False, parallel_request=None, calibration_binding=None):
+             spawn_timeout=120, physical=False, parallel_request=None, calibration_binding=None):
     """Run one bounded case under the shared guard's real-heartbeat lifecycle."""
     case_dir = Path(case_dir)
     destination = Path(destination)
@@ -1880,10 +1891,12 @@ def prepare(args, *, image_inspect=None, image_manifest=None,
     if (retained_path is None) != (retained_sha is None):
         raise ValueError("retained integrated image record and digest required together")
     if retained_path is not None:
-        if (rival is not None or calibration is not None
+        # The same retained image may also run pinned calibration-plan
+        # (replacement) inputs; never as a frozen rival or with a receipt.
+        if (rival is not None
                 or getattr(args, "portable_postbuild_receipt", None) is not None
                 or getattr(args, "portable_postbuild_receipt_sha256", None) is not None):
-            raise ValueError("retained integrated images require original canonical candidate inputs")
+            raise ValueError("retained integrated images are candidates without a build receipt")
         from . import retained_integrated_image
         retained, portable_candidate = retained_integrated_image.load(
             retained_path, retained_sha, args.commit, args.image)

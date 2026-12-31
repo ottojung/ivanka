@@ -132,6 +132,93 @@ class FrozenCalibrationGrantTests(unittest.TestCase):
                                        sanctioned_retry=retry)
         self.assertEqual(retry.calls,0)
 
+    def retry_issue(self, retry, slot="retry"):
+        return c.issue_grant(self.manifest,slot=slot,case=self.case,
+                             out=self.root/slot,expires=time.time()+3600,
+                             require_novel=True,auth_root=self.root,
+                             sanctioned_retry=retry)
+
+    def test_a_sanctioned_retry_is_verified_before_the_global_slot_lock(self):
+        lock=self.root/"slot.lock"
+        test=self
+        class Retry:
+            calls=[]
+            def verify(self, match, bindings):
+                # Another launcher can take the lock meanwhile: the slow read
+                # of every publication readback must not hold it.
+                with open(lock,"a+") as f:
+                    import fcntl
+                    fcntl.flock(f,fcntl.LOCK_EX|fcntl.LOCK_NB)
+                    fcntl.flock(f,fcntl.LOCK_UN)
+                self.calls.append(match[0])
+                return {"schema":"proof","prior_grant_id":match[0],
+                        "expires_utc":time.time()+60}
+        first=self.issue("first")
+        retry=Retry()
+        record=json.loads(self.retry_issue(retry).read_text())
+        test.assertEqual(record["sanctioned_retry"]["prior_grant_id"],first.stem)
+        self.assertEqual(retry.calls,[first.stem])
+
+    def test_a_grant_for_another_case_meanwhile_keeps_the_early_proof(self):
+        test=self
+        class Retry:
+            calls=0
+            def verify(self, match, bindings):
+                self.calls+=1
+                if self.calls==1:
+                    test.issue("other-case",case="hcv_hiv_30pct-s006-bg180",novel=False)
+                return {"schema":"proof","prior_grant_id":match[0],
+                        "expires_utc":time.time()+60}
+        self.issue("first")
+        retry=Retry()
+        self.retry_issue(retry)
+        self.assertEqual(retry.calls,1)
+
+    def test_a_grant_for_the_same_arm_meanwhile_makes_the_retry_verify_again(self):
+        test=self
+        class Retry:
+            calls=0
+            def verify(self, match, bindings):
+                self.calls+=1
+                if self.calls==1:
+                    grant=json.loads(next((test.root/"parallel-grants").glob("*.json")).read_text())
+                    same=dict(grant,slot="same-arm")
+                    (test.root/"parallel-grants"/(hashlib.sha256(b"same-arm").hexdigest()+".json")).write_text(
+                        json.dumps(same))
+                    return {"schema":"proof","prior_grant_id":match[0],"expires_utc":time.time()+60}
+                raise c.PriorCalibrationGrant("prior frozen-rival calibration grant: two")
+        self.issue("first")
+        retry=Retry()
+        with self.assertRaises(c.PriorCalibrationGrant):
+            self.retry_issue(retry)
+
+    def test_an_early_proof_that_has_expired_is_verified_again(self):
+        class Retry:
+            calls=0
+            def now(self): return time.time()
+            def verify(self, match, bindings):
+                self.calls+=1
+                return {"schema":"proof","prior_grant_id":match[0],
+                        "expires_utc":time.time()-1 if self.calls==1 else time.time()+60}
+        self.issue("first")
+        retry=Retry()
+        record=json.loads(self.retry_issue(retry).read_text())
+        self.assertEqual(retry.calls,2)
+        self.assertGreater(record["sanctioned_retry"]["expires_utc"],time.time())
+
+    def test_an_early_refusal_is_raised_under_the_lock(self):
+        class Retry:
+            calls=0
+            def verify(self, match, bindings):
+                self.calls+=1
+                raise ValueError("sanctioned retry authorization expired")
+        self.issue("first")
+        retry=Retry()
+        with self.assertRaisesRegex(ValueError,"expired"):
+            self.retry_issue(retry)
+        self.assertEqual(retry.calls,2)
+        self.assertEqual(len(list((self.root/"parallel-grants").glob("*.json"))),1)
+
     def test_issue_grant_records_the_verified_retry_proof(self):
         class Retry:
             def verify(self, match, bindings):

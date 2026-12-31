@@ -1,0 +1,37 @@
+# Attestation overlay for the active PenguiN pilot image.
+#
+# This is not a native-tool rebuild. plass embeds its build path, so a native
+# rebuild cannot reproduce the attested penguin digest. The parent image is
+# therefore the only source of the tool, and this layer proves the inherited
+# bytes against the pinned adapter and source values before recording them as
+# image labels. The launcher always passes --pull=never and --network=none.
+ARG PARENT_IMAGE
+FROM ${PARENT_IMAGE}
+
+ARG MICALL_BASE_COMMIT
+ARG MICALL_SOURCE_COMMIT
+ARG TOOL_SOURCE_COMMIT
+ARG TOOL_BINARY_SHA256
+ARG ADAPTER_COMMANDS_SHA256
+ARG ADAPTER_DENOVO_SHA256
+ARG PARENT_IMAGE_SHA256
+ARG PARENT_IMAGE_RECEIPT_SHA256
+
+# The imported package is what a benchmark arm executes, so hash that tree,
+# not only the /opt/micall source copy left by the adapter recipe.
+RUN set -eu; \
+    test "$(sha256sum /usr/local/bin/penguin | cut -d' ' -f1)" = "$TOOL_BINARY_SHA256"; \
+    site="$(/opt/venv/bin/python -c 'import micall, pathlib; print(pathlib.Path(micall.__file__).parent)')"; \
+    test "$(sha256sum "$site/core/benchmark_assembler.py" | cut -d' ' -f1)" = "$ADAPTER_COMMANDS_SHA256"; \
+    test "$(sha256sum "$site/core/denovo.py" | cut -d' ' -f1)" = "$ADAPTER_DENOVO_SHA256"; \
+    /opt/venv/bin/python -c "import sys; data=open('/usr/local/bin/penguin','rb').read(); sys.exit(0 if b'$TOOL_SOURCE_COMMIT' in data else 1)"
+
+LABEL org.opencontainers.image.source="https://github.com/ottojung/MiCall"
+LABEL org.opencontainers.image.revision="$MICALL_SOURCE_COMMIT"
+LABEL org.ottojung.micall.frozen-upstream-master="$MICALL_BASE_COMMIT"
+LABEL org.ottojung.micall.assembler="penguin"
+LABEL org.ottojung.micall.integration-mode="single-assembler-frozen-clinical"
+LABEL org.ottojung.exploratory.parent-image="$PARENT_IMAGE_SHA256"
+LABEL org.ottojung.exploratory.parent-image-receipt-sha256="$PARENT_IMAGE_RECEIPT_SHA256"
+LABEL org.ottojung.exploratory.tool-source-commit="$TOOL_SOURCE_COMMIT"
+LABEL org.ottojung.exploratory.tool-binary-sha256="$TOOL_BINARY_SHA256"

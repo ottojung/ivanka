@@ -47,6 +47,16 @@ This package replaces bare-PID sampling/signalling with:
   same-owner STOP with identical bytes but a different file instance, is not
   auto-retired. Recovery writes a 0600 backup and one append-only audit. No
   second scheduler, no new gate, no live mutation.
+  Each reservation has a bounded lifetime (`arm --max-seconds`, default 6 h,
+  60 s..7 days; legacy records expire at `armed_at` + 6 h): an expired
+  reservation that never got an outcome (its producer died) is completed as
+  `failure`/`expired_without_outcome` and retired through the same checks.
+  A STOP whose bytes and current pointer match but whose dev/inode/ctime
+  changed because the folder was moved or copied is the same reservation
+  (audit marks `stop_identity_moved: true`), unless that nonce was already
+  retired. `scripts/core_parallel_campaign.py` calls `consume_all` before
+  every grant and while it waits, so a consumer always runs before
+  measurements; a refusal is only logged.
 - `disk.check_reserve()` — fail-closed independent filesystem reserve check.
 - `p1_harness.run_prospective()` — prospective P1 lifecycle: owner-bound STOP,
   durable lease + unique pinned cidfile, exclusive lock, watchdog

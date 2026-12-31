@@ -61,7 +61,7 @@ def check_artifact(path, digest):
             "development binary digest differs")
     elf = r.inspect_elf_portability(p)
     require(elf["interp"] == r.PORTABLE_INTERP and not elf["runpath"]
-            and elf["needed"] == list(r.PORTABLE_NEEDED)
+            and r.portable_needed(elf["needed"])
             and max(elf["glibc_minor_versions"], default=0) <= r.PORTABLE_MAX_GLIBC_MINOR,
             "development ELF not portable in frozen image")
     return p

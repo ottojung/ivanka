@@ -240,7 +240,7 @@ class Cache:
         require(path.resolve() == path and stat.S_ISREG(info.st_mode)
                 and info.st_uid == os.getuid() and not info.st_mode & 0o077,
                 "unsafe exact likelihood cache file")
-        doc = json.loads(path.read_bytes())
+        doc = json.loads(cache.read_entry(path))
         require(set(doc) == {"proof","proof_sha256"} and digest(doc["proof"]) == doc["proof_sha256"],
                 "exact likelihood cache digest differs")
         validate(doc["proof"],base,stage)
@@ -344,11 +344,46 @@ class PublicationReadback:
         from copy import deepcopy
         key=digest(self.binding_for(base,stage))
         if key not in self.observed:
-            self.observed[key]=self.store.get(base,stage)
+            proof=self.store.get(base,stage)
+            if proof is None and isinstance(self.store,Published):
+                # The local cache entry is gone (for example moved away by
+                # the disk janitor). Reuse the exact proof already published
+                # for this binding; it is validated below like any other.
+                proof=self.store.published.get(key)
+            self.observed[key]=proof
         proof=self.observed[key]
         if proof is not None:
             self.validate(proof,base,stage)
         return deepcopy(proof)
+
+
+class Published:
+    """A proof store that falls back to proofs already in the published report.
+
+    ``published`` maps a proof's ``binding_sha256`` to that published proof.
+    Every other attribute (such as a cache revision) is the wrapped store's.
+    """
+    def __init__(self, store, published):
+        self.store = store
+        self.published = published
+
+    def __getattr__(self, name):
+        return getattr(self.store, name)
+
+    def get(self, base, stage):
+        return self.store.get(base, stage)
+
+
+def published_proofs(report, key):
+    """Index one evidence slot's published proofs by their binding digest."""
+    found = {}
+    for run in report.get("runs", []):
+        for row in run.get("samples", []):
+            for stages in (row.get(key) or {}).values():
+                for proof in (stages or {}).values():
+                    if isinstance(proof, dict) and isinstance(proof.get("binding_sha256"), str):
+                        found.setdefault(proof["binding_sha256"], proof)
+    return found
 
 
 def apply(report, store):

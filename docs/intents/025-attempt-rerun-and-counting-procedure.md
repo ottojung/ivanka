@@ -35,7 +35,14 @@ extends this text.
      records do not show the assembler caused it. A container killed by
      SIGKILL (exit 137) whose own complete kernel accounting shows no
      out-of-memory kill is such a failure: something outside the assembler
-     stopped it.
+     stopped it. So is a run stopped at the wall-time limit whose own
+     complete kernel accounting shows the machine starved it: processor time
+     under a tenth of the limit, and the disk holding the run up (I/O
+     pressure "full") for over a quarter of the limit. Both must hold; the
+     rule is the same for Ivanka and every rival, and a run without complete
+     kernel accounting keeps its count (2026-12-29 "Adopt the rule", for
+     velvet H051: 113 s of processor time and 817 s held up by the disk under
+     a 2,398 s limit).
   4. **Evidence lost.** A measured outcome or assembler failure whose
      retained evidence no longer lets a required metric be computed (whole
      root purged, or a seal that does not pin the table a metric needs).
@@ -56,15 +63,27 @@ extends this text.
    classified the same way (2026-12-15 "Retry them", 2026-12-17 "Rerun
    them" for failed arms, 2026-12-18 "Count caps, rerun rest" and "Rerun
    them" for never-measured arms).
-4. **Evidence lost is reissued once.** An arm whose counted outcome lost its
-   evidence runs once more on the same terms; that run's outcome, success or
-   failure, replaces the old one whole (2026-12-17 "Rerun them", "Rerun the
-   12"). If that run ends in a harness fault, rule 3 applies to it.
+4. **Evidence lost is reissued once per loss.** An arm whose counted outcome
+   lost its evidence runs once more on the same terms; that run's outcome,
+   success or failure, replaces the old one whole (2026-12-17 "Rerun them",
+   "Rerun the 12"). If that run ends in a harness fault, rule 3 applies to
+   it. If that run's own outcome later loses its evidence too, that is a new
+   loss and the arm runs once more again, still within rule 5's bound
+   (2026-12-29 "Yes to both", for haploflow H181, whose rule-4 rerun's
+   folder was purged after it counted).
 5. **Bound.** An arm gets at most five grants in total. When the fifth ends
    in a harness fault, the arm has no counted outcome: P5 records it as
    `infrastructure_unavailable`, citing every grant, and the agent reports
-   it once. No number is filled in. (The P5 resolver gains this resolution
-   with the first arm that reaches the bound.)
+   it once. No number is filled in. Only that assembler is left out on that
+   sample: the other assemblers are still compared there, in P4 and every
+   other check, and the arm's earlier numbers, even of a measured outcome
+   whose evidence was lost, are not used. The same holds for Ivanka and every
+   rival, and a harness fault is never counted as the assembler's failure
+   (2026-12-29 "Only that assembler", for velvet H173: two successes whose
+   folders were purged, then three grants stopped at start by the run
+   guard). `UNAVAILABLE_ARMS` in `benchmarks/purged_reruns.py` pins each such
+   arm and every grant; `benchmarks/work_infrastructure_unavailable.py`
+   regenerates its P5 resolution.
 6. **Exact budgets stay fixed.** A metric with an exact computation budget is
    computed at the primary budget and, if refused there, retried once at the
    existing larger limit, keeping the refusal in the proof. If both refuse,
@@ -93,9 +112,15 @@ and is consistent with rule 3.
 this intent only through `ivanka.p1.sanctioned-rerun-procedure-025.v1`, which
 pins every matching grant and re-derives each prior grant's class from its
 own records: a kept root must hold an unsealed fail-closed row, a root
-stopped before its ledger, or a sealed failure showing no assembler cause
+stopped before its ledger, a controller error before the root was created
+(the campaign's pinned summary row, and no outcome in the case's home), or a
+sealed failure showing no assembler cause
 (not the 4 GB limit, the wall-time limit, a kernel OOM kill or a non-zero
-assembler exit). A gone root is a harness fault when the arm's counted
+assembler exit; a SIGKILL or a wall-time stop that the seal's own complete
+kernel accounting shows came from outside the assembler counts as no
+assembler cause). A gone root is a harness fault when the arm's counted
 outcome (after the pinned counting tables) is absent or a failure; a gone
-root behind a counted success is evidence lost, reissued once. It refuses a
+root behind a counted success is evidence lost, reissued once for each loss
+no earlier rerun answered (a rerun whose own kept root shows a harness fault
+answers nothing). It refuses a
 measured outcome, a proven assembler failure, and a sixth grant.

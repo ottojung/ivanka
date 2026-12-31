@@ -1,5 +1,6 @@
 """A released, never-bound claim is archived only on complete absence proof."""
 import json
+import os
 import tempfile
 import unittest
 from dataclasses import asdict
@@ -351,17 +352,109 @@ class ReleasedClaimRetirementTests(unittest.TestCase):
         kw = self.kw | dict(ident=ident, claim_sha=recovery.digest(claim))
         return ident, claim, stop, kw
 
+    def abort(self, ident, cid, proof=True, owner=None, cidfile=None):
+        """A startup abort that tore its exact CID down, as p1_harness writes it."""
+        teardown = {"cid": cid, "container_removed": True, "fresh_absence_check": True,
+                    "kernel_enforcement": False, "method": "exact_cid_inspect",
+                    "absence_proof": {"checked_at_utc": "2026-12-24T17:52:41Z",
+                                      "inspected_after": False, "inspected_before": True,
+                                      "observed_absent": True}}
+        event = {"schema": lease.SCHEMA, "event": "startup_abort", "lease_id": ident,
+                 "owner": owner or ident, "cid": cid, "lease_state": "active_unreleased",
+                 "cidfile": str(cidfile or self.root/("pilot-"+ident+".cid")),
+                 "reason": "watchdog_failed", "teardown_result": "proven"}
+        if proof:
+            event["teardown"] = teardown
+        lease.append(self.root, event)
+
+    def test_sweep_retires_claim_whose_startup_abort_proved_its_teardown(self):
+        """Regression (Dec 24 2026, cfa44e2a R026): the watchdog failed closed
+        during container start, the startup abort removed the exact CID with a
+        proof, and the lease stayed active. Exact recovery refused (never bound)
+        and the sweep refused retirement (a CID in the history), so every later
+        arm in the pool was refused."""
+        ident, claim, stop, kw = self.p1_lease()
+        self.abort(ident, "e"*64)
+        seen = []
+        def inspect(env, cid):
+            seen.append(cid)
+            return False
+        real = retirement.retire_unbound
+        retire = Mock(side_effect=lambda root, **k: real(root, **(self.kw | {
+            key: value for key, value in k.items() if key != "snapshot"} | dict(inspect=inspect))))
+        rows = sweep.sweep(self.root, graphroot=GRAPHROOT,
+                           storage_sha=recovery.digest(self.conf), snapshot=lambda: self.table,
+                           recover=Mock(side_effect=GuardExceeded("parallel_recovery_spawn_authorized")),
+                           retire=retire)
+        self.assertIn({"state": "retired", "lease": ident},
+                      [{"state": r["state"], "lease": r.get("lease")} for r in rows], rows)
+        self.assertFalse(claim.exists())
+        self.assertFalse(stop.exists())
+        self.assertIn("e"*64, seen)
+        closed = lease.latest(lease.events(self.root))[ident]
+        self.assertEqual(closed["state"], "reconciled")
+        self.assertEqual(closed["proof"]["startup_aborts"][0]["cid"], "e"*64)
+
+    def test_proven_abort_still_refuses_on_any_doubt(self):
+        ident, claim, stop, kw = self.p1_lease()
+        self.abort(ident, "e"*64)
+        def boom(env, cid):
+            raise RuntimeError("podman unavailable")
+        for name, inspect in (("present", lambda env, cid: True), ("unknown", boom)):
+            with self.subTest(name):
+                with self.assertRaises(GuardExceeded) as cm:
+                    retirement.retire_unbound(self.root, **(kw | dict(inspect=inspect)))
+                self.assertIn(cm.exception.reason, ("parallel_retirement_container_present",
+                                                    "parallel_retirement_scan_unavailable"))
+                self.assertTrue(claim.exists())
+                self.assertTrue(stop.exists())
+                self.assertEqual(lease.latest(lease.events(self.root))[ident]["state"], "active")
+
+    def test_abort_of_another_owner_or_cidfile_refuses(self):
+        for bad in (dict(owner="someone-else"), dict(cidfile="/elsewhere/x.cid")):
+            with self.subTest(bad=bad):
+                ident, claim, stop, kw = self.p1_lease()
+                self.abort(ident, "e"*64, **bad)
+                with self.assertRaises(GuardExceeded) as cm:
+                    retirement.retire_unbound(self.root, **(kw | dict(inspect=lambda env, cid: False)))
+                self.assertEqual(cm.exception.reason, "parallel_retirement_abort_identity")
+                self.assertTrue(claim.exists())
+                claim.unlink()
+                stop.unlink()
+
+    def test_sweep_refuses_abort_without_a_valid_teardown_proof(self):
+        ident, claim, stop, kw = self.p1_lease()
+        self.abort(ident, "e"*64, proof=False)
+        retire = Mock()
+        rows = sweep.sweep(self.root, graphroot=GRAPHROOT,
+                           storage_sha=recovery.digest(self.conf), snapshot=lambda: self.table,
+                           recover=Mock(side_effect=GuardExceeded("parallel_recovery_spawn_authorized")),
+                           retire=retire)
+        self.assertNotIn(ident, [c.kwargs["ident"] for c in retire.call_args_list])
+        self.assertTrue(claim.exists())
+        self.assertIn({"state": "refused", "claim": claim.name},
+                      [{"state": r["state"], "claim": r.get("claim")} for r in rows])
+
+    def test_proven_abort_next_to_a_bound_cid_refuses(self):
+        ident, claim, stop, kw = self.p1_lease()
+        self.abort(ident, "e"*64)
+        lease.append(self.root, {"schema": lease.SCHEMA, "event": "bind_failed",
+                                 "lease_id": ident, "owner": ident, "cid": "f"*64})
+        self.assertIsNone(retirement.aborted_cids(lease.events(self.root), ident))
+        self.assertFalse(sweep.aborted_with_proof(self.root, ident))
+        with self.assertRaises(GuardExceeded):
+            retirement.retire_unbound(self.root, **(kw | dict(inspect=lambda env, cid: False)))
+        self.assertTrue(claim.exists())
+
     def test_dead_arm_own_stop_is_archived_with_claim(self):
         # Regression (Dec 12 2026): a P1 arm aborted at startup with a proven
         # exact teardown left its lease active and its own STOP.<token>.
         # Retirement refused the armed STOP, stale-STOP retirement refused the
         # claim, and the watchdog failed closed for the whole pool.
         ident, claim, stop, kw = self.p1_lease()
-        lease.append(self.root, {"schema": lease.SCHEMA, "event": "startup_abort",
-                                 "lease_id": ident, "owner": ident, "cid": "c"*64,
-                                 "teardown_result": "proven"})
+        self.abort(ident, "c"*64)
         original = stop.read_bytes()
-        archive = retirement.retire_unbound(self.root, **kw)
+        archive = retirement.retire_unbound(self.root, **(kw | dict(inspect=lambda env, cid: False)))
         self.assertFalse(claim.exists())
         self.assertFalse(stop.exists())
         self.assertEqual((archive/stop.name).read_bytes(), original)
@@ -671,6 +764,21 @@ class ProcessReferenceScanTests(unittest.TestCase):
             self.assertEqual(retirement.process_references(
                 ["needle"], root=proc, exclude={10, 11}), [])
 
+    def test_zombie_with_unreadable_roster_is_skipped(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            proc = Path(tmp)
+            entry = proc/"13"
+            entry.mkdir()
+            (entry/"cmdline").write_bytes(b"")
+            (entry/"stat").write_text("13 (git) Z 12 13 13 0 -1 0")
+            (entry/"fd").symlink_to("/missing")
+            self.assertEqual(retirement.process_references(
+                ["needle"], root=proc, exclude=set()), [])
+            (entry/"stat").write_text("13 (git) S 12 13 13 0 -1 0")
+            with self.assertRaises(GuardExceeded):
+                retirement.process_references(["needle"], root=proc,
+                                              exclude=set())
+
     def test_unreadable_roster_fails_closed(self):
         with tempfile.TemporaryDirectory() as tmp:
             proc = Path(tmp)
@@ -681,3 +789,78 @@ class ProcessReferenceScanTests(unittest.TestCase):
             with self.assertRaises(GuardExceeded):
                 retirement.process_references(["needle"], root=proc,
                                               exclude=set())
+
+
+class StorageRunnerScanTests(unittest.TestCase):
+    """Inside the storage runner, host tasks refuse their fd roster."""
+
+    def make(self, proc, pid, uid_map, cmdline=b"host\0", state="S"):
+        entry = proc/str(pid)
+        entry.mkdir()
+        (entry/"cmdline").write_bytes(cmdline)
+        (entry/"stat").write_text(f"{pid} (x) {state} 1 {pid} {pid} 0 -1 0")
+        (entry/"uid_map").write_text(uid_map)
+        (entry/"fd").write_text("not a directory: the roster is refused")
+        return entry
+
+    def runner(self, proc):
+        (proc/"self").mkdir()
+        (proc/"self/uid_map").write_text("0 1001 1\n1 100000 65536\n")
+
+    def test_host_task_is_matched_by_command_line_only(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            proc = Path(tmp)
+            self.runner(proc)
+            self.make(proc, 24, "0 4294967295 4294967295\n")
+            self.assertEqual(retirement.process_references(["needle"], root=proc, exclude=set()), [])
+            self.make(proc, 25, "0 4294967295 4294967295\n", cmdline=b"cat\0needle.cid\0")
+            self.assertEqual(retirement.process_references(["needle"], root=proc, exclude=set()), [25])
+
+    def test_runner_task_with_refused_roster_still_fails_closed(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            proc = Path(tmp)
+            self.runner(proc)
+            self.make(proc, 30, "0 1001 1\n1 100000 65536\n")
+            with self.assertRaises(GuardExceeded):
+                retirement.process_references(["needle"], root=proc, exclude=set())
+
+    def test_other_namespace_or_unknown_map_fails_closed(self):
+        for own, theirs in (("0 0 4294967295\n", "0 4294967295 4294967295\n"),
+                            (None, "0 4294967295 4294967295\n"),
+                            ("0 1001 1\n", "0 2002 1\n"),
+                            ("0 1001 1\n", None)):
+            with self.subTest(own=own, theirs=theirs), tempfile.TemporaryDirectory() as tmp:
+                proc = Path(tmp)
+                if own is not None:
+                    (proc/"self").mkdir()
+                    (proc/"self/uid_map").write_text(own)
+                entry = self.make(proc, 40, theirs or "")
+                if theirs is None:
+                    (entry/"uid_map").unlink()
+                with self.assertRaises(GuardExceeded):
+                    retirement.process_references(["needle"], root=proc, exclude=set())
+
+    def test_listed_roster_with_refused_links_as_the_kernel_does(self):
+        """The kernel lists a host task's fd directory but refuses each readlink."""
+        with tempfile.TemporaryDirectory() as tmp:
+            proc = Path(tmp)
+            self.runner(proc)
+            host = self.make(proc, 24, "0 4294967295 4294967295\n")
+            (host/"fd").unlink()
+            (host/"fd").mkdir()
+            (host/"fd/3").symlink_to("/tmp/needle-claim")
+            inner = self.make(proc, 31, "0 1001 1\n1 100000 65536\n")
+            (inner/"fd").unlink()
+            (inner/"fd").mkdir()
+            (inner/"fd/4").symlink_to("/tmp/needle-claim")
+            real = os.readlink
+
+            def readlink(path):
+                if "/24/" in str(path):
+                    raise PermissionError(13, "Permission denied")
+                return real(path)
+            with patch.object(retirement.os, "readlink", readlink):
+                self.assertEqual(retirement.process_references(["needle"], root=proc, exclude=set()), [31])
+                (proc/"self/uid_map").write_text("")
+                with self.assertRaises(GuardExceeded):
+                    retirement.process_references(["needle"], root=proc, exclude=set())

@@ -68,7 +68,7 @@ RESERVE_BYTES = 0
 ADAPTER_BRANCHES = {
     "skesa": "bench/assembler-skesa-vector-retry-20261213",
     "idba-ud": "bench/assembler-idba-ud-frozen-8458f9e5",
-    "minia": "bench/assembler-minia-frozen-8458f9e5",
+    "minia": "bench/assembler-minia-content-multiset-zKKK-20261221",
     "ray": "bench/assembler-ray-frozen-8458f9e5",
     "unicycler": "bench/minimal-8458f9e5-unicycler-20261123",
     "tadpole": "bench/minimal-8458f9e5-tadpole-headers-20261124",

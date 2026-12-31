@@ -3,6 +3,7 @@ import hashlib
 import tempfile
 import unittest
 from pathlib import Path
+import unittest.mock
 from unittest.mock import patch
 
 from fail_closed_guard import lease, watchdog
@@ -152,3 +153,55 @@ class CopyReleaseTests(unittest.TestCase):
                 self.observe(lambda: {})
             self.assertEqual(cm.exception.reason, "inspection_unavailable")
             pending.assert_not_called()
+
+    def race(self, *, raised="identity_lost"):
+        """Bound at the first lease read; released before the ownership recheck."""
+        beat = {"pid": 42, "cid": None, "age_seconds": 0.1}
+
+        def verify(*_args, **_kwargs):
+            # The helper group finished and its controller released the lease
+            # just after check_once read it as bound_group.
+            self.release()
+            raise GuardExceeded(raised)
+
+        stop, cleanup = unittest.mock.Mock(), unittest.mock.Mock()
+        with patch.object(watchdog, "read_heartbeat", return_value=beat), \
+                patch.object(watchdog, "observe_controller", return_value={"pid": 42}), \
+                patch.object(watchdog, "verify_bound", side_effect=verify):
+            try:
+                return watchdog.check_once(
+                    self.root, self.ident, storage_conf=self.conf, graphroot=self.graph,
+                    snapshot=lambda: {}, stop=stop, group_cleanup=cleanup), stop, cleanup
+            finally:
+                stop.assert_not_called()
+                cleanup.assert_not_called()
+
+    def fail_closed_evidence(self):
+        return [e for e in watchdog.read_evidence_for_lease(self.root, self.ident)
+                if e.get("result") == "fail_closed"]
+
+    def test_release_between_bound_read_and_recheck_is_neutral(self):
+        event, _stop, _cleanup = self.race()
+        self.assertEqual(event["result"], "released")
+        self.assertEqual(event["reason"], "copy_lease_released_during_observation")
+        self.assertEqual(event["action"], "release_raced")
+        self.assertEqual(self.fail_closed_evidence(), [])
+        self.assertEqual(watchdog.read_evidence(self.root)[-1], event)
+        self.withdraw.assert_not_called()
+        self.advertise.assert_not_called()
+
+    def test_release_race_without_valid_proof_still_fails_closed(self):
+        self.proof["pre_exited"] = False
+        with self.assertRaises(GuardExceeded) as cm:
+            self.race()
+        self.assertEqual(cm.exception.reason, "identity_lost")
+        self.assertEqual(cm.exception.watchdog_result["action"], "release_raced")
+        [event] = self.fail_closed_evidence()
+        self.assertEqual(event["action"], "release_raced")
+        self.withdraw.assert_called_once()
+
+    def test_release_race_for_other_failure_still_fails_closed(self):
+        with self.assertRaises(GuardExceeded) as cm:
+            self.race(raised="inspection_unavailable")
+        self.assertEqual(cm.exception.reason, "inspection_unavailable")
+        self.assertEqual(len(self.fail_closed_evidence()), 1)

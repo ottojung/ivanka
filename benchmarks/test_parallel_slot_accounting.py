@@ -193,6 +193,11 @@ class AdmissionAccountingTests(unittest.TestCase):
             time.sleep(0.01)
         held = assert_slot_invariants(self, self.root)
         self.assertEqual(len(held["claims"]), BUDGET.core_slots)
+        # Release the slots only once every other thread has been refused:
+        # a thread still on its way in would otherwise take a freed slot.
+        while (len(refused) < 8 - BUDGET.core_slots
+               and not other and time.monotonic() < deadline):
+            time.sleep(0.01)
         hold.set()
         for worker in workers:
             worker.join(30)

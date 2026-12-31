@@ -21,6 +21,9 @@ pub(crate) type OverhangCache = RefCell<HashMap<Vec<u8>, Rc<ReadOverhangs>>>;
 pub(crate) struct SeedCounts {
     pub(crate) counts: FastMap<u64, u32>,
     pub(crate) floor: u32,
+    /// Sampled count of the k-mer at the 90th percentile of those kept: a
+    /// depth proxy, about 1.2 times the depth of a 30-fold sample.
+    pub(crate) typical: u32,
 }
 
 /// A seed k-mer normally needs this many sampled occurrences.
@@ -38,6 +41,7 @@ impl Default for SeedCounts {
         Self {
             counts: FastMap::default(),
             floor: SOLID,
+            typical: 0,
         }
     }
 }

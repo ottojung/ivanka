@@ -222,7 +222,9 @@ pairs, f6a9b22e):
 | the pick (three recombinants) | 9,660 + 10,478 + 10,148 | -31,596 | 20,557 | -52,248 |
 
 The emitted contig of the second strain is short (9,520 of 9,686 bases,
-0.944 of its 31-mers), so reads past its ends score as noise. Two
+0.944 of its 31-mers: it misses 544 of the strain's 31-mers, most of them
+in its first 900 bases, where it follows the other strain in places), so
+reads past its ends score as noise. Two
 recombinants that both reach full length explain those reads, and a read
 pair rarely spans variant sites on both sides of a switch, so the phase
 error costs little. The third recombinant costs only 2,099 to describe

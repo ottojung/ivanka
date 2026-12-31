@@ -99,7 +99,7 @@ from 2026-12-29 to 2026-12-31, in four shards, with the seven open-benchmark
 images: frozen MiCall 8458f9e5 with IVA, ABySS, Haploflow, MEGAHIT, SPAdes
 and Velvet, and the candidate 1efc0e23 (image `bbe1d6e6`, signed
 `v0.1.0-alpha.13`). They were scored with
-`python -m benchmarks.realistic.score_hidden` (main 2638712c): each arm's
+`python -m benchmarks.realistic.score_hidden` (commit 2638712c): each arm's
 final MAX consensus where any arm has one ("consensus", 79 cases), and
 otherwise each arm's own contigs as MiCall's de novo step kept them
 (`unstitched_contigs.csv`, "contigs", 154 cases). On 53 cases (2x301, where
@@ -128,7 +128,7 @@ Cases reconstructed, of the counted cases:
   seed floor (bf1ad4f) is already in this build.
 - **At 300x**, MiCall makes a consensus for every arm but it covers about
   0.82 of each truth for all of them, so none of those cases counts.
-- ABySS fails on 183 of 286 cases (its 4 GB cap and its exits), SPAdes on
+- ABySS ends as an assembler failure on 183 of 286 cases, SPAdes on
   96.
 
 So part 4's low-depth clause ("the candidate gives output wherever a rival

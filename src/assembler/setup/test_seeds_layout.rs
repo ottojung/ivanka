@@ -25,6 +25,12 @@ fn seed_selection_is_independent_of_map_layout() {
         narrow.keys().collect::<Vec<_>>(),
         wide.keys().collect::<Vec<_>>()
     );
-    let select = |counts| balanced_seed_candidates(&SeedCounts { counts, floor: 15 });
+    let select = |counts| {
+        balanced_seed_candidates(&SeedCounts {
+            counts,
+            floor: 15,
+            typical: 0,
+        })
+    };
     assert_eq!(select(narrow), select(wide));
 }

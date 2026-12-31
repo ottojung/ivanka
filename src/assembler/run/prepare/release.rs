@@ -4,7 +4,10 @@ use super::{Config, Reads};
 // has completed on these reads; release stale allocations before rescue.
 pub(super) fn release_completed_extension(reads: &mut Reads, audit: bool) {
     if !audit {
+        // The sample's depth stays: later stages decide by it.
+        let typical = reads.seed_counts.typical;
         reads.seed_counts = Default::default();
+        reads.seed_counts.typical = typical;
     }
     *reads.overhang_cache.get_mut() = Default::default();
 }

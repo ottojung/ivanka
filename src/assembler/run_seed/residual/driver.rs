@@ -34,7 +34,9 @@ pub(super) fn extend_with(
         if kept.is_empty() || kept.len() == current.seqs.len() {
             break;
         }
-        let next = Reads::from_indexed_seqs(kept);
+        let mut next = Reads::from_indexed_seqs(kept);
+        // Depth is the whole sample's: a residual is a deep mixture's minor strains.
+        next.seed_counts.typical = reads.seed_counts.typical;
         let (mut fresh, mut fresh_support) = (Vec::new(), Vec::new());
         assemble(&next, &mut fresh, &mut fresh_support)?;
         let added = novel(reads, contigs, support, fresh, fresh_support);

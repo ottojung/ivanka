@@ -20,7 +20,7 @@ pub(in super::super) fn collect(seqs: &[Vec<u8>], audit: bool, whole_sample: boo
         };
         if counts.values().any(|&n| n >= thin::FLOOR) {
             let floor = thin::FLOOR;
-            return SeedCounts { counts, floor };
+            return made(counts, floor);
         }
         let counts = if audit {
             counts
@@ -28,12 +28,9 @@ pub(in super::super) fn collect(seqs: &[Vec<u8>], audit: bool, whole_sample: boo
             solid::count(seqs, thin::LAST)
         };
         let floor = thin::LAST;
-        return SeedCounts { counts, floor };
+        return made(counts, floor);
     }
-    SeedCounts {
-        counts,
-        floor: SOLID,
-    }
+    made(counts, SOLID)
 }
 
 fn all(seqs: &[Vec<u8>]) -> FastMap<u64, u32> {
@@ -42,4 +39,20 @@ fn all(seqs: &[Vec<u8>]) -> FastMap<u64, u32> {
         count_sampled_seed_kmers(read, &mut counts);
     }
     counts
+}
+
+/// Counts kept at `floor`, with the 90th percentile of those reaching it
+/// (the audit keeps every count, and must see the same depth).
+fn made(counts: FastMap<u64, u32>, floor: u32) -> SeedCounts {
+    let mut values: Vec<u32> = counts.values().copied().filter(|&n| n >= floor).collect();
+    let at = values.len().saturating_sub(1) * 9 / 10;
+    let typical = match values.is_empty() {
+        true => 0,
+        false => *values.select_nth_unstable(at).1,
+    };
+    SeedCounts {
+        counts,
+        floor,
+        typical,
+    }
 }

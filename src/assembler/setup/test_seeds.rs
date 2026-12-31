@@ -9,7 +9,11 @@ fn seed_search_spreads_depth_buckets_deterministically() {
         counts.insert(i + 3000, 32);
     }
     counts.insert(7, 14);
-    let seeds = SeedCounts { counts, floor: 15 };
+    let seeds = SeedCounts {
+        counts,
+        floor: 15,
+        typical: 0,
+    };
     let selected = balanced_seed_candidates(&seeds);
     assert_eq!(selected.len(), 120);
     let early = selected
@@ -27,7 +31,11 @@ fn seed_search_spreads_depth_buckets_deterministically() {
 #[test]
 fn a_thin_sample_seeds_from_its_own_floor() {
     let counts = FastMap::from_iter([(1, 5), (2, 4), (3, 9)]);
-    let seeds = SeedCounts { counts, floor: 5 };
+    let seeds = SeedCounts {
+        counts,
+        floor: 5,
+        typical: 0,
+    };
     let mut keys = balanced_seed_candidates(&seeds)
         .into_iter()
         .map(|(k, _)| k)

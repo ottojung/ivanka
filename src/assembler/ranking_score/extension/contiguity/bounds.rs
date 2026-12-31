@@ -4,7 +4,9 @@ use std::collections::HashMap;
 
 fn dna(mut x: u64, len: usize) -> Vec<u8> {
     let mut next = || {
-        x = x.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407);
+        x = x
+            .wrapping_mul(6364136223846793005)
+            .wrapping_add(1442695040888963407);
         b"ACGT"[(x >> 33) as usize % 4]
     };
     (0..len).map(|_| next()).collect()
@@ -31,5 +33,7 @@ fn paths_sharing_exactly_90_percent_of_their_words_are_near_identical() {
 fn an_extension_of_exactly_one_percent_needs_no_new_reads() {
     let short = dna(11, 1000);
     let long = [short.as_slice(), &dna(13, 10)].concat();
-    assert!(super::super::evidence::supported_terminal_extension(&short, 10, &long, 10));
+    assert!(super::super::evidence::supported_terminal_extension(
+        &short, 10, &long, 10
+    ));
 }

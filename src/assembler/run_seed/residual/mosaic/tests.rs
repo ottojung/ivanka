@@ -40,6 +40,10 @@ fn a_shared_block_of_exactly_300_letters_needs_a_spanning_read() {
 fn a_read_ending_one_word_past_the_junction_spans_it() {
     let (kept, f) = fresh(300);
     // One word on each side of the junction at 300, and nothing more.
-    assert!(!reject(&reads(&f[300 - K..300 + K]), &[kept.clone()], &f));
+    assert!(!reject(
+        &reads(&f[300 - K..300 + K]),
+        std::slice::from_ref(&kept),
+        &f
+    ));
     assert!(reject(&reads(&f[300 - K..300 + K - 1]), &[kept], &f));
 }

@@ -117,7 +117,7 @@ seven arms:
    all of them).
 3. **Not measurable** when no arm has a consensus or a contig (53 cases):
    frozen MiCall's `merge-mates` step fails on 2x301 reads before any
-   assembler runs. These are not too hard; they are not measured.
+   assembler runs. These are not too hard; MiCall cannot measure them, so they are measured without its merge-mates step (below).
 
 So a case is called too hard only when no rival rebuilds it from its own
 contigs either. That leaves 30 too-hard cases, all at 5x and 13x. 203 cases
@@ -166,18 +166,35 @@ of the branch's 1,412 locked outputs and is being measured on
 maxloop/next (PR 1326). The sparse read index and the 5x seed floor limit
 thin samples too and are not changed yet.
 
-### Measuring the 2x301 cases
+### The 53 2x301 cases, measured without merge-mates (2026-12-31)
 
 Frozen MiCall trims the reads before `merge-mates` fails, and the trimmed
-reads (`scratch/trimmed1.fastq`, `trimmed2.fastq`) are in each grant
-folder. Every image's own de novo step (`micall/core/denovo.py`) takes two
-FASTQ files and writes the contigs, and it uses the merge-mates output only
-for the V3 amplicon seeds. So the 53 cases can be measured by running each
-image's de novo step on those trimmed reads, under the same limits and
-counters as `hidden_run`, and scoring the contigs as above. That needs a
-second arm command in `hidden_run` (de novo only) and about 53 x 7 runs,
-most of them short. It measures the assemblers, not MiCall, which is what
-these cases are for while MiCall is frozen.
+reads are in each grant folder (identical for all seven arms). Each rival
+image's own de novo step, `micall.core.denovo.denovo`, was run on them with
+an empty merged-contigs file (so no V3 amplicon seeds; only one case,
+hiv_v3-r301-d300-s000, would have had any), under the same 4 GB memory and
+time limits, with no network. On three measured 2x251 cases this gives
+byte-identical contigs to the normal run's for every rival. Ivanka's de novo
+step runs the Ivanka binary on the same trimmed reads with no options, so
+the native candidate binaries were run directly the same way (this
+reproduces the normal run's Ivanka contigs on every case at 30x and below).
+Scoring is the own-contigs rule above.
 
-The per-case results are in `realistic30/scores3.jsonl` on marceline-dev
-(synthetic cases only).
+51 of the 53 cases count (a rival rebuilds them); the two too-hard ones are
+HIV near-full-length at 5x.
+
+| Cases | Counted | Ivanka 1efc0e23 | Ivanka 8fd6512c | IVA | Haploflow | MEGAHIT | SPAdes | Velvet | ABySS |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| 2x301, de novo only | 51 | 42 | 46 | 20 | 47 | 49 | 44 | 3 | 10 |
+
+- 1efc0e23 misses 9: 1 of 1 at 5x, 3 of 3 at 13x, 4 of 6 at 30x and 1 of 22
+  at 100x. 8fd6512c (near-exact overlaps at thin ends, PR 1326) misses 5,
+  all at 30x or less, and loses none that 1efc0e23 rebuilds.
+- ABySS fails on 29 of the 53; no arm timed out or ran out of memory.
+
+These cases measure the assemblers, not MiCall: frozen MiCall itself still
+cannot process 2x301 reads. With them, 254 of the 286 cases count.
+
+The per-case results are in `realistic30/scores3.jsonl` and, for the 2x301
+cases, `ivanka-fast/denovo301/scores301.jsonl` and `ivanka-*.jsonl` on
+marceline-dev (synthetic cases only).

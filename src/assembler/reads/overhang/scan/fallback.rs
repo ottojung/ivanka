@@ -5,13 +5,14 @@ use super::{Overhang, Reads};
 /// Ends that already have that support keep exactly their former reads.
 const THIN_SUPPORT: usize = 4;
 
-/// Only in a sample whose typical seed k-mer is sampled fewer times than
-/// this. In a deeper sample an end with few exact reads is a minor
-/// strain's, and the near-exact reads there are the other strains': on
-/// December 31, 2026 they joined strains of two four-strain mixtures and a
-/// two-strain sample (typical counts 139 to 175). The thin samples the
-/// fallback rebuilds have typical counts up to 38.
-const SHALLOW: u32 = 100;
+/// Only in a sample whose typical seed k-mer is sampled fewer than three
+/// times the solid count (15). In a deeper sample an end with few exact
+/// reads is a minor strain's, and the near-exact reads there are the other
+/// strains': on December 31, 2026 they joined strains in mixtures of the
+/// synthetic cohorts (typical counts 51 to 175). The thin samples the
+/// fallback rebuilds have typical counts up to 38, the 117 replacement
+/// cases 49 and up.
+const SHALLOW: u32 = 45;
 
 impl Reads {
     // Returns overhangs from reads overlapping the right end of contig. No aligner or

@@ -33,4 +33,6 @@ pub(super) fn end_adjacent(
 }
 
 #[cfg(test)]
+mod bounds;
+#[cfg(test)]
 mod tests;

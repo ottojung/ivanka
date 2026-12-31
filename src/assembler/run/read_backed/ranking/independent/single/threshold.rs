@@ -20,6 +20,11 @@ fn possible_boundary(counts: [usize; 4], total: usize) -> bool {
         && (other + unknown) * 100 >= total * 15
 }
 
+/// Under two thirds of the pairs placed: the cycle may need repair.
+pub(super) fn repair_cycle(placed: usize, total: usize) -> bool {
+    placed * 3 < total * 2
+}
+
 pub(super) fn accepted(counts: [usize; 4], total: usize, membership: bool) -> bool {
     let assigned = counts[1] + counts[2];
     if counts.iter().sum::<usize>() != total || assigned * 3 < total * 2 || counts[3] * 100 > total

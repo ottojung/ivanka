@@ -228,6 +228,9 @@ pair rarely spans variant sites on both sides of a switch, so the phase
 error costs little. The third recombinant costs only 2,099 to describe
 given the other two and buys 2,029 more. The model is right about the
 pool it is given: no full-length, correctly phased contig of the second
-strain is in it. Step 3 needs either that contig in the pool or phase
+strain is in it. Of the 20 candidates, 17 are recombinants of the two
+strains (at most 0.90 of either strain's 31-mers, every 31-mer covered by
+two other candidates), so a rule that drops recombinants from the pool
+would leave almost nothing to pick from. Step 3 needs either that contig in the pool or phase
 evidence that outweighs end coverage before the pick can replace the
 emitted set; until then the pick stays report-only.

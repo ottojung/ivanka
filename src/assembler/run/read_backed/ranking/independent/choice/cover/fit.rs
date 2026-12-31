@@ -35,3 +35,7 @@ impl Fit {
             && self.lost_primary * 100 <= total * 2
     }
 }
+
+#[cfg(test)]
+#[path = "fit_tests.rs"]
+mod tests;

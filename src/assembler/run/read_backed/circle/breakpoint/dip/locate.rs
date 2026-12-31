@@ -29,7 +29,7 @@ pub(crate) fn locate(sequence: &[u8], overlap: usize, reads: &Reads) -> Option<u
     Some(cut)
 }
 
-fn repeat_dip(sequence: &[u8], cut: usize) -> bool {
+pub(super) fn repeat_dip(sequence: &[u8], cut: usize) -> bool {
     let index = Index::new(sequence);
     let start = cut.min(sequence.len());
     let end = (start + REPEAT_WINDOW).min(sequence.len());

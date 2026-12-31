@@ -1,5 +1,7 @@
 //! Conservative reopening of a long, imperfectly redundant extension.
 use super::{breakpoint, seam, support, Reads, K};
+#[cfg(test)]
+mod bounds;
 mod period;
 mod rotation;
 #[cfg(test)]

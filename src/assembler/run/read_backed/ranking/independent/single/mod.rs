@@ -44,9 +44,12 @@ fn supplement(
         return None;
     }
     let counts = classify::classify(sequence, &contigs[i], reads, masks.len(), placed, exact, i);
-    let repair_cycle = placed * 3 < masks.len() * 2;
+    let repair_cycle = threshold::repair_cycle(placed, masks.len());
     threshold::accepted(counts, masks.len(), repair_cycle).then_some(Selected {
         index: i,
         repair_cycle,
     })
 }
+
+#[cfg(test)]
+mod tests;

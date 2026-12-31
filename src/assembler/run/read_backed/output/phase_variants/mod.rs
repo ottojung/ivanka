@@ -1,4 +1,6 @@
 mod gate;
+#[cfg(test)]
+mod gate_bounds;
 #[cfg(feature = "haplotype-cluster-experiment")]
 mod haplotype;
 mod near_copy;

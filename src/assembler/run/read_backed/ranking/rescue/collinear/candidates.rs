@@ -10,7 +10,7 @@ fn shape(base: usize, a: usize, b: usize) -> bool {
 pub(super) fn pairs(seqs: &[Vec<u8>], eligible: &[bool], masks: &[u16]) -> Vec<Candidate> {
     let total = masks.len();
     let placed = masks.iter().filter(|&&m| m != 0).count();
-    if placed * 2 < total || total == 0 || !masks.iter().any(|m| m & 1 != 0) {
+    if !super::limits::worth_pairing(masks, placed) {
         return Vec::new();
     }
     let mut hist = BTreeMap::new();

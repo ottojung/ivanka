@@ -38,7 +38,7 @@ pub(super) fn cyclic(sequence: &[u8]) -> bool {
 
 /// Reopen a repeated closed path where original reads reject one adjacency.
 pub(super) fn repair(sequence: &[u8], depth: &[u32], reads: &Reads) -> Option<(Vec<u8>, Vec<u32>)> {
-    if sequence.len() < 2 * MAX_OVERLAP + 2500
+    if support::too_short(sequence.len())
         || depth.len() != sequence.len() - K + 1
         || reads.max_read_len < support::SPAN
     {

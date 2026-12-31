@@ -1,6 +1,5 @@
 //! Experiment: corroborate a long, repeated primary with complete mate placements.
 use super::{evidence, Reads, Statistics, K};
-use std::collections::HashSet;
 #[path = "primary_choice.rs"]
 mod choice;
 mod contained;
@@ -8,12 +7,10 @@ mod contained;
 use choice::choose;
 mod decision;
 mod discordant;
-
-fn repeated(seq: &[u8]) -> bool {
-    let windows = seq.len().saturating_sub(K - 1);
-    let unique = seq.windows(K).collect::<HashSet<_>>().len();
-    windows > 0 && (windows - unique) * 100 >= windows * 2
-}
+mod limits;
+mod scope;
+#[cfg(test)]
+use limits::repeated;
 
 pub(in super::super::super) fn prefer(
     contigs: &[Vec<u8>],
@@ -21,20 +18,16 @@ pub(in super::super::super) fn prefer(
     stats: &Statistics,
     primary: usize,
 ) -> usize {
-    if contigs.len() < 2 || contigs.len() > 16 || contigs[primary].len() < 2500 {
+    if !scope::considered(contigs.len(), contigs[primary].len()) {
         return primary;
     }
     let length = contigs[primary].len();
     let eligible: Vec<_> = contigs
         .iter()
         .enumerate()
-        .map(|(i, seq)| {
-            i == primary
-                || (seq.len() * 5 >= length * 4
-                    && stats.coverage[i] * 100 >= (seq.len() - K + 1) * 95)
-        })
+        .map(|(i, seq)| i == primary || limits::eligible(seq.len(), length, stats.coverage[i]))
         .collect();
-    if repeated(&contigs[primary]) && eligible.iter().filter(|&&e| e).count() > 1 {
+    if limits::repeated(&contigs[primary]) && eligible.iter().filter(|&&e| e).count() > 1 {
         let masks = evidence::masks(contigs, reads, &eligible, None);
         let best = decision::select(contigs, &masks, &eligible, primary);
         if best != primary {

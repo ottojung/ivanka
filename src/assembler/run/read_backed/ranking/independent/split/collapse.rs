@@ -17,6 +17,8 @@ use super::{Entry, Reads};
 use depth::Profile;
 pub(in super::super::super) use emit::collapsed;
 
+#[cfg(test)]
+mod bounds;
 mod depth;
 mod emit;
 #[cfg(test)]

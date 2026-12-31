@@ -28,3 +28,19 @@ fn only_distinct_agreeing_pair_witnesses_extend_intact_reopened_path() {
     assert!(evidence::next(&seq, &library(&seq, &tail, 1)).is_none());
     assert!(evidence::next(&seq, &library(&seq, &tail, 2)).is_none());
 }
+
+#[test]
+fn the_end_anchor_is_64_letters() {
+    // The last 63 letters also occur at 20, the last 64 only once.
+    let mut seq = path(713, 200);
+    let end = seq[137..].to_vec();
+    seq[20..83].copy_from_slice(&end);
+    seq[19] = if seq[136] == b'A' { b'C' } else { b'A' };
+    let tail = path(918, 16);
+    assert_eq!(
+        evidence::next(&seq, &library(&seq, &tail, 0))
+            .unwrap()
+            .as_slice(),
+        tail
+    );
+}

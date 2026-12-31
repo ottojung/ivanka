@@ -296,3 +296,42 @@ two other candidates), so a rule that drops recombinants from the pool
 would leave almost nothing to pick from. Step 3 needs either that contig in the pool or phase
 evidence that outweighs end coverage before the pick can replace the
 emitted set; until then the pick stays report-only.
+
+## A first trial of step 3: Ivanka writes the pick (December 31, 2026)
+
+A local build of f6a9b22e (never pushed) replaced the standard path's
+output with the model's pick and ran on the screens used for candidates:
+MiCall's own inputs for the 117 replacement cases and the 347 original
+synthetic cases, and the 198 captured physical inputs.
+
+| screen | f6a9b22e as built | with the pick | cases worse |
+|---|---|---|---|
+| 117 replacement cases, mean score | 0.9963 | 0.9978 | 1 |
+| 347 original cases, mean score | 0.9985 | 0.9987 | 2 |
+
+On synthetic samples the pick helps: complex_mixture-s007-bg180 goes from
+0.977 to 1.000, minority_30pct-s001 from 0.938 to 0.999. The losses are
+complex_mixture-s013 (0.999 to 0.970, a strain dropped) and the
+recombinants of equal_strains-s014 described above. The thin samples of
+the realistic cohort come out as before (68 of 68 kept, 14 of 22
+rescued).
+
+The physical samples rule it out as it stands. 59 of the 198 outputs
+change, and 36 of those gain contigs: the changed rows go from 81
+contigs and 258 kb to 201 contigs and 427 kb, and their run time from
+820 to 1,175 CPU seconds. In the worst rows one contig becomes eight
+(4.2 kb to 24 kb). The extra contigs are near-copies of the emitted one,
+82 to 94% of their 31-mers shared with another contig: the patient's own
+virus population. A single contig explains those reads with many
+mismatches, so each near-copy pays for itself many times over: on one
+row the eight-contig set scores 52,000 nats better on 1,893 pairs. The
+search also takes time on these rows (median 1.1 s, slowest 62 s).
+
+So the model needs two things before it can choose on the standard path:
+
+- **Diversity inside a contig.** MiCall reports a consensus with mixed
+  positions; it does not want one contig per variant. The model has to
+  let one contig carry the variant positions of a swarm, so that only
+  strains whose variants are linked over read pairs (the synthetic
+  mixtures) earn a second contig.
+- **A faster search** on pools of about 20 candidates.

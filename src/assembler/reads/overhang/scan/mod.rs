@@ -23,6 +23,7 @@ impl Reads {
         let mut used = vec![0u64; read_count.div_ceil(64)];
         let mut ext = Vec::new();
         let mut previous = None;
+        let thin = self.seed_counts.thin();
         for q in start..=contig.len() - K {
             let key = rolling_query(contig, q, previous);
             previous = key;
@@ -42,7 +43,7 @@ impl Reads {
                 }
                 let read = &self.seqs[hit.read as usize];
                 let Some(extension) =
-                    match_hit::matching_suffix(contig, read, q, hit.pos as usize, tolerant)
+                    match_hit::matching_suffix(contig, read, q, hit.pos as usize, tolerant, thin)
                 else {
                     continue;
                 };

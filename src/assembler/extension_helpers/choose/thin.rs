@@ -10,7 +10,11 @@
 /// - at least `min_cov` reads reach the column and the leading base has
 ///   strictly more of them than any other. Only that base is taken: the
 ///   next round collects the overlaps again (near-exact when fewer than
-///   four are exact), so reads carrying the other base count again past it.
+///   four are exact), so reads carrying the other base count again past it;
+/// - fewer than `min_cov` reads reach the column, but at least two carry the
+///   leading base and it has at least twice the reads of any other: a 2 to 1
+///   split of three reads is a read error, not a second strain. As above,
+///   only that base is taken.
 ///
 /// Only the ordinary walks (`min_ratio` 1) may be thin; the 2:1 majority
 /// that caller-supplied seeds keep is unchanged (see `probe::scan`).
@@ -31,5 +35,7 @@ pub(super) fn column(
         return Some(false);
     }
     let reach: usize = counts.iter().sum();
-    (reach >= min_cov && sorted[0] > sorted[1]).then_some(true)
+    let plurality = reach >= min_cov && sorted[0] > sorted[1];
+    let majority = sorted[0] >= 2 && sorted[0] >= 2 * sorted[1];
+    (plurality || majority).then_some(true)
 }

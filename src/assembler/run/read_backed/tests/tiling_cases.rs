@@ -39,3 +39,14 @@ fn dense_but_disconnected_regions_are_still_tiled() {
     depths[2600..2770].fill(0);
     assert_eq!(tiling::partition(">sample", &sequence, &depths).len(), 3);
 }
+
+#[test]
+fn tiling_is_withheld_only_without_a_100_nt_stretch_under_depth_3() {
+    // Exactly 95% of the bases at depth 3 or more, the rest scattered.
+    let depth: Vec<u32> = (0..2000).map(|i| if i % 20 == 0 { 0 } else { 3 }).collect();
+    assert!(tiling::uniformly_supported(&depth));
+    // A stretch of exactly 100 bases at depth 2 is a gap.
+    let mut gap = vec![3; 1900];
+    gap.extend([2; 100]);
+    assert!(!tiling::uniformly_supported(&gap));
+}

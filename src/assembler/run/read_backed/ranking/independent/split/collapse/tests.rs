@@ -50,3 +50,9 @@ fn sparse_or_one_sided_evidence_is_not_a_junction() {
     lopsided.extend(vec![(3100, 3400); 400]);
     assert_eq!(point(&lopsided, 6000), None);
 }
+
+#[test]
+fn a_pair_spanning_exactly_two_margins_adds_depth_at_its_middle() {
+    let profile = super::Profile::new(&[(0, 2 * super::MARGIN)], 200);
+    assert_eq!(profile.depth[super::MARGIN], 1);
+}

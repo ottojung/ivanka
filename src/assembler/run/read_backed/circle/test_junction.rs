@@ -20,3 +20,13 @@ fn one_long_unsupported_junction_has_a_bounded_cut() {
         None
     );
 }
+
+#[test]
+fn a_core_of_exactly_two_read_windows_is_checked_and_only_seam_windows_count() {
+    let span = super::support::SPAN;
+    let core: Vec<u8> = (0..2 * span).map(|i| b"ACGT"[i * 7 % 4]).collect();
+    assert!(super::seam::supported(&core, |_| true));
+    // The window wholly inside the core's last bases does not cross the seam.
+    let tail = core[core.len() - span..].to_vec();
+    assert!(super::seam::supported(&core, |w| w != tail.as_slice()));
+}

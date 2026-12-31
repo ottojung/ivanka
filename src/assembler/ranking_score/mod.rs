@@ -14,6 +14,8 @@ pub(super) use snv::supported_snv_alternative;
 #[cfg(test)]
 mod tests;
 #[cfg(test)]
+mod tests_bounds;
+#[cfg(test)]
 mod tests_extension;
 #[cfg(test)]
 mod tests_mosaic;

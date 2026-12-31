@@ -2,7 +2,7 @@ use super::extension::preferred;
 use super::order;
 use std::collections::HashSet;
 
-fn span_favorites(
+pub(super) fn span_favorites(
     candidates: &[(usize, (Vec<u8>, usize))],
     n: usize,
     protected: usize,

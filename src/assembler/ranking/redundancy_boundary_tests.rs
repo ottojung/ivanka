@@ -40,3 +40,13 @@ fn short_fragment_shadow_requires_one_contig_unless_substantially_repeated() {
 fn no_valid_windows_do_not_imply_shared_windows() {
     assert_eq!(overlap(b"NNNN", &[]), (0, 0, false, false));
 }
+
+#[test]
+fn exactly_five_percent_repeated_words_count_the_union() {
+    // 2 x 2,508 nt and a 294-nt repeat of the first: 264 of 5,280 words (5%) repeat.
+    let (a, b) = (dna(871, 2508), dna(493, 2508));
+    let seq = [a.as_slice(), b.as_slice(), &a[..294]].concat();
+    let (valid, shared, _, _) = overlap(&seq, &[a, b]);
+    // Every word but the 60 across the two joins lies in a or b.
+    assert_eq!((valid, shared), (5280, 5220));
+}

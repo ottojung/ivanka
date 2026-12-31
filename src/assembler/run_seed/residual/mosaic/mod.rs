@@ -62,3 +62,6 @@ pub(super) fn reject(reads: &Reads, contigs: &[Vec<u8>], fresh: &[u8]) -> bool {
     }
     false
 }
+
+#[cfg(test)]
+mod tests;

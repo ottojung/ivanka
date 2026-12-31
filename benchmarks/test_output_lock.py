@@ -62,9 +62,9 @@ class TargetedCaseTest(unittest.TestCase):
             self.assertEqual(written, str(corpus / "targeted-seeds6x" / "seeds.fasta"))
 
     def test_locked_case_names_are_unique_across_rounds(self):
-        from benchmarks.output_lock import targeted_b, targeted_c, targeted_d, targeted_e, targeted_f
+        from benchmarks.output_lock import targeted_b, targeted_c, targeted_d, targeted_e, targeted_f, targeted_g
         names = list(targeted.CASES)
-        for module in (targeted_b, targeted_c, targeted_d, targeted_e, targeted_f):
+        for module in (targeted_b, targeted_c, targeted_d, targeted_e, targeted_f, targeted_g):
             self.assertTrue(set(module.LOCKED) <= set(module.CASES))
             names += module.LOCKED
         self.assertEqual(len(names), len(set(names)))

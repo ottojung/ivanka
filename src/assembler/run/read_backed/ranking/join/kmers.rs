@@ -1,15 +1,18 @@
 use super::{rc, K};
 use std::collections::{HashMap, HashSet};
 
+/// Each 31-mer's position in one strand, or `None` when it occurs twice.
+type Index = HashMap<Vec<u8>, Option<usize>>;
+
 /// Unique 31-mer positions of one candidate in both orientations.
 pub(super) struct Kmers {
-    pub(super) strands: [(Vec<u8>, HashMap<Vec<u8>, Option<usize>>); 2],
+    pub(super) strands: [(Vec<u8>, Index); 2],
 }
 
 impl Kmers {
     pub(super) fn new(seq: &[u8]) -> Self {
         let index = |s: &[u8]| {
-            let mut map: HashMap<Vec<u8>, Option<usize>> = HashMap::new();
+            let mut map: Index = HashMap::new();
             for (i, w) in s.windows(K).enumerate() {
                 map.entry(w.to_vec())
                     .and_modify(|v| *v = None)

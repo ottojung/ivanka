@@ -26,6 +26,13 @@ pub(crate) struct SeedCounts {
 /// A seed k-mer normally needs this many sampled occurrences.
 pub(crate) const SOLID: u32 = 15;
 
+impl SeedCounts {
+    /// A whole sample too thin for any SOLID k-mer, whose floor was lowered.
+    pub(crate) fn thin(&self) -> bool {
+        self.floor < SOLID
+    }
+}
+
 impl Default for SeedCounts {
     fn default() -> Self {
         Self {

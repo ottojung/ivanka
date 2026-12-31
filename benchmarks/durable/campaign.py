@@ -16,8 +16,13 @@ scripts did, with these differences:
   (intent 025: a harness fault, not a measurement).  A store kept because it
   already holds a freshly built candidate is registered as the only copy.
 * An attempt's own folder is on the fast disk when there is room above the
-  janitor's limit, and is copied to the storage root before anything reads it;
-  otherwise it is on the storage root.
+  reserve (``fast_reserve_gb``, else the janitor's limit) for every lane's
+  attempt at once; it is registered with Janise while the run lasts, and is
+  copied to the storage root under a temporary name, checked and renamed into
+  place before anything reads it; otherwise it is on the storage root.  The
+  storage root is a USB hard disk: four lanes running MiCall there at once
+  kept it busy all the time and pushed runs to the wall-time limit
+  (December 31, 2026), so runs work on the fast disk whenever it has room.
 * Low space never stops it: when the storage root is short, it waits.  A
   restart resumes from the folders on the storage root: a row with a
   ``.done`` marker is never run again.
@@ -148,8 +153,17 @@ STORE_RETRY_SECONDS = 1800
 STORE_FAILED = {}
 
 def fast_room_gb(spec, need_gb):
-    """Space left on the fast disk above the janitor's own limit after using need_gb."""
-    return free_gb(spec["host_root"]) - need_gb - spec.get("janitor_limit_gb", 70)
+    """Space left on the fast disk above the reserve after using need_gb.
+
+    The reserve is ``fast_reserve_gb`` when the spec gives it (never under the
+    benchmarks' own ``min_free_gb``), else the janitor's limit
+    (``janitor_limit_gb``, 70 GB). A live attempt folder is registered with
+    Janise, so a reserve under the janitor's limit does not leave it to be moved."""
+    reserve = spec.get("fast_reserve_gb")
+    if reserve is None:
+        reserve = spec.get("janitor_limit_gb", 70)
+    reserve = max(reserve, spec.get("min_free_gb", 5))
+    return free_gb(spec["host_root"]) - need_gb - reserve
 
 
 EXPORT = """
@@ -460,6 +474,91 @@ def taken(path):
     return not path.is_dir() or (path / "JANISE_NOTISE.md").exists()
 
 
+def sizes(root):
+    """Every entry under ``root`` (relative path, type, size of a regular file).
+
+    Listed inside ``podman unshare``, since a run's files may belong to sub-uids."""
+    r = subprocess.run(["podman", "unshare", "find", str(root), "-mindepth", "1",
+                        "-printf", "%P\t%y\t%s\n"], capture_output=True, text=True)
+    if r.returncode != 0:
+        raise RuntimeError("could not list %s: %s" % (root, r.stderr[-300:]))
+    rows = [line.split("\t") for line in r.stdout.splitlines()]
+    return sorted((name, kind, size if kind == "f" else "") for name, kind, size in rows)
+
+
+def keep(spec, out_fast, out_real, rel):
+    """Copy a finished attempt from the fast disk to the storage root.
+
+    The copy goes to a temporary name beside the attempt folder, is checked
+    file by file against the fast copy, and only then is each entry renamed
+    into the attempt folder, ``run`` last; so a crash never leaves a ``run``
+    folder that looks complete. A partial copy on restart is set aside by the
+    next try, which runs afresh (intent 025 rule 3).
+    """
+    incoming = Path(str(out_real) + ".incoming")
+    if incoming.exists():
+        ns_rm_storage(incoming)
+    incoming.mkdir()
+    copy = subprocess.run(["podman", "unshare", "cp", "-a", str(out_fast) + "/.", str(incoming) + "/"],
+                          capture_output=True, text=True)
+    if copy.returncode != 0:
+        raise RuntimeError("could not keep %s: %s" % (rel, copy.stderr[-300:]))
+    if sizes(incoming) != sizes(out_fast):
+        raise RuntimeError("the copy of %s on the storage root differs from the fast copy" % rel)
+    names = sorted((p.name for p in incoming.iterdir()), key=lambda n: (n == "run", n))
+    # Renamed inside ``podman unshare``: a folder owned by a sub-uid can only
+    # be moved to another parent by its owner.
+    move = subprocess.run(["podman", "unshare", "sh", "-c",
+                           'from="$1"; to="$2"; shift 2; for n; do mv -T "$from/$n" "$to/$n" || exit 1; done',
+                           "-", str(incoming), str(out_real), *names], capture_output=True, text=True)
+    if move.returncode != 0:
+        raise RuntimeError("could not move %s into place: %s" % (rel, move.stderr[-300:]))
+    incoming.rmdir()
+
+
+def clear_earlier_tries(spec, lane, case, n):
+    """Remove what earlier tries of this row left behind: their fast folders
+    and unfinished copies. A lane runs one try at a time, so none is live."""
+    for k in range(1, n):
+        rel = "%s/%s/%s-try%d" % (spec["root"], lane, case, k)
+        leftover = fast(spec, rel)
+        if leftover.exists():
+            set_aside_or_remove(spec, leftover)
+        incoming = Path(str(real(spec, rel)) + ".incoming")
+        if incoming.exists():
+            ns_rm_storage(incoming)
+
+
+def ns_rm_storage(path):
+    """Remove one of this tool's own unfinished copies on the storage root."""
+    if not str(path).endswith(".incoming"):
+        raise ValueError("refusing to remove %s" % path)
+    subprocess.run(["podman", "unshare", "rm", "-rf", "--one-file-system", str(path)], check=True)
+
+
+# Seconds a live attempt may run (the contract's wall-time limit) plus its teardown.
+ATTEMPT_SECONDS = 2400 + 300
+
+
+def register_live(spec, path, case):
+    """Register a live attempt folder on the fast disk with Janise while it runs."""
+    import hashlib
+    from benchmarks.durable.wasm import valuation_module
+    text = ("Live working folder of one measurement (%s) of the Ivanka campaign %s, made by "
+            "benchmarks/durable/campaign.py. When the run ends the campaign copies it to the "
+            "storage root and removes it. If it is moved during the run, that measurement counts "
+            "for nothing and runs again (intent 025 rule 3), losing up to %d s of machine time."
+            % (case, spec["name"], ATTEMPT_SECONDS))
+    state = real(spec, "ivanka-durable-state/valuations")
+    state.mkdir(parents=True, exist_ok=True)
+    module = state / (hashlib.sha256(str(path).encode()).hexdigest()[:16] + ".wasm")
+    module.write_bytes(valuation_module("NONE", ATTEMPT_SECONDS, text))
+    r = subprocess.run(["janise", "register", "--path", str(path), "--valuation", str(module)],
+                       capture_output=True, text=True)
+    log(spec, "janise register %s: %s" % (path, "ok" if r.returncode == 0
+                                          else "FAILED " + (r.stdout + r.stderr).strip()[-200:]))
+
+
 # ---- one attempt ------------------------------------------------------------
 
 def campaign_argv(spec, case, plan_sha, owner, out):
@@ -574,8 +673,10 @@ def attempt(spec, lane, case, plan_sha, n):
             sweep_dead_claims(spec)
         return "not_launched", None, ""
     out_real.mkdir(parents=True)
+    clear_earlier_tries(spec, lane, case, n)
     wait_for_space(spec, spec["storage_root"], spec.get("min_free_gb", 5), "a measurement")
-    on_fast = fast_room_gb(spec, spec.get("attempt_gb", 1)) >= 0
+    # Every lane may hold an attempt on the fast disk at once.
+    on_fast = fast_room_gb(spec, spec.get("attempt_gb", 1) * len(spec["lanes"])) >= 0
     # The harness makes its own output folder and refuses an existing one,
     # while the attempt folder must exist to be mounted from the fast disk;
     # so the harness writes into "run" inside the attempt folder.
@@ -584,6 +685,7 @@ def attempt(spec, lane, case, plan_sha, n):
         if out_fast.exists():
             set_aside_or_remove(spec, out_fast)
         out_fast.mkdir(parents=True)
+        register_live(spec, out_fast, case)
     log(spec, "%s %s try%d measures with the fast-disk image store; its folder is on the %s disk"
         % (lane, case, n, "fast" if on_fast else "storage"))
     with open(str(out_real) + ".log", "w") as f:
@@ -592,11 +694,7 @@ def attempt(spec, lane, case, plan_sha, n):
     if on_fast:
         if taken(out_fast):
             raise RuntimeError("the janitor moved a fast copy during the run")
-        # Keep the attempt on the storage root before anything else looks at it.
-        copy = subprocess.run(["podman", "unshare", "cp", "-a", str(out_fast) + "/.", str(out_real) + "/"],
-                              capture_output=True, text=True)
-        if copy.returncode != 0:
-            raise RuntimeError("could not keep %s: %s" % (rel, copy.stderr[-300:]))
+        keep(spec, out_fast, out_real, rel)
         ns_rm(spec, out_fast)
     text = Path(str(out_real) + ".log").read_text(errors="replace")
     return classify(out_real / "run", case, text, plan_sha), r.returncode, logical(rel) + "/run"

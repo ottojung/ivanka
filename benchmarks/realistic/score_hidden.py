@@ -9,11 +9,16 @@ counted grant's final MAX consensus against every truth the way
 `benchmarks.realistic.score` does: a truth is reconstructed at fraction
 >= 0.9 and identity >= 0.5, a case when every truth at frequency >= 0.15 is.
 
-Where no arm has a MiCall consensus (frozen MiCall makes none for most cases
-at 300x or less), every arm is scored the same way on its own output instead:
-the contigs MiCall's de novo step kept in unstitched_contigs.csv. Each record
-says which it used in "basis" ("consensus", "contigs", or "none" when no arm
-has either, as on the 2x301 cases frozen MiCall cannot read).
+Where no arm's MiCall consensus reconstructs the case (frozen MiCall makes no
+consensus for most cases at 30x or less, and at 100x and 300x its consensus
+often covers too little for every arm alike), every arm is scored the same
+way on its own output instead: the contigs MiCall's de novo step kept in
+unstitched_contigs.csv. So a case is called too hard only when no rival
+rebuilds it from its own contigs either. Each record says which it used in
+"basis": "consensus", "contigs", or "not_measurable" when no arm has a
+consensus or a contig (frozen MiCall's merge-mates step fails on 2x301
+reads before any assembler runs); a not-measurable case is not too hard,
+it is not measured.
 
 A case counts for the comparison only when some rival reconstructs it
 (Intent 024); a case no arm has finished yet is left out.
@@ -80,13 +85,14 @@ def score(cohort, pairs, aligner=None):
             found = {arm: outputs(sample_dir / arm) for arm in ARMS}
             if any(f is None for f in found.values()):
                 continue  # not finished by every arm yet
-            if any(f[1] for f in found.values()):
-                basis, pick = "consensus", 1
-            elif any(f[2] for f in found.values()):
-                basis, pick = "contigs", 2
-            else:
-                basis, pick = "none", 1
-            arms = {arm: arm_record(aligner, case, f[0], f[pick]) for arm, f in found.items()}
+            arms = {arm: arm_record(aligner, case, f[0], f[1]) for arm, f in found.items()}
+            basis = "consensus"
+            if not any(record["reconstructed"] for record in arms.values()):
+                if any(f[2] for f in found.values()):
+                    basis = "contigs"
+                    arms = {arm: arm_record(aligner, case, f[0], f[2]) for arm, f in found.items()}
+                elif not any(f[1] for f in found.values()):
+                    basis = "not_measurable"
             rivals = [arm for arm in ARMS if arm != "ivanka" and arms[arm]["reconstructed"]]
             yield {"case": name, "basis": basis, "counted": bool(rivals),
                    "rivals_reconstructing": rivals, "arms": arms}

@@ -79,5 +79,28 @@ class ScoreHiddenTest(unittest.TestCase):
         self.assertFalse(record["arms"]["ivanka"]["reconstructed"])
 
 
+    def test_a_consensus_too_short_for_every_arm_falls_back_to_own_contigs(self):
+        with tempfile.TemporaryDirectory() as root:
+            samples, run, cohort = (Path(root) / n for n in ("samples", "run", "cohort"))
+            (samples / "a-case").mkdir(parents=True)
+            _case(cohort, "a-case")
+            for arm in score_hidden.ARMS:
+                _arm(run, 0, arm, sequence=TRUTH[:60], contig=TRUTH if arm == "megahit" else None)
+            (record,) = score_hidden.score(cohort, [(samples, run)])
+        self.assertEqual(record["basis"], "contigs")
+        self.assertEqual(record["rivals_reconstructing"], ["megahit"])
+
+    def test_no_consensus_and_no_contig_anywhere_is_not_measurable(self):
+        with tempfile.TemporaryDirectory() as root:
+            samples, run, cohort = (Path(root) / n for n in ("samples", "run", "cohort"))
+            (samples / "a-case").mkdir(parents=True)
+            _case(cohort, "a-case")
+            for arm in score_hidden.ARMS:
+                _arm(run, 0, arm, outcome="assembler_failure")
+            (record,) = score_hidden.score(cohort, [(samples, run)])
+        self.assertEqual(record["basis"], "not_measurable")
+        self.assertFalse(record["counted"])
+
+
 if __name__ == "__main__":
     unittest.main()

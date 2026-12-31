@@ -15,7 +15,7 @@ def _case(cohort, name, truth=TRUTH):
     (hidden / "haplotypes.fasta").write_text(f">h1 frequency=1.0\n{truth}\n")
 
 
-def _arm(run, index, arm, outcome="measured", sequence=None):
+def _arm(run, index, arm, outcome="measured", sequence=None, contig=None):
     arm_dir = Path(run) / f"{index:04d}" / arm
     (arm_dir / "grant-1").mkdir(parents=True)
     (arm_dir / "case.json").write_text(json.dumps(
@@ -23,6 +23,9 @@ def _arm(run, index, arm, outcome="measured", sequence=None):
     if sequence is not None:
         (arm_dir / "grant-1" / "conseq.csv").write_text(
             "region,consensus-percent-cutoff,sequence\nx,MAX,%s\n" % sequence)
+    if contig is not None:
+        (arm_dir / "grant-1" / "unstitched_contigs.csv").write_text(
+            "sample,ref,match,group_ref,contig\nR1.fastq.gz,x,0.99,x,%s\n" % contig)
 
 
 class ScoreHiddenTest(unittest.TestCase):
@@ -49,6 +52,31 @@ class ScoreHiddenTest(unittest.TestCase):
             _case(cohort, "a-case")
             _arm(run, 0, "ivanka", sequence=TRUTH)
             self.assertEqual(list(score_hidden.score(cohort, [(samples, run)])), [])
+
+
+    def test_with_no_consensus_anywhere_the_arms_own_contigs_are_scored(self):
+        with tempfile.TemporaryDirectory() as root:
+            samples, run, cohort = (Path(root) / n for n in ("samples", "run", "cohort"))
+            (samples / "a-case").mkdir(parents=True)
+            _case(cohort, "a-case")
+            for arm in score_hidden.ARMS:
+                _arm(run, 0, arm, contig=TRUTH if arm in ("ivanka", "spades") else None)
+            (record,) = score_hidden.score(cohort, [(samples, run)])
+        self.assertEqual(record["basis"], "contigs")
+        self.assertTrue(record["counted"])
+        self.assertEqual(record["rivals_reconstructing"], ["spades"])
+        self.assertTrue(record["arms"]["ivanka"]["reconstructed"])
+
+    def test_a_consensus_from_any_arm_means_consensus_is_scored_for_all(self):
+        with tempfile.TemporaryDirectory() as root:
+            samples, run, cohort = (Path(root) / n for n in ("samples", "run", "cohort"))
+            (samples / "a-case").mkdir(parents=True)
+            _case(cohort, "a-case")
+            for arm in score_hidden.ARMS:
+                _arm(run, 0, arm, sequence=TRUTH if arm == "iva" else None, contig=TRUTH)
+            (record,) = score_hidden.score(cohort, [(samples, run)])
+        self.assertEqual(record["basis"], "consensus")
+        self.assertFalse(record["arms"]["ivanka"]["reconstructed"])
 
 
 if __name__ == "__main__":

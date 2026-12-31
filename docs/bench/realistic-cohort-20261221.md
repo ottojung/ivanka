@@ -89,6 +89,55 @@ milestone is done when all four parts hold.
    them. On low-depth cases, the candidate gives output wherever a rival
    does.
 
-Parts 1 and 2 hold. Part 3 has only IVA as a rival so far; the six other
-rival images still have to run on the cohort. Part 4 waits on the next
-release candidate (cfa44e2a, measuring on the 662 rows since 2026-12-24).
+Parts 1, 2 and 3 hold. Part 4 holds on the deep cases and fails at low
+depth: see the next section.
+
+## All seven assemblers, candidate 1efc0e23 (2026-12-31)
+
+All 286 cases ran through `benchmarks/blind/hidden_run.py` on marceline-dev
+from 2026-12-29 to 2026-12-31, in four shards, with the seven open-benchmark
+images: frozen MiCall 8458f9e5 with IVA, ABySS, Haploflow, MEGAHIT, SPAdes
+and Velvet, and the candidate 1efc0e23 (image `bbe1d6e6`, signed
+`v0.1.0-alpha.13`). They were scored with
+`python -m benchmarks.realistic.score_hidden` (commit 2638712c): each arm's
+final MAX consensus where any arm has one ("consensus", 79 cases), and
+otherwise each arm's own contigs as MiCall's de novo step kept them
+(`unstitched_contigs.csv`, "contigs", 154 cases). On 53 cases (2x301, where
+frozen MiCall's `merge-mates` step fails first) no arm has either, so no
+case there counts. A case counts when some rival reconstructs it (Intent
+024): 173 of 286.
+
+Cases reconstructed, of the counted cases:
+
+| Cases | Counted | Ivanka | IVA | Haploflow | MEGAHIT | SPAdes | Velvet | ABySS |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| 2x251 at 1000x and 3000x (MiCall consensus) | 44 | 44 | 27 | 43 | 43 | 44 | 23 | 0 |
+| 5x to 300x, MiCall consensus | 5 | 5 | 4 | 5 | 5 | 4 | 5 | 0 |
+| 5x to 300x, own contigs | 124 | 68 | 17 | 100 | 109 | 98 | 53 | 41 |
+| All | 173 | 117 | 48 | 148 | 157 | 146 | 81 | 41 |
+
+- **Real-sample depths.** Ivanka reconstructs all 44 deep cases, as on
+  beta 1, and SPAdes is the only rival that matches it. Its alignment score
+  is never below IVA's on a counted consensus case.
+- **Low depth.** On 56 counted cases a rival reconstructs and Ivanka does
+  not, and all 56 are at 30x or less: all 16 counted cases at 5x, 29 of 36 at
+  13x, 11 of 38 at 30x, none of 34 at 100x. On 12 of them Ivanka keeps no
+  contig at all; on the rest its contigs cover only part of the genome
+  (typically 0.2 to 0.9 of a truth), where MEGAHIT and SPAdes cover 0.9 or
+  more. 32 of the 56 are quasispecies cases and 24 clonal. The thin-sample
+  seed floor (bf1ad4f) is already in this build.
+- **At 300x**, MiCall makes a consensus for every arm but it covers about
+  0.82 of each truth for all of them, so none of those cases counts.
+- ABySS ends as an assembler failure on 183 of 286 cases, SPAdes on
+  96.
+
+So part 4's low-depth clause ("the candidate gives output wherever a rival
+does") does not hold for 1efc0e23: on 30x and below, MEGAHIT and SPAdes
+reconstruct far more of these cases from their own contigs. Real MiSeq
+samples are thousands-fold deep (first section), where Ivanka leads, so this
+is a gap on thin samples, not on the depths MiCall sees today. It is the
+next assembly work for this milestone; ModelCore (the simpler core) should
+be measured against this table too. The per-case results are in
+`realistic30/scores2.jsonl` and `cases2.tsv` on marceline-dev (synthetic
+cases only).
+

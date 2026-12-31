@@ -9,11 +9,18 @@ counted grant's final MAX consensus against every truth the way
 `benchmarks.realistic.score` does: a truth is reconstructed at fraction
 >= 0.9 and identity >= 0.5, a case when every truth at frequency >= 0.15 is.
 
+Where no arm has a MiCall consensus (frozen MiCall makes none for most cases
+at 300x or less), every arm is scored the same way on its own output instead:
+the contigs MiCall's de novo step kept in unstitched_contigs.csv. Each record
+says which it used in "basis" ("consensus", "contigs", or "none" when no arm
+has either, as on the 2x301 cases frozen MiCall cannot read).
+
 A case counts for the comparison only when some rival reconstructs it
 (Intent 024); a case no arm has finished yet is left out.
 
     python -m benchmarks.realistic.score_hidden COHORT SAMPLES RUN [SAMPLES RUN ...] > scores.jsonl
 """
+import csv
 import json
 import sys
 from pathlib import Path
@@ -29,22 +36,36 @@ def cases(samples, run):
     return [(folder.name, Path(run) / f"{index:04d}") for index, folder in enumerate(folders)]
 
 
-def arm_record(aligner, case, arm_dir):
+def contigs(table):
+    """The assembler's own contigs, as MiCall's de novo step kept them."""
+    with open(table, newline="") as handle:
+        return [r["contig"].upper() for r in csv.DictReader(handle) if r.get("contig")]
+
+
+def outputs(arm_dir):
+    """(outcome record, MAX consensus sequences, own contigs), or None if unfinished."""
     path = arm_dir / "case.json"
     if not path.is_file():
         return None
     outcome = json.loads(path.read_text())
+    grant = outcome.get("counted_grant")
+    folder = arm_dir / f"grant-{grant}" if grant else None
+    table = folder / "conseq.csv" if folder else None
+    own = folder / "unstitched_contigs.csv" if folder else None
+    return (outcome,
+            consensus(table) if table is not None and table.is_file() else [],
+            contigs(own) if own is not None and own.is_file() else [])
+
+
+def arm_record(aligner, case, outcome, seqs):
     record = {"outcome": outcome.get("outcome"), "score": outcome.get("score"),
               "grants": len(outcome.get("grants") or [])}
-    grant = outcome.get("counted_grant")
-    table = arm_dir / f"grant-{grant}" / "conseq.csv" if grant else None
-    seqs = consensus(table) if table is not None and table.is_file() else []
     per_truth = []
     for frequency, truth in truths(case):
         fraction, identity = max((match(aligner, truth, s) for s in seqs), default=(0.0, 0.0))
         per_truth.append({"frequency": frequency, "fraction": round(fraction, 4),
                           "identity": round(identity, 4)})
-    record.update(truths=per_truth, consensus_count=len(seqs),
+    record.update(truths=per_truth, sequence_count=len(seqs),
                   reconstructed=bool(seqs) and all(
                       t["fraction"] >= FRACTION and t["identity"] >= IDENTITY
                       for t in per_truth if t["frequency"] >= MINIMUM_FREQUENCY))
@@ -56,11 +77,19 @@ def score(cohort, pairs, aligner=None):
     for samples, run in pairs:
         for name, sample_dir in cases(samples, run):
             case = Path(cohort) / name
-            arms = {arm: arm_record(aligner, case, sample_dir / arm) for arm in ARMS}
-            if any(record is None for record in arms.values()):
+            found = {arm: outputs(sample_dir / arm) for arm in ARMS}
+            if any(f is None for f in found.values()):
                 continue  # not finished by every arm yet
+            if any(f[1] for f in found.values()):
+                basis, pick = "consensus", 1
+            elif any(f[2] for f in found.values()):
+                basis, pick = "contigs", 2
+            else:
+                basis, pick = "none", 1
+            arms = {arm: arm_record(aligner, case, f[0], f[pick]) for arm, f in found.items()}
             rivals = [arm for arm in ARMS if arm != "ivanka" and arms[arm]["reconstructed"]]
-            yield {"case": name, "counted": bool(rivals), "rivals_reconstructing": rivals, "arms": arms}
+            yield {"case": name, "basis": basis, "counted": bool(rivals),
+                   "rivals_reconstructing": rivals, "arms": arms}
 
 
 def main(argv):

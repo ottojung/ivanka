@@ -30,3 +30,9 @@ fn a_core_of_exactly_two_read_windows_is_checked_and_only_seam_windows_count() {
     let tail = core[core.len() - span..].to_vec();
     assert!(super::seam::supported(&core, |w| w != tail.as_slice()));
 }
+
+#[test]
+fn a_closed_path_of_3524_letters_is_long_enough_to_reopen() {
+    assert!(!super::support::too_short(3524));
+    assert!(super::support::too_short(3523));
+}

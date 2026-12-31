@@ -28,3 +28,6 @@ pub(super) fn alternative(
         .max_by_key(|(seq, _)| seq.len())
         .cloned()
 }
+
+#[cfg(test)]
+mod tests;

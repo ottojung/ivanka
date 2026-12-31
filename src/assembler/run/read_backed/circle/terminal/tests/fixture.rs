@@ -1,5 +1,6 @@
 use super::Reads;
 use std::fs;
+use std::sync::atomic::{AtomicUsize, Ordering};
 
 pub(super) fn path(seed: u64, len: usize) -> Vec<u8> {
     let mut n = seed;
@@ -14,8 +15,11 @@ pub(super) fn path(seed: u64, len: usize) -> Vec<u8> {
 }
 
 pub(super) fn library(seq: &[u8], extension: &[u8], mode: usize) -> Reads {
+    // Tests run in parallel, so each library gets files of its own.
+    static NEXT: AtomicUsize = AtomicUsize::new(0);
+    let n = NEXT.fetch_add(1, Ordering::Relaxed);
     let prefix =
-        std::env::temp_dir().join(format!("ivanka-terminal-{}-{mode}", std::process::id()));
+        std::env::temp_dir().join(format!("ivanka-terminal-{}-{mode}-{n}", std::process::id()));
     let a = prefix.with_extension("r1.fq");
     let b = prefix.with_extension("r2.fq");
     let (mut first, mut second) = (String::new(), String::new());

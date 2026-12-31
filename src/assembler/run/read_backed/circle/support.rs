@@ -1,7 +1,12 @@
-use super::{encode, Reads, K};
+use super::{encode, Reads, K, MAX_OVERLAP};
 pub(super) const SPAN: usize = 125;
 
 /// A sampled original read must cover the *whole* long window.
+/// A closed path too short to reopen: under two overlaps and 2,500 letters.
+pub(super) fn too_short(len: usize) -> bool {
+    len < 2 * MAX_OVERLAP + 2500
+}
+
 pub(super) fn present(window: &[u8], reads: &Reads) -> bool {
     if window.len() != SPAN {
         return false;

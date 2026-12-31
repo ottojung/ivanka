@@ -25,3 +25,16 @@ fn a_sample_with_a_solid_kmer_keeps_the_solid_floor() {
     }
     assert_eq!(collect(&seqs[..24], true, true).floor, 5);
 }
+#[test]
+fn a_sample_below_the_thin_floor_takes_the_last_floor() {
+    let read = b"ACGTTGCAAGGCTTACCGATGACCTAGGATCCATGCAAGTCG".to_vec();
+    let seqs: Vec<Vec<u8>> = (0..2)
+        .flat_map(|_| [read.clone(), vec![], read.clone(), vec![]])
+        .collect();
+    for audit in [false, true] {
+        let thinnest = collect(&seqs, audit, true);
+        assert_eq!(thinnest.floor, 3);
+        assert!(thinnest.counts.values().any(|&n| n >= 3));
+    }
+    assert_eq!(collect(&seqs, false, false).floor, 15);
+}

@@ -99,13 +99,36 @@ from 2026-12-29 to 2026-12-31, in four shards, with the seven open-benchmark
 images: frozen MiCall 8458f9e5 with IVA, ABySS, Haploflow, MEGAHIT, SPAdes
 and Velvet, and the candidate 1efc0e23 (image `bbe1d6e6`, signed
 `v0.1.0-alpha.13`). They were scored with
-`python -m benchmarks.realistic.score_hidden` (commit 2638712c): each arm's
-final MAX consensus where any arm has one ("consensus", 79 cases), and
-otherwise each arm's own contigs as MiCall's de novo step kept them
-(`unstitched_contigs.csv`, "contigs", 154 cases). On 53 cases (2x301, where
-frozen MiCall's `merge-mates` step fails first) no arm has either, so no
-case there counts. A case counts when some rival reconstructs it (Intent
-024): 173 of 286.
+`python -m benchmarks.realistic.score_hidden`.
+
+### Which cases count
+
+A case counts only when some rival reconstructs it (Intent 024: one rival
+is enough as a witness). Each case is scored on one basis, the same for all
+seven arms:
+
+1. **MiCall consensus**, when at least one arm's final MAX consensus
+   reconstructs the case (49 cases).
+2. **Own contigs** otherwise: the contigs each arm's assembler gave MiCall's
+   de novo step (`unstitched_contigs.csv`), scored with the same rule (184
+   cases). This covers the cases where frozen MiCall makes no consensus
+   (most cases at 30x or less) and those where it makes one too short for
+   every arm alike (at 100x and 300x it covers about 0.82 of each truth for
+   all of them).
+3. **Not measurable** when no arm has a consensus or a contig (53 cases):
+   frozen MiCall's `merge-mates` step fails on 2x301 reads before any
+   assembler runs. These are not too hard; they are not measured.
+
+So a case is called too hard only when no rival rebuilds it from its own
+contigs either. That leaves 30 too-hard cases, all at 5x and 13x. 203 cases
+count.
+
+An earlier scoring (PR 1325) used the consensus whenever any arm had one,
+even a consensus that reconstructed nothing. That dropped 30 cases at 100x
+and 300x as if they were too hard; on their own contigs Haploflow, MEGAHIT,
+SPAdes and Ivanka each rebuild all 30.
+
+### Results
 
 Cases reconstructed, of the counted cases:
 
@@ -113,31 +136,48 @@ Cases reconstructed, of the counted cases:
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |
 | 2x251 at 1000x and 3000x (MiCall consensus) | 44 | 44 | 27 | 43 | 43 | 44 | 23 | 0 |
 | 5x to 300x, MiCall consensus | 5 | 5 | 4 | 5 | 5 | 4 | 5 | 0 |
-| 5x to 300x, own contigs | 124 | 68 | 17 | 100 | 109 | 98 | 53 | 41 |
-| All | 173 | 117 | 48 | 148 | 157 | 146 | 81 | 41 |
+| 5x to 300x, own contigs | 154 | 98 | 34 | 130 | 139 | 127 | 54 | 44 |
+| All | 203 | 147 | 65 | 178 | 187 | 175 | 82 | 44 |
 
 - **Real-sample depths.** Ivanka reconstructs all 44 deep cases, as on
   beta 1, and SPAdes is the only rival that matches it. Its alignment score
-  is never below IVA's on a counted consensus case.
+  is never below IVA's on a counted consensus case. At 100x and 300x it
+  reconstructs every counted case too.
 - **Low depth.** On 56 counted cases a rival reconstructs and Ivanka does
   not, and all 56 are at 30x or less: all 16 counted cases at 5x, 29 of 36 at
-  13x, 11 of 38 at 30x, none of 34 at 100x. On 12 of them Ivanka keeps no
-  contig at all; on the rest its contigs cover only part of the genome
-  (typically 0.2 to 0.9 of a truth), where MEGAHIT and SPAdes cover 0.9 or
-  more. 32 of the 56 are quasispecies cases and 24 clonal. The thin-sample
-  seed floor (bf1ad4f) is already in this build.
-- **At 300x**, MiCall makes a consensus for every arm but it covers about
-  0.82 of each truth for all of them, so none of those cases counts.
-- ABySS ends as an assembler failure on 183 of 286 cases, SPAdes on
-  96.
+  13x, 11 of 38 at 30x. On 12 of them Ivanka keeps no contig at all; on the
+  rest one contig stops early, covering about 0.2 to 0.9 of a truth, where
+  MEGAHIT and SPAdes cover 0.9 or more. 32 of the 56 are quasispecies cases
+  and 24 clonal.
+- ABySS ends as an assembler failure on 183 of 286 cases, SPAdes on 96.
 
 So part 4's low-depth clause ("the candidate gives output wherever a rival
-does") does not hold for 1efc0e23: on 30x and below, MEGAHIT and SPAdes
-reconstruct far more of these cases from their own contigs. Real MiSeq
-samples are thousands-fold deep (first section), where Ivanka leads, so this
-is a gap on thin samples, not on the depths MiCall sees today. It is the
-next assembly work for this milestone; ModelCore (the simpler core) should
-be measured against this table too. The per-case results are in
-`realistic30/scores2.jsonl` and `cases2.tsv` on marceline-dev (synthetic
-cases only).
+does") does not hold for 1efc0e23. Real MiSeq samples are thousands-fold
+deep (first section), where Ivanka leads, so this is a gap on thin samples,
+not on the depths MiCall sees today.
 
+**Why Ivanka stops early at low depth.** A read helps extend a contig end
+only when its whole overlap with the contig matches exactly, and the seed
+walks need four such reads. At 13x one sequencing error hides a read, so
+ends stop with one to three reads that all agree on the next base. A fix
+that admits near-exact reads only at ends with fewer than four exact reads
+rebuilds 19 of the 56 misses with no losses on raw contigs; it changes 909
+of the branch's 1,412 locked outputs and is being measured on
+maxloop/next (PR 1326). The sparse read index and the 5x seed floor limit
+thin samples too and are not changed yet.
+
+### Measuring the 2x301 cases
+
+Frozen MiCall trims the reads before `merge-mates` fails, and the trimmed
+reads (`scratch/trimmed1.fastq`, `trimmed2.fastq`) are in each grant
+folder. Every image's own de novo step (`micall/core/denovo.py`) takes two
+FASTQ files and writes the contigs, and it uses the merge-mates output only
+for the V3 amplicon seeds. So the 53 cases can be measured by running each
+image's de novo step on those trimmed reads, under the same limits and
+counters as `hidden_run`, and scoring the contigs as above. That needs a
+second arm command in `hidden_run` (de novo only) and about 53 x 7 runs,
+most of them short. It measures the assemblers, not MiCall, which is what
+these cases are for while MiCall is frozen.
+
+The per-case results are in `realistic30/scores3.jsonl` on marceline-dev
+(synthetic cases only).

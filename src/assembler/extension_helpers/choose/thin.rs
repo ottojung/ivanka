@@ -2,24 +2,22 @@
 /// the leading base, and `last` ends this round's extension after it.
 ///
 /// Ordinarily the leading base needs `min_cov` reads. In a thin sample
-/// (`thin`: no seed k-mer was SOLID, so the seed floor was lowered) two
-/// further cases are taken, because at 5- to 13-fold depth an end often has
-/// fewer than four reads, and within-patient diversity splits them:
-/// - every read at the column agrees (one read is then enough), and the
+/// (`thin`: no seed k-mer was SOLID, so the seed floor was lowered) every
+/// column that some read reaches is taken, because at 5- to 13-fold depth an
+/// end often has fewer than four reads and within-patient diversity or a
+/// read error splits them:
+/// - when every read at the column agrees (one read is then enough), the
 ///   walk goes on;
-/// - at least `min_cov` reads reach the column and the leading base has
-///   strictly more of them than any other. Only that base is taken: the
-///   next round collects the overlaps again (near-exact when fewer than
-///   four are exact), so reads carrying the other base count again past it;
-/// - fewer than `min_cov` reads reach the column, but at least two carry the
-///   leading base and it has at least twice the reads of any other: a 2 to 1
-///   split of three reads is a read error, not a second strain. As above,
-///   only that base is taken.
+/// - when the reads disagree, only the leading base is taken (on a tie, the
+///   first of A, C, G, T), and the round ends there: the next round collects
+///   the overlaps again (near-exact when fewer than four are exact), so reads
+///   carrying another base count again past it. At such depth a tie is two
+///   strains or an error, and either base keeps the end going, which is what
+///   the depth allows.
 ///
 /// Only the ordinary walks (`min_ratio` 1) may be thin; the 2:1 majority
 /// that caller-supplied seeds keep is unchanged (see `probe::scan`).
 pub(super) fn column(
-    counts: &[usize; 4],
     sorted: &[usize; 4],
     min_cov: usize,
     min_ratio: usize,
@@ -31,11 +29,5 @@ pub(super) fn column(
     if !thin || sorted[0] == 0 {
         return None;
     }
-    if sorted[1] == 0 {
-        return Some(false);
-    }
-    let reach: usize = counts.iter().sum();
-    let plurality = reach >= min_cov && sorted[0] > sorted[1];
-    let majority = sorted[0] >= 2 && sorted[0] >= 2 * sorted[1];
-    (plurality || majority).then_some(true)
+    Some(sorted[1] > 0)
 }

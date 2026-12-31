@@ -49,9 +49,4 @@ fn keeps_both_strains_of_a_mixture() {
     assert_eq!(pick(&[a, b], &seqs), [0, 1]);
 }
 
-#[test]
-fn drops_a_variant_no_read_supports() {
-    let a = genome(3000, 2);
-    let b = mutate(&a, 50);
-    assert_eq!(pick(&[a.clone(), b], &reads(&a, 300, 0)), [0]);
-}
+mod choice;

@@ -159,3 +159,26 @@ come from better candidates, which points at the generators of step 4.
 - The output-lock manifests were updated on purpose, with the per-case
   changes reported, and the lock is again complete in the sense of its
   README.
+
+## The start of a read is paid once per pair (December 31, 2026)
+
+The step-2 score paid for where a read starts (minus the log of the
+contig's length) once for each mate, while a pair pays its mixture weight
+once. Two halves of a genome, each half as long with half the weight, then
+earned about ln 2 per pair over the whole genome: on adapter_tails cases
+the greedy search kept two or three pieces (with junk at the cut ends) in
+place of the emitted, exact genome. The mate lies an insert away from its
+partner, so a pair now pays the start once.
+
+Screens with the near-copy pick experiment (pruning at a 10% owned share,
+picking between near-copies) on MiCall's exact inputs, best single-contig
+31-mer recall over truths of 15% or more:
+
+| set | emitted | model before | model now |
+|---|---|---|---|
+| 347 original synthetic cases | 0.9973 | 0.9853 (16 cases over the truth count) | 0.9975 (0 over) |
+| 117 replacement-input cases | 0.9923 | 0.9930 | 0.9936 (7% fewer bases) |
+
+Worse than emitted by more than 0.005: equal_strains-s014 (a different pair
+of two), complex_mixture-s002-bg180 and -s003-bg240 (four-strain mixtures
+where the 10% prune drops a real 8% strain).

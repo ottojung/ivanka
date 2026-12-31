@@ -15,11 +15,11 @@ pub(super) fn choose(seqs: &[Vec<u8>], eligible: &[bool], masks: &[u16]) -> Opti
     for a in 0..seqs.len() {
         for b in a + 1..seqs.len() {
             let (x, y) = (seqs[a].len(), seqs[b].len());
-            if !eligible[a] || !eligible[b] || x.min(y) * 5 < x.max(y) * 4 {
+            if !eligible[a] || !eligible[b] || !super::limits::comparable(x, y) {
                 continue;
             }
             let fit = support::fit(&hist, a, b);
-            if fit.union * 100 < placed * 90 || fit.smaller * 100 < total * 10 {
+            if !super::limits::explains(&fit, placed, total) {
                 continue;
             }
             let novel = support::novel(&fit, total, baseline, a == 0);

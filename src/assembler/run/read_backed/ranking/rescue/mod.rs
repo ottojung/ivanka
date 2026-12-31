@@ -4,7 +4,7 @@ use super::{
     index, rc, rolling_canonical_kmers, scoring, Entry, Reads, K,
 };
 mod collinear;
-mod eligible;
+mod limits;
 #[cfg(feature = "haplotype-owner-exchange")]
 mod owner;
 mod pair;
@@ -24,7 +24,7 @@ pub(in super::super) fn recover(output: &mut Vec<Entry>, pool: Vec<Vec<u8>>, rea
     let eligible: Vec<_> = seqs
         .iter()
         .enumerate()
-        .map(|(i, s)| i == 0 || eligible::covered(s.len(), stats.coverage[i]))
+        .map(|(i, s)| i == 0 || limits::covered(s.len(), stats.coverage[i]))
         .collect();
     let pairs = masks(&seqs, reads, &eligible, None);
     let Some((a, b)) = search::choose(&seqs, &eligible, &pairs)

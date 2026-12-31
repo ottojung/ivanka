@@ -33,7 +33,7 @@ way MiCall runs it), on the plain copies, and with eight option sets on the
 `--mas-anchor`, `--mas-anchor`, `--max-contigs 1` and `3`, and
 `--max-pairs 400` and `120`. `manifest.tsv` records the SHA-256 of every
 input file, and the exit code and the SHA-256 of every output file of all
-2,151 runs (with the targeted cases below). A changed input digest means the generator changed, and the check
+2,154 runs (with the targeted cases below). A changed input digest means the generator changed, and the check
 stops before comparing outputs.
 
 ```sh
@@ -309,6 +309,48 @@ novel-path gate needs a second contig of exactly 80% of the longest next to
 supported novel paths; in the two-strain cases the second contig stays about
 as long as the first).
 
+### Round 7
+
+A seventh round (December 31) read the 47 audit-B survivors that round 5 had
+left unread (they finished their full runs on a second machine after the
+restart). `auditB-classification.tsv` now covers all 164 survivors. Of the
+47, 12 are equivalent (the count-min sketch is only a prefilter before exact
+counts, a cache limit, a count that only reaches standard error, a merit
+shifted uniformly, a test implied by another, spans that always have
+`lo < hi`, an array read only up to `length`, a polish loop that differs only
+when its budget is spent, an audit window that always equals a parent window,
+and the incremental cycle scan forced to its full-rescan equivalent), 2 are
+unclear (1684: the refill and extension after recycling then always run;
+3429: the near-boundary test differs only with 0 or 1 assigned pairs) and 33
+are reachable. One of the reachable ones (2305, the island density floor) is
+already caught by round 5's `ihole_102`: the audit ran on the lock before
+`targeted_e.py` existed. Twenty-one of the other reachable ones were rerun
+against all 37 round 5 and 6 cases with no catch; the rest (3205, 3478, 4051,
+4067, 4521, 4525, 4638, 5048) and the two unclear ones have not been rerun
+against them yet.
+
+Three cases (`targeted_g.py`) catch three more, each confirmed by the rerun
+rule on the case as the module writes it:
+
+- **`--max-contigs 1000`** (`maxc1000`, 5223): the largest accepted value.
+- **Repeat-join guard at 0%** (`rj_seg1`, 2568): `targeted_f`'s pair with one
+  shared 24-nt word (0.3% of the 15-mers), so the reference still joins.
+- **An equal-mate pair** (`frag_self14`, 1656): a fragment in 13 pairs with
+  random mates and one pair (U, reverse complement of U), so its support is
+  14 and the reference drops it; voting twice for that pair keeps it.
+
+The three cases add under 1 s of single-thread run time. The lock has 2,154
+runs. Tried without a catch: the native support floor at exactly 15 pairs
+(1704, and 1640 with the fragment as mate 2; from 15 pairs on the fragment is
+written whatever that stage decides), the shared-word guard on 14-mers (2570,
+words of 22, 22, 22 and 24 nt) and the SNV test with a third genome of
+another length (608).
+
+Audit B at the end of round 7 (400 changes): 235 caught by the lock the audit
+ran against, 43 caught by targeted cases (rounds 5 to 7), 54 equivalent,
+4 unclear (1672, 1684, 1994, 3429), 63 reachable with no input yet, and 1 that
+does not build.
+
 ## When milestone 1 is done
 
 Intent 027 asks for tests that break on any semantic change to the
@@ -349,9 +391,9 @@ The milestone is done when both parts hold on main's build:
   marked done, a fresh sample of at least 400 changes is drawn on main's
   build and goes through the same steps.
 
-At the last count (December 30, 2026) 57 reachable changes and 4 unclear
-ones of the beta.1 sample are still open, and of audit B 44 reachable and 2
-unclear (with 55 changes still to finish their full runs).
+At the last count (December 31, 2026) 57 reachable changes and 4 unclear
+ones of the beta.1 sample are still open, and of audit B (every change now
+read) 63 reachable and 4 unclear.
 
 ## Intended changes
 

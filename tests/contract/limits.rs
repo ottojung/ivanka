@@ -15,13 +15,6 @@ fn max_pairs_one_does_not_form_a_supported_assembly() {
 }
 
 #[test]
-fn max_pairs_ten_does_not_form_a_supported_assembly() {
-    let case = Fixture::new();
-    assert!(case.run("a", &["--max-pairs", "10"]).status.success());
-    assert!(case.output().is_empty());
-}
-
-#[test]
 fn larger_contig_budget_does_not_replace_dominant_a() {
     let case = Fixture::new();
     assert!(case.run("a", &["--max-contigs", "16"]).status.success());

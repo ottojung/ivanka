@@ -315,9 +315,17 @@ turns the decisions above into one procedure that agents apply themselves,
 for the candidate and every rival: each arm counts exactly one whole run; a
 grant that ends in a harness fault (classified from the grant's own records)
 counts for nothing and the arm is issued again on the same terms, at most
-five grants in all, after which P5 records it as `infrastructure_unavailable`;
+five grants in all, after which P5 records it as `infrastructure_unavailable`
+and only that assembler is left out on that sample, its earlier numbers unused
+(2026-12-29T18:19Z "Only that assembler");
 a measured outcome or a proven assembler failure stands; a counted outcome
-whose evidence was lost runs once more; exact computation budgets stay fixed.
+whose evidence was lost runs once more, once for each loss (2026-12-29T16:24Z
+"Yes to both": a rule-4 rerun whose own folder is later lost runs again);
+a wall-time failure whose own kernel accounting shows processor time under a
+tenth of the limit and the disk holding it up over a quarter of the limit is a
+harness fault, for Ivanka and every rival alike (2026-12-29T17:21Z "Adopt the
+rule"; a run without such accounting keeps its count);
+exact computation budgets stay fixed.
 Further grants under it use `ivanka.p1.sanctioned-rerun-procedure-025.v1`.
 Only a case the procedure does not decide goes to the founder.
 
@@ -427,6 +435,15 @@ This supersedes the promotion rule in the next section wherever they differ.
   verdict with the failing checks is posted on the board for the developers of
   `maxloop/next` to fix forward or revert.
 - Intent 025 governs every attempt, rerun and count in these campaigns.
+- Founder decision, 2026-12-30 UTC: "should still make tags for good builds."
+  A measured build whose live work graph reports P0 to P5 done, but whose
+  QMET! objective does not beat main's, is still tagged: the next
+  `v0.1.0-alpha.N`, signed, on the exact commit the build was measured from.
+  The message says that it is not a beta and does not replace main's build,
+  lists what passed and what was not run, and gives its QMET! objective
+  beside main's, with the image, snapshot and work graph readback digest as
+  for other tags. Main and its build stay as they are. The first such tag is
+  `v0.1.0-alpha.13` on build 1efc0e23.
 
 ## Main is the current best established assembler
 

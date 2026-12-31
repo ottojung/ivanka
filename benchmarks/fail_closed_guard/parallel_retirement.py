@@ -26,7 +26,7 @@ import stat
 import time
 from pathlib import Path
 
-from . import binding, heartbeat, lease, proc, resource_pool, store
+from . import binding, heartbeat, lease, proc, resource_pool, store, teardown
 from .errors import GuardExceeded
 from .parallel_recovery import SHA, dead_task, digest, pid_absent, require
 
@@ -186,6 +186,56 @@ DEAD_METHOD = "dead_controller_unbound_absent"
 DEAD_REASON = "pre_spawn_controller_dead"
 
 
+def aborted_cids(events, ident):
+    """The CIDs a startup abort of this lease tore down with an exact proof.
+
+    The launcher journals a post-spawn failure as ``startup_abort`` under
+    ``lease_id``. When that abort removed its exact CID with a fresh-absence
+    proof, the container is gone by the abort's own evidence, but the lease
+    stays active (the launcher never releases on a failed start). Returns the
+    proven CIDs, or None when any event of the lease carries a CID that is not
+    such a proven abort: a bound lease or an unproven teardown may still own a
+    container, and only exact-CID recovery may touch that.
+    """
+    found = []
+    for event in events:
+        if str(ident) not in (event.get("lease"), event.get("lease_id")):
+            continue
+        cid = event.get("cid")
+        if cid is None:
+            continue
+        if not (event.get("event") == "startup_abort"
+                and event.get("lease_id") == str(ident) and event.get("lease") is None
+                and isinstance(cid, str) and binding.CID.fullmatch(cid)
+                and event.get("teardown_result") == "proven"
+                and teardown.valid_proof(event.get("teardown"), cid)):
+            return None
+        found.append(cid)
+    return found
+
+
+def require_aborted_absent(pinned, events, ident, inspect, owner, recorded_cidfiles):
+    """Each proven-aborted CID of this lease is absent now, by exact inspect.
+
+    The abort must name this claim's owner, and any cidfile it names must be
+    one the lease recorded, so the process and inventory checks above cover
+    the same spawn identity."""
+    cids = aborted_cids(events, ident)
+    require(cids is not None, "parallel_retirement_bound_cid")
+    allowed = {str(path) for path in recorded_cidfiles}
+    for event in events:
+        if event.get("event") == "startup_abort" and event.get("lease_id") == str(ident) \
+                and event.get("cid") is not None:
+            require(event.get("owner") == owner
+                    and (event.get("cidfile") is None or event.get("cidfile") in allowed),
+                    "parallel_retirement_abort_identity")
+    for cid in cids:
+        require(_observed(lambda cid=cid: inspect(pinned, cid),
+                          "parallel_retirement_scan_unavailable") is False,
+                "parallel_retirement_container_present")
+    return cids
+
+
 def cidfiles(events):
     """Absolute cidfile paths recorded anywhere in the lease history."""
     paths = []
@@ -213,6 +263,52 @@ def _caller_ancestry(root="/proc"):
     return pids
 
 
+def _zombie(entry):
+    """True only when a fresh stat read shows a zombie (Z) or dead (X) task.
+
+    A zombie has already released its memory and every open file, so the
+    kernel refuses its fd roster (EACCES) although it can reference nothing.
+    Unrelated agents on a shared host routinely leave such unreaped children;
+    an unreadable roster of any other task still fails closed.
+    """
+    try:
+        state = (entry / "stat").read_text().rsplit(")", 1)[1].split()[0]
+    except (OSError, ValueError, IndexError):
+        return False
+    return state in ("Z", "X")
+
+
+# /proc/<pid>/uid_map of a task in the initial user namespace, as a task in a
+# child user namespace reads it (the whole range, unmapped here).
+INITIAL_USERNS_FROM_CHILD = ("0", "4294967295", "4294967295")
+INITIAL_USERNS = ("0", "0", "4294967295")
+
+
+def _uid_map(path):
+    try:
+        return tuple(Path(path).read_text().split())
+    except (OSError, UnicodeDecodeError):
+        return None
+
+
+def _in_parent_user_namespace(entry, own):
+    """True only when the scanner runs in a child user namespace and this task
+    is in the initial one.
+
+    Inside the storage runner (``podman unshare``) the kernel refuses the fd
+    roster of every host task (a ptrace check across user namespaces), though
+    the same tasks are readable from the host; observed 2026-12-24 on
+    marceline-dev, where 222 host tasks made every retirement scan fail. Every
+    arm the runner launches (its controller, podman, conmon, the container)
+    lives in the runner's own namespace, where the roster stays readable and
+    is still scanned. A host task is still matched by its command line, which
+    stays readable. Anything else that refuses its roster still fails closed.
+    """
+    if not own or own == INITIAL_USERNS or len(own) % 3:
+        return False
+    return _uid_map(entry / "uid_map") == INITIAL_USERNS_FROM_CHILD
+
+
 def process_references(needles, root="/proc", exclude=None):
     """PIDs whose command line or open file names one of the identities.
 
@@ -222,6 +318,7 @@ def process_references(needles, root="/proc", exclude=None):
     closed instead of returning a partial result.
     """
     ignored = _caller_ancestry(root) if exclude is None else set(exclude)
+    own = _uid_map(Path(root) / "self" / "uid_map")
     found = set()
     for entry in Path(root).iterdir():
         if not entry.name.isdigit():
@@ -242,10 +339,12 @@ def process_references(needles, root="/proc", exclude=None):
         except FileNotFoundError:
             # The entry can vanish between the cmdline read and this scan; a
             # still-present process with no readable fd roster is an error.
-            if entry.exists():
+            if entry.exists() and not _zombie(entry):
                 raise GuardExceeded("parallel_retirement_scan_unavailable")
             continue
         except OSError as exc:
+            if _zombie(entry) or _in_parent_user_namespace(entry, own):
+                continue
             raise GuardExceeded("parallel_retirement_scan_unavailable") from exc
         for descriptor in descriptors:
             try:
@@ -253,6 +352,8 @@ def process_references(needles, root="/proc", exclude=None):
             except FileNotFoundError:
                 continue
             except OSError as exc:
+                if _in_parent_user_namespace(entry, own):
+                    break
                 raise GuardExceeded("parallel_retirement_scan_unavailable") from exc
             if any(value in target for value in needles):
                 found.add(pid)
@@ -342,7 +443,8 @@ def retire_released(root, *, ident, claim_sha, storage_sha, graphroot,
                     env=None, snapshot=proc.snapshot, probe=pid_absent,
                     namespace=store.verify_namespace, list_containers=inventory,
                     describe=describe_containers,
-                    references=process_references, wall=time.time):
+                    references=process_references, wall=time.time,
+                    inspect=teardown._inspected):
     """Archive one released, never-bound claim after independent absence proof.
 
     No container mutation, no signal, no lease append and no scientific result
@@ -446,6 +548,8 @@ def retire_released(root, *, ident, claim_sha, storage_sha, graphroot,
 
         def prove_dead():
             dead_task(owner["pid"], owner["fingerprint"], snapshot(), probe)
+            require_aborted_absent(pinned, events, ident, inspect,
+                                   row["lease_owner"], recorded_cidfiles)
 
         prove_dead()
         require(namespace(pinned, graphroot) == str(graphroot)
@@ -494,7 +598,8 @@ def close_dead_unbound(root, *, ident, claim_sha, storage_sha, graphroot,
                        env=None, snapshot=proc.snapshot, probe=pid_absent,
                        namespace=store.verify_namespace, list_containers=inventory,
                     describe=describe_containers,
-                       references=process_references, wall=time.time):
+                       references=process_references, wall=time.time,
+                       inspect=teardown._inspected):
     """Close one active, never-bound pilot lease whose controller is dead.
 
     A controller can die (or fail an ENOSPC journal append) after durable
@@ -592,6 +697,11 @@ def close_dead_unbound(root, *, ident, claim_sha, storage_sha, graphroot,
 
         def prove():
             dead_task(owner["pid"], owner["fingerprint"], snapshot(), probe)
+            # A startup abort that tore its exact CID down with a proof
+            # leaves a CID in the journal: that exact container must be
+            # absent now, by a fresh inspect, not only by the abort's word.
+            require_aborted_absent(pinned, events, ident, inspect,
+                                   row["lease_owner"], recorded_cidfiles)
             listed, foreign = foreign_inventory(
                 pinned, needles, recorded_cidfiles, list_containers, describe)
             require(_observed(lambda: references(needles),

@@ -110,7 +110,7 @@ NEVER_DECISION = {
 # one written procedure instead of case-by-case questions. A grant that ended
 # in a harness fault counts for nothing and the arm is issued again on the same
 # terms; a measured outcome or a proven assembler failure stands; a published
-# success whose evidence was lost runs once more; an arm gets at most
+# success whose evidence was lost runs once more, once per loss; an arm gets at most
 # PROCEDURE_MAX_GRANTS grants. See docs/intents/025-attempt-rerun-and-counting-procedure.md.
 PROCEDURE_SCHEMA = "ivanka.p1.sanctioned-rerun-procedure-025.v1"
 PROCEDURE_PROOF_SCHEMA = "ivanka.p1.sanctioned-rerun-procedure-025-proof.v1"
@@ -175,6 +175,54 @@ def _external_kill(record):
         return False
     counts = dict(line.split() for line in events.splitlines() if len(line.split()) == 2)
     return counts.get("oom_kill") == "0" and counts.get("oom") == "0"
+
+
+# A wall-time failure counts as the assembler's only when the run's own kernel
+# accounting shows it was working (2026-12-29 founder decision, "Adopt the
+# rule"). When its processor time is under a tenth of the time limit and the
+# disk held the whole run up (io.pressure "full") over a quarter of the limit,
+# the machine starved it: a harness fault, reissued under rule 3. The same rule
+# applies to Ivanka and every rival; a run with no complete accounting keeps
+# its count.
+STARVED_CPU_SHARE = 0.10
+STARVED_IO_SHARE = 0.25
+
+
+def _counter(text, pattern):
+    match = re.search(pattern, text) if isinstance(text, str) else None
+    return int(match.group(1)) if match else None
+
+
+def _wall_limit_seconds(argv):
+    if not isinstance(argv, list):
+        return None
+    values = [argv[i + 1] for i, item in enumerate(argv[:-1]) if item == "--timeout"]
+    if len(values) != 1 or not isinstance(values[0], str) or not values[0].isdigit():
+        return None
+    return int(values[0]) or None
+
+
+def _starved_wall_limit(record):
+    """A kept seal that ended at the wall-time limit while its own complete kernel
+    accounting shows the machine, not the assembler, used the time."""
+    failure = record.get("failure") or {}
+    candidate = record.get("candidate") or {}
+    if (failure.get("error") != "wall_limit" or failure.get("exit_code") is not None
+            or candidate.get("oom_kill") is True):
+        return False
+    accounting = candidate.get("kernel_accounting") or {}
+    cgroup = accounting.get("cgroup") or {}
+    events = cgroup.get("memory.events")
+    limit = _wall_limit_seconds(candidate.get("argv"))
+    cpu = _counter(cgroup.get("cpu.stat"), r"(?m)^usage_usec (\d+)$")
+    stall = _counter(cgroup.get("io.pressure"), r"(?m)^full avg10=\S+ avg60=\S+ avg300=\S+ total=(\d+)$")
+    if (accounting.get("status") != "complete" or not isinstance(events, str)
+            or limit is None or cpu is None or stall is None):
+        return False
+    counts = dict(line.split() for line in events.splitlines() if len(line.split()) == 2)
+    return (counts.get("oom_kill") == "0" and counts.get("oom") == "0"
+            and cpu < STARVED_CPU_SHARE * limit * 1_000_000
+            and stall > STARVED_IO_SHARE * limit * 1_000_000)
 
 
 TEARDOWN_METHODS = ("exact_cid_absence", "verified_prelaunch_no_spawn")
@@ -599,11 +647,44 @@ def _published_outcomes(arm, bindings, publication):
     return found
 
 
+# Launcher rows for a controller that raised; never an assembler outcome.
+CONTROLLER_FAULTS = frozenset({"controller_error", "controller_storage_error",
+                               "controller_infrastructure_error"})
+
+
+def _controller_fault_before_root(path, case, pinned):
+    """A kept grant whose controller raised before it created its root.
+
+    The launcher writes ``<out>/<case>/result`` only once the controller runs;
+    a controller that raised first leaves its home (preflight check and log)
+    and the campaign's pinned summary row, and no outcome anywhere."""
+    home = path.parent
+    summary = home.parent / "controller-summary.json"
+    _require(path.name == "result" and home.name == case
+             and home.is_dir() and not home.is_symlink()
+             and summary.is_file() and not summary.is_symlink()
+             and file_sha256(summary) == pinned,
+             "procedure prior controller summary differs")
+    rows = _mapping(json.loads(summary.read_bytes()), "procedure prior summary is unreadable")
+    mine = [r for r in rows.get("controllers", []) if isinstance(r, dict) and r.get("case") == case]
+    _require(len(mine) == 1 and mine[0].get("status") in CONTROLLER_FAULTS,
+             "procedure prior grant is not a harness fault")
+    _require(not any(item.name in ("terminal_evidence.json", "terminal_summary.json",
+                                   "summary.json", "results.jsonl")
+                     for item in home.rglob("*")),
+             "procedure prior root holds a terminal outcome")
+    return {"evidence_root": str(path), "class": "harness_fault",
+            "error": mine[0]["status"], "controller_summary_sha256": pinned}
+
+
 def _procedure_root(root, case, pinned):
     """Classify one prior root still present: a harness fault or refuse."""
     path = Path(root)
-    _require(path.is_absolute() and path.resolve() == path
-             and path.is_dir() and not path.is_symlink(),
+    _require(path.is_absolute() and not path.is_symlink(),
+             "procedure prior evidence root is unsafe")
+    if not path.exists():
+        return _controller_fault_before_root(path, case, pinned)
+    _require(path.resolve() == path and path.is_dir(),
              "procedure prior evidence root is unsafe")
     seal = path / case / "terminal_evidence.json"
     ledger = path / "results.jsonl"
@@ -614,7 +695,8 @@ def _procedure_root(root, case, pinned):
         failure = record.get("failure")
         _require(record.get("sealed") is True and isinstance(failure, dict),
                  "procedure prior grant has a measured outcome")
-        _require(not _assembler_failure(failure) or _external_kill(record),
+        _require(not _assembler_failure(failure) or _external_kill(record)
+                 or _starved_wall_limit(record),
                  "procedure prior grant is not a harness fault")
         return {"evidence_root": root, "class": "harness_fault",
                 "error": str(failure.get("error")), "terminal_evidence_sha256": pinned}
@@ -663,7 +745,7 @@ def verify_procedure(doc, matches, bindings, *, case, now, publication=DEFAULT_P
                                             and SHA.fullmatch(v) for k, v in kept.items()),
              "procedure kept evidence root differs")
     records = {identity: grant for identity, _pin, grant in matches}
-    roots, classes = set(), []
+    roots, classes, class_ids = set(), [], []
     for pinned in _pinned_grants(doc):
         grant = records[pinned["id"]]
         root = grant.get("evidence_root")
@@ -678,6 +760,7 @@ def verify_procedure(doc, matches, bindings, *, case, now, publication=DEFAULT_P
             _require(not Path(root).exists() and not Path(root).is_symlink(),
                      "sanctioned rerun prior evidence root still exists")
             classes.append({"evidence_root": root, "class": "gone"})
+        class_ids.append(pinned["id"])
     _require(set(kept) <= roots, "procedure kept evidence root differs")
     _require(bindings.get("evidence_root") not in roots,
              "sanctioned retry must use a fresh evidence root")
@@ -689,11 +772,25 @@ def verify_procedure(doc, matches, bindings, *, case, now, publication=DEFAULT_P
         _require(not published, "procedure published outcome is not counted")
         reason = "never_measured"
     elif counted[1] == "success":
-        # Evidence lost: the counted success's root is gone, and it runs once;
-        # later grants that ended in harness faults count for nothing (rule 3).
-        _require(sum(c["class"] == "gone" for c in classes) == 1
+        # Evidence lost: each loss of a counted outcome's evidence gets one
+        # rerun (2026-12-29 founder decision, "Yes to both"). Every gone root
+        # held an outcome that was lost, except one that a later pinned
+        # grant's own proof shows left the arm without a counted success (it
+        # was reissued as never measured or as a harness-fault failure).
+        # Every earlier loss must already have had its rerun, so exactly one
+        # loss, the counted success's, is unanswered. Grants that ended in
+        # harness faults count for nothing (rule 3).
+        faulted = {i for c, i in zip(classes, class_ids) if c["class"] == "harness_fault"}
+        pinned_grants = _pinned_grants(doc)
+        empty = _proven_without_success(records, pinned_grants, case=case,
+                                        tool=bindings["calibration_rival"]["tool"],
+                                        faulted=faulted)
+        losses = sum(c["class"] == "gone" and i not in empty
+                     for c, i in zip(classes, class_ids))
+        answered = len(_success_reruns(records, pinned_grants, faulted))
+        _require(losses == answered + 1
                  and all(c["class"] in ("gone", "harness_fault") for c in classes),
-                 "procedure published success is not evidence lost once")
+                 "procedure published success is not one unanswered evidence loss")
         reason = "evidence_lost"
     else:
         # A counted failure whose kept root shows an assembler failure was
@@ -706,6 +803,58 @@ def verify_procedure(doc, matches, bindings, *, case, now, publication=DEFAULT_P
             "counted": None if counted is None else list(counted),
             "prior_classes": classes, "reason": reason,
             "authorization_sha256": doc["authorization_sha256"], "expires_utc": doc["expires_utc"]}
+
+
+def _success_reruns(records, pinned, faulted=frozenset()):
+    """Pinned grant ids that were issued to rerun a counted success whose
+    evidence was lost (a rule-4 rerun or a purged-success kind), leaving out
+    any whose own kept root shows a harness fault: that run produced no
+    outcome (rule 3), so the loss it answered is still unanswered."""
+    kinds = {PURGED_PROOF_SCHEMA, UNSEALED_PROOF_SCHEMA, INTERRUPTED_PROOF_SCHEMA}
+    found = set()
+    for item in pinned:
+        proof = records[item["id"]].get("sanctioned_retry")
+        if not isinstance(proof, dict) or item["id"] in faulted:
+            continue
+        schema = proof.get("schema")
+        if schema in kinds or (schema == PROCEDURE_PROOF_SCHEMA
+                               and proof.get("reason") == "evidence_lost"):
+            found.add(item["id"])
+    return found
+
+
+def _proven_without_success(records, pinned, *, case, tool, faulted=frozenset()):
+    """Prior grant ids that a later pinned grant's sealed proof shows ended with
+    no counted success: that grant was itself issued because the arm was never
+    measured (the never-measured-arm kind) or because its counted outcome was a
+    harness-fault failure (this procedure), so the grants it pinned produced no
+    success that could have been lost.
+
+    It only ever loosens rule 4 for grants the proof pins exactly (id and file
+    digest) and for this case and rival. A proof that covers a grant issued to
+    rerun a success (an unfaulted rule-4 rerun or a purged-success kind) is
+    ignored: a success existed before that rerun, so the proof cannot show the
+    arm was never measured."""
+    shas = {item["id"]: item["sha256"] for item in pinned}
+    reruns = _success_reruns(records, pinned, faulted)
+    empty = set()
+    for item in pinned:
+        proof = records[item["id"]].get("sanctioned_retry")
+        if not isinstance(proof, dict):
+            continue
+        schema = proof.get("schema")
+        never = ((schema == NEVER_PROOF_SCHEMA and isinstance(proof.get("unpublished"), dict))
+                 or (schema == PROCEDURE_PROOF_SCHEMA
+                     and proof.get("reason") in ("never_measured", "counted_failure_harness_fault")))
+        prior = proof.get("prior_grants")
+        if not (never and proof.get("case") == case and proof.get("rival") == tool
+                and isinstance(prior, list) and prior):
+            continue
+        ids = [g.get("id") for g in prior if isinstance(g, dict)]
+        if (len(ids) == len(prior) and item["id"] not in ids and not set(ids) & reruns
+                and all(shas.get(g["id"]) == g.get("sha256") for g in prior)):
+            empty |= set(ids)
+    return empty
 
 
 def verify_purged(doc, matches, bindings, *, case, now,

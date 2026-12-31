@@ -40,12 +40,19 @@ def path(root):
     return Path(root) / JOURNAL_NAME
 
 
-def append(root, event):
-    """Append a fsynced observation; never rewrite prior journal bytes."""
+def append(root, event, *, before_write=None):
+    """Append a fsynced observation; never rewrite prior journal bytes.
+
+    ``before_write`` runs immediately before the line is written, after every
+    journal read and frontier proof, so a caller can publish state that must
+    be fresh at the moment the line becomes visible to the watchdog.
+    """
     from . import journal_append
     payload = (json.dumps(event, sort_keys=True, default=str) + "\n").encode()
     bound = event.get("watchdog_acquisition_frontier")
     if bound is None:
+        if before_write is not None:
+            before_write()
         journal_append.append(path(root), payload)
         return
     # A frontier is valid only for the journal bytes it was read from, and
@@ -57,6 +64,8 @@ def append(root, event):
     # the snapshot reader.
     from . import watchdog_frontier
     with watchdog_frontier.held_bound(root, bound):
+        if before_write is not None:
+            before_write()
         journal_append.append(path(root), payload)
 
 
@@ -154,12 +163,19 @@ def latest(table):
     return result
 
 
-def acquire(root, ident, mode, *, owner=None, cidfile=None, cid=None):
+def acquire(root, ident, mode, *, owner=None, cidfile=None, cid=None,
+            before_visible=None):
     """Durably record ownership before any process or container is spawned.
 
     A caller that already knows the exact CID (the P1 harness binds it before
     sampling) may record it at acquire time instead of supplying a transient
     cidfile; reconciliation still uses only the append-only journal.
+
+    ``before_visible`` runs just before the active line is written. Reading
+    and proving the acquisition frontier rereads the whole watchdog evidence
+    journal, which can take tens of seconds on a busy disk; a controller
+    heartbeat written before that work can already be stale when the
+    watchdog first sees the lease, so the P1 harness refreshes it here.
     """
     if mode not in ("pilot", "build", "copy_overlay") or (
             mode == "pilot" and cidfile is None and cid is None):
@@ -179,7 +195,10 @@ def acquire(root, ident, mode, *, owner=None, cidfile=None, cid=None):
                  "cidfile": str(cidfile) if cidfile is not None else None,
                  "pid": None, "fingerprint": None, "at_utc": time.time(),
                  "watchdog_acquisition_frontier": frontier}
-        append(root, event)
+        if before_visible is None:
+            append(root, event)
+        else:
+            append(root, event, before_write=before_visible)
     return event
 
 

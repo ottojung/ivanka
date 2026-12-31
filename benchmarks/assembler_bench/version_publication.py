@@ -5,7 +5,7 @@ only neutral numeric values, anonymous cohort aliases, exact identities and
 receipt digests. It never changes the canonical archive or invents scores.
 """
 import argparse
-from contextlib import contextmanager
+from contextlib import contextmanager, nullcontext
 import fcntl
 import hashlib
 import json
@@ -17,7 +17,8 @@ import stat
 import subprocess
 import tempfile
 
-from . import run_storage
+from benchmarks.harness_fault import external_kill
+from . import collect_memo, run_storage
 from .public_metrics import CATALOG
 from .public_case_metrics import synthetic
 from .public_view import assert_clean_object
@@ -490,6 +491,65 @@ def _published_ivanka_images(registry):
     return images
 
 
+READY_NAME = re.compile(r"[0-9a-f]{64}\.json\Z")
+
+
+def _image_hints_path():
+    """A cache, on the user's own disk, of which readback last held an image.
+
+    It only says where to look first; the answer always comes from the
+    readback itself, so a lost or stale cache costs one full scan.
+    """
+    base = os.environ.get("XDG_CACHE_HOME") or str(Path.home() / ".cache")
+    return Path(base) / "ivanka" / "published-ivanka-image-hints.json"
+
+
+def _holds_ivanka_image(path, image):
+    try:
+        values = json.loads(path.read_bytes())
+    except (OSError, ValueError):
+        return False
+    return isinstance(values, list) and any(
+        isinstance(v, dict) and v.get("tool") == "ivanka"
+        and v.get("container_image_id") == image for v in values)
+
+
+def _ivanka_image_published(registry, image):
+    """True when a ready readback holds a published measurement of this exact image.
+
+    Reading every readback takes many minutes on a busy storage disk, so the
+    readback that last held the image is read first, and a full scan stops
+    at the first readback that holds it.
+    """
+    ready = Path(registry) / "ready"
+    if not ready.is_dir() or ready.is_symlink() or not HEX.fullmatch(image or ""):
+        return False
+    hints_path = _image_hints_path()
+    try:
+        hints = json.loads(hints_path.read_text())
+    except (OSError, ValueError):
+        hints = {}
+    if not isinstance(hints, dict):
+        hints = {}
+    key = str(ready.absolute()) + "|" + image
+    name = hints.get(key)
+    if isinstance(name, str) and READY_NAME.fullmatch(name):
+        path = ready / name
+        if path.is_file() and not path.is_symlink() and _holds_ivanka_image(path, image):
+            return True
+    for path in sorted(ready.glob("*.json")):
+        if _holds_ivanka_image(path, image):
+            if READY_NAME.fullmatch(path.name):
+                hints[key] = path.name
+                try:
+                    hints_path.parent.mkdir(parents=True, exist_ok=True)
+                    run_storage.atomic_write(hints_path, json.dumps(hints, sort_keys=True).encode())
+                except OSError:
+                    pass
+            return True
+    return False
+
+
 def register_core_campaign(root, *, registry=DEFAULT, portable_receipt=None):
     """Archive an exact armed ordinary campaign source before any grant is issued.
 
@@ -527,7 +587,7 @@ def register_core_campaign(root, *, registry=DEFAULT, portable_receipt=None):
         else:
             require(case_id in known, "noncanonical synthetic arm")
     if portable_receipt is None:
-        require(image in _published_ivanka_images(registry),
+        require(_ivanka_image_published(registry, image),
                 "candidate image has no published measurement")
     else:
         from benchmarks.expanded.p1_bounded_pilot_runner import (
@@ -561,7 +621,13 @@ INFRASTRUCTURE_INTERRUPTIONS = frozenset({
 
 
 def infrastructure_interruption(arm, guard):
-    """A sealed guard teardown not caused by the candidate; never published."""
+    """A run the host, not the candidate, ended; never published.
+
+    Either a sealed guard teardown, or a container killed from outside
+    (SIGKILL with no out-of-memory kill in its own kernel accounting).
+    """
+    if external_kill(arm, guard):
+        return True
     return (arm.get("status") == "failed"
             and arm.get("error") in INFRASTRUCTURE_INTERRUPTIONS
             and (guard or {}).get("status") == "fail_closed"
@@ -814,7 +880,7 @@ def register_core_calibration(root, plan, plan_sha, *, registry=DEFAULT, portabl
     _pinned_bytes(plan, plan_sha)
     execution.load_plan(plan, plan_sha, Path(DEFAULT_DATA), selected)
     if portable_receipt is None:
-        require(image in _published_ivanka_images(registry),
+        require(_ivanka_image_published(registry, image),
                 "candidate image has no published measurement")
     else:
         from benchmarks.expanded.p1_bounded_pilot_runner import (
@@ -874,6 +940,12 @@ def core_calibration_versions(req, spec, *, mixture_registry=None):
                                        entry["candidate_sha256"])
         require(record["status"] == ("verified" if arm["status"] == "success" else "failed"),
                 "calibration terminal outcome differs")
+        if ((arm["status"] == "failed" and arm.get("error") == "watchdog_failed")
+                or infrastructure_interruption(arm, row.get("guard"))):
+            # As for ordinary core rows: a sealed guard teardown the host caused
+            # is interrupted infrastructure, not an assembler failure. Leave the
+            # variant pending for its rerun (intent 025); never publish it.
+            continue
         alias, original, family = aliases[record["parent"]]
         fingerprint = input_fingerprint(entry["candidate_sha256"])
         require(fingerprint != original, "calibration variant equals original input")
@@ -890,7 +962,7 @@ def core_calibration_versions(req, spec, *, mixture_registry=None):
                           covered_pin=covered, table_pins=pins)
             raw_version_score(mixture_registry, v, item, folder, data / cid, covered=covered,
                               source_hashes=arm["source_hashes"])
-    return [v]
+    return [v] if v["cases"] else []
 
 
 def physical_pair_versions(req, doc):
@@ -1118,8 +1190,12 @@ def _collection_status(registry,outcomes):
     print("VERSION_COLLECTION_STATUS",outcomes["verified"],outcomes["error_total"],flush=True)
 
 
-def _collect(registry, *, request=None):
+def _collect(registry, *, request=None, reuse=False):
     registry=Path(registry);ready=registry/"ready";ready.mkdir(exist_ok=True)
+    # A full sweep reuses an established result whose every input is exactly
+    # as its last verification recorded (collect_memo); a targeted run always
+    # verifies in full.
+    memo=collect_memo.Memo(registry) if reuse and request is None else None
     _sync_directory(registry)
     paths=sorted((registry/"requests").glob("*.json"))
     # First publication must not wait behind repeated scans of established
@@ -1145,33 +1221,58 @@ def _collect(registry, *, request=None):
         if request is not None and path.stem!=request:continue
         outcomes["requests"]+=1
         stage="request"
+        target=ready/path.name
+        if memo is not None:
+            count=memo.fresh(path,target)
+            if count is not None:
+                outcomes["verified"]+=1
+                print("VERSION_SOURCE_VERIFIED",path.stem,count,"unchanged",flush=True)
+                continue
         try:
-            req=pinned(path,path.stem)
-            require(req["schema"]==REQUEST,"unknown version request")
-            stage="source_manifest"
-            doc=_request_document(registry,req)
-            stage="adapter"
-            adapter={"selected":selected_versions,"physical-pair":physical_pair_versions,
-                     "overlay":overlay_versions,"frozen-calibration":frozen_calibration_versions,
-                     "core-campaign":core_campaign_versions,
-                     "core-calibration":core_calibration_versions}[req["kind"]]
-            values=(adapter(req,doc,mixture_registry=registry)
-                    if req["kind"] in ("selected","overlay","frozen-calibration","core-campaign",
-                                       "core-calibration") else adapter(req,doc))
-            stage="validation"
-            validate(values)
-            target=ready/path.name
-            stage="ready_read"
-            with _ready_transaction(registry):
-                require(not target.is_symlink(), "unsafe ready file")
-                prior=json.loads(target.read_bytes()) if target.exists() else []
-                stage="merge"
-                result=merge(prior,values)
-                stage="ready_write"
-                run_storage.atomic_write(target,encode(result),sync_parent=True)
+            with (collect_memo.recording() if memo is not None else nullcontext()) as rec:
+                req=pinned(path,path.stem)
+                require(req["schema"]==REQUEST,"unknown version request")
+                stage="source_manifest"
+                doc=_request_document(registry,req)
+                stage="adapter"
+                adapter={"selected":selected_versions,"physical-pair":physical_pair_versions,
+                         "overlay":overlay_versions,"frozen-calibration":frozen_calibration_versions,
+                         "core-campaign":core_campaign_versions,
+                         "core-calibration":core_calibration_versions}[req["kind"]]
+                values=(adapter(req,doc,mixture_registry=registry)
+                        if req["kind"] in ("selected","overlay","frozen-calibration","core-campaign",
+                                           "core-calibration") else adapter(req,doc))
+                stage="validation"
+                validate(values)
+                stage="ready_read"
+                with _ready_transaction(registry):
+                    require(not target.is_symlink(), "unsafe ready file")
+                    prior=json.loads(target.read_bytes()) if target.exists() else []
+                    stage="merge"
+                    result=merge(prior,values)
+                    stage="ready_write"
+                    stable=target.exists() and result==prior
+                    if stable:
+                        # Unchanged: a durable rewrite of every established ready
+                        # file each sweep kept the slow storage disk waiting on its
+                        # journal all day. Only the age that orders the next sweep
+                        # moves, without a sync.
+                        os.utime(target)
+                    else:
+                        run_storage.atomic_write(target,encode(result),sync_parent=True)
             outcomes["verified"]+=1
-            print("VERSION_SOURCE_VERIFIED",path.stem,sum(len(v["cases"]) for v in result),flush=True)
+            count=sum(len(v["cases"]) for v in result)
+            if memo is not None:
+                # Only a replay that left the ready file exactly as it was
+                # proves the file is what this replay produces.
+                if stable:
+                    memo.save(path,target,rec,count)
+                else:
+                    memo.forget(path)
+            print("VERSION_SOURCE_VERIFIED",path.stem,count,flush=True)
         except Exception as exc:
+            if memo is not None:
+                memo.forget(path)
             published=(ready/path.name).is_file()
             outcomes["error_total"]+=1
             outcomes["blocked"]+=not published
@@ -1189,10 +1290,10 @@ def _collect(registry, *, request=None):
         _collection_status(registry,outcomes)
 
 
-def collect(registry, *, request=None):
+def collect(registry, *, request=None, reuse=False):
     from .alignment_replay import exact_alignment_replay_cache
     with exact_alignment_replay_cache() as cache_info:
-        _collect(registry,request=request)
+        _collect(registry,request=request,reuse=reuse)
         print("VERSION_ALIGNMENT_REPLAY_CACHE",cache_info(),flush=True)
 
 
@@ -1250,7 +1351,8 @@ def main():
     elif args.command=="register":
         register(args.kind,args.path,args.sha256,registry=args.registry,preferred=args.preferred,
                  baseline=args.baseline,baseline_sha256=args.baseline_sha256)
-    elif args.command=="collect":collect(args.registry,request=args.request)
+    elif args.command=="collect":
+        collect(args.registry,request=args.request,reuse=args.request is None)
     else:apply(args.site,args.registry)
 
 

@@ -24,6 +24,8 @@ sys.path[:0] = [str(BASE), str(BASE / "benchmarks")]
 from benchmarks.expanded import p1_bounded_pilot_runner as runner  # noqa: E402
 from benchmarks.expanded import p1_sanctioned_retry as retry  # noqa: E402
 from benchmarks.fail_closed_guard import resource_pool  # noqa: E402
+from benchmarks.fail_closed_guard import terminal as stop_terminal  # noqa: E402
+from benchmarks.fail_closed_guard.errors import GuardExceeded as _GuardExceeded  # noqa: E402
 from benchmarks.assembler_bench import build_drain_claim  # noqa: E402
 
 
@@ -131,6 +133,47 @@ def require_new_frozen_rival(grant_dir, bindings, *, sanctioned_retry=None):
     return sanctioned_retry.verify(matches[0], bindings)
 
 
+def grant_ledger(grant_dir, bindings):
+    """The issued grants that match this case and rival: all the proof depends on.
+
+    Grants for other cases or rivals are issued all the time by other launchers
+    (the candidate campaign among them); they cannot change this arm's proof.
+    """
+    return sorted(matching_frozen_grants(list(historical_grants(grant_dir)), bindings))
+
+
+def early_rival_proof(grant_dir, bindings, sanctioned_retry):
+    """Verify a sanctioned retry before taking the global slot lock.
+
+    The verification reads every publication readback, which can take an hour
+    on a busy storage disk; under the lock it would stall every other launcher.
+    Returns the ledger it saw and the proof, or None when there is nothing to
+    reuse (no authorization, or any refusal, which is then raised under the lock).
+    """
+    if sanctioned_retry is None:
+        return None
+    try:
+        ledger = grant_ledger(grant_dir, bindings)
+        return ledger, require_new_frozen_rival(grant_dir, bindings,
+                                                sanctioned_retry=sanctioned_retry)
+    except Exception:
+        return None
+
+
+def locked_rival_proof(grant_dir, bindings, sanctioned_retry, early):
+    """Under the lock: reuse the early proof only if no grant for this case and
+    rival was issued since and its authorization has not expired; otherwise
+    verify again here."""
+    if early is not None:
+        ledger, proof = early
+        now = getattr(sanctioned_retry, "now", time.time)()
+        expires = proof.get("expires_utc") if isinstance(proof, dict) else None
+        if (ledger == grant_ledger(grant_dir, bindings) and isinstance(expires, (int, float))
+                and not isinstance(expires, bool) and now <= expires):
+            return proof
+    return require_new_frozen_rival(grant_dir, bindings, sanctioned_retry=sanctioned_retry)
+
+
 def issue_grant(doc, *, slot, case, out, expires, require_novel=False, auth_root=None,
                 sanctioned_retry=None):
     grant = runner.parallel_slot_path(slot, auth_root=auth_root)
@@ -146,14 +189,15 @@ def issue_grant(doc, *, slot, case, out, expires, require_novel=False, auth_root
     # Serialize the read-before-create operation with other current launchers
     # and with slot consumption. Older unupgraded launchers are not made
     # transactional by this change.
+    if require_novel:
+        from benchmarks.expanded.calibration_rival import ORIGINAL_RIVALS
+        if (bindings.get("calibration_rival", {}).get("tool") not in ORIGINAL_RIVALS
+                or not bindings.get("calibration_plan_sha256")):
+            raise ValueError("novelty check requires frozen original-rival calibration")
+    early = early_rival_proof(grant.parent, bindings, sanctioned_retry) if require_novel else None
     with resource_pool.locked(grant.parent.parent / runner.SLOT_AUTH_LOCK.name):
         if require_novel:
-            from benchmarks.expanded.calibration_rival import ORIGINAL_RIVALS
-            if (bindings.get("calibration_rival", {}).get("tool") not in ORIGINAL_RIVALS
-                    or not bindings.get("calibration_plan_sha256")):
-                raise ValueError("novelty check requires frozen original-rival calibration")
-            proof = require_new_frozen_rival(grant.parent, bindings,
-                                             sanctioned_retry=sanctioned_retry)
+            proof = locked_rival_proof(grant.parent, bindings, sanctioned_retry, early)
             if proof is not None:
                 record["sanctioned_retry"] = proof
         resource_pool._create(grant, record)
@@ -282,6 +326,9 @@ def run_one(a, case, contract, *, attempt=0):
     check = home / "check"
     result = home / "result"
     with (home / "controller.log").open("x") as log:
+        # A dead earlier arm's claim must not make the watchdog refuse this
+        # one; clear provably dead claims before the preflight observes them.
+        recover_dead_claims(a.lease_root, log)
         preflight = subprocess.run(base + ["--check", "--out", str(check)],
                                    stdout=log, stderr=subprocess.STDOUT)
         if preflight.returncode:
@@ -307,6 +354,9 @@ def run_one(a, case, contract, *, attempt=0):
             return {"case": case, "status": "global_preflight_refused",
                     "returncode": 2, "global_preflight_reason": reason}
         drain = lambda: (a.out / "DRAIN").exists() or (a.out / "DRAIN").is_symlink()
+        # Retire a finished or expired terminal STOP reservation before the
+        # existing boundary/hold checks observe it (never raises).
+        retire_finished_stop(a.lease_root, log)
         if getattr(a, "register_calibration_version", False):
             # A known-full shared pool must not consume a permanent
             # single-issuance grant. This hint is not a reservation; the
@@ -434,6 +484,85 @@ def retained_watchdog_refusal(root):
     return None
 
 
+# The ordinary dead-claim sweep holds the pool lock and lists containers, so
+# the polling loops run it at most this often; run_one runs it every time.
+DEAD_CLAIM_SWEEP_SECONDS = 60
+_last_dead_claim_sweep = [None]
+
+
+def recover_dead_claims(root, log=None, *, force=True, sweep=None,
+                        monotonic=time.monotonic):
+    """Run the ordinary exact dead-claim sweep before a run (never raises).
+
+    A controller that dies before its arm finishes (killed campaign, host
+    restart, startup abort) leaves a parallel claim and lease behind, and the
+    watchdog then refuses every new arm. The separate recovery monitor service
+    is not always running, so every campaign runs the same reviewed sweep
+    itself. The sweep touches only claims whose recorded controller identity
+    is absent, repeats every absence proof, and archives; anything ambiguous
+    is left in place and only logged. Operator-only cases stay operator-only.
+    """
+    now = monotonic()
+    last = _last_dead_claim_sweep[0]
+    if not force and last is not None and now - last < DEAD_CLAIM_SWEEP_SECONDS:
+        return []
+    _last_dead_claim_sweep[0] = now
+    try:
+        from benchmarks.fail_closed_guard import parallel_recovery, store
+        root = Path(root)
+        conf = root / "storage.conf"
+        if sweep is None:
+            from benchmarks.fail_closed_guard import parallel_recovery_sweep
+            sweep = parallel_recovery_sweep.sweep
+        rows = sweep(root, graphroot=store._configured_graphroot(conf),
+                     storage_sha=parallel_recovery.digest(conf))
+    except (_GuardExceeded, OSError, ValueError, TypeError, KeyError) as exc:
+        rows = [{"state": "refused",
+                 "reason": getattr(exc, "reason", type(exc).__name__)}]
+    done = [row for row in rows if row.get("state") != "refused"]
+    rows_to_log = rows if log is not None else done
+    if rows_to_log:
+        try:
+            (log or sys.stderr).write("DEAD_CLAIM_SWEEP " + json.dumps(
+                rows_to_log, sort_keys=True, default=str) + "\n")
+            (log or sys.stderr).flush()
+        except (OSError, ValueError):
+            pass
+    return rows
+
+
+def retire_finished_stop(root, log=None):
+    """Run the one shared terminal STOP consumer before any grant.
+
+    ``terminal.consume_all`` retires only a STOP whose current reservation is
+    finished or has expired, under the existing non-blocking worker lock and
+    with no active lease; anything ambiguous stays and is merely logged. This
+    makes sure a consumer always runs before measurements even when the PX
+    supervisor is down. It never raises: a refusal must not crash or block the
+    campaign, whose existing boundary checks still run next.
+    """
+    try:
+        rows = stop_terminal.consume_all(Path(root))
+    except (_GuardExceeded, OSError, ValueError, TypeError) as exc:
+        rows = [{"status": "refused",
+                 "reason": getattr(exc, "reason", type(exc).__name__)}]
+    if log is None:
+        # Polling callers: report only real retirements and refusals, not the
+        # normal "still deferred" answer repeated every second.
+        rows_to_log = [row for row in rows if row.get("status") != "deferred"]
+        log = sys.stderr
+    else:
+        rows_to_log = rows
+    if rows_to_log:
+        try:
+            log.write("PREGRANT_STOP_CONSUME " + json.dumps(
+                rows_to_log, sort_keys=True, default=str) + "\n")
+            log.flush()
+        except (OSError, ValueError):
+            pass
+    return rows
+
+
 def shared_boundary_marker(root):
     """Observe existing shared admission boundary markers; never modify them."""
     root = Path(root)
@@ -548,6 +677,8 @@ def wait_pregrant_capacity(root, seconds, *, hint=capacity_hint, drain=lambda: F
             return "not_launched_after_local_drain"
         if seconds and monotonic() >= deadline:
             return "pregrant_capacity_deferred"
+        retire_finished_stop(root)
+        recover_dead_claims(root, force=False)
         if hint(root):
             if drain():
                 return "not_launched_after_local_drain"
@@ -665,6 +796,9 @@ def run_calibration_with_retry(a, case, contract, *, worker=run_one, hint=capaci
                 return stopped("not_launched_after_local_drain")
             if monotonic() >= deadline:
                 return stopped("admission_wait_expired")
+            # A finished or expired terminal STOP must not hold the wait.
+            retire_finished_stop(a.lease_root)
+            recover_dead_claims(a.lease_root, force=False)
             if hint(a.lease_root):
                 break
             before = monotonic()
@@ -707,8 +841,9 @@ def run_many(cases, slots, worker, *, stop_on_failure=False, drain=lambda: False
         except Exception as exc:
             # A controller failure is not a scientific result. Other exact
             # requests can finish naturally; report this case as unresolved.
+            # Keep the cause: a bare exception type cannot be traced afterwards.
             row = {"case": case, "status": "controller_error",
-                   "error": type(exc).__name__, "returncode": 1}
+                   "error": type(exc).__name__, "message": str(exc)[:500], "returncode": 1}
             if isinstance(exc, OSError):
                 row["errno"] = exc.errno
                 if exc.errno in (errno.ENOSPC, errno.EDQUOT, errno.EROFS, errno.EIO):
@@ -795,8 +930,10 @@ def register_core_version(a):
     if getattr(a, "calibration_plan", None) is not None:
         # Candidate on calibrated replacement inputs (intent 024 cohort):
         # published as input variants of the parent aliases.
+        # A retained image is bound by its published measurement instead of
+        # a postbuild receipt, as for its original-input campaigns.
         return register_core_calibration(a.out, a.calibration_plan, a.calibration_plan_sha256,
-                                         portable_receipt=a.receipt)
+                                         portable_receipt=None if a.retained_image else a.receipt)
     if a.retained_image:
         return register_core_campaign(a.out)
     return register_core_campaign(a.out, portable_receipt=a.receipt)
@@ -940,8 +1077,8 @@ def main(argv=None):
     if ((a.calibration_plan is None) != (a.calibration_plan_sha256 is None)
             or (a.calibration_plan is not None and sha(a.calibration_plan) != a.calibration_plan_sha256)):
         p.error("exact calibration plan and digest required")
-    if a.retained_image and (a.calibration_plan is not None or a.calibration_rival is not None):
-        p.error("retained integrated image requires original canonical candidate inputs")
+    if a.retained_image and a.calibration_rival is not None:
+        p.error("a retained integrated image is never a frozen rival")
     if a.register_core_version and a.calibration_rival is not None:
         p.error("candidate publication cannot register a frozen rival calibration")
     if a.calibration_rival is not None:

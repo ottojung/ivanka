@@ -35,6 +35,45 @@ def token(source):
     return value
 
 
+_PREFETCHED = {}
+
+
+def read_entry(path):
+    """Return the bytes of one cache entry file.
+
+    Entries are append-only and named by the binding they prove, so a
+    folder's entries are read together, once, in on-disk (inode) order the
+    first time this process needs one of them. On a busy hard disk that is
+    many times faster than reading them one at a time in the order a report
+    asks for them. An entry written after that read is read directly.
+    Callers check the file before trusting the bytes, as before.
+    """
+    path = Path(path)
+    folder = _PREFETCHED.get(path.parent)
+    if folder is None:
+        folder = _PREFETCHED[path.parent] = _prefetch(path.parent)
+    data = folder.get(path.name)
+    return data if data is not None else path.read_bytes()
+
+
+def _prefetch(folder):
+    try:
+        entries = [e for e in os.scandir(folder)
+                   if e.name.endswith(".json") and e.is_file(follow_symlinks=False)]
+    except OSError:
+        return {}
+    entries.sort(key=lambda e: e.inode())
+    found = {}
+    for entry in entries:
+        try:
+            fd = os.open(entry.path, os.O_RDONLY | os.O_NOFOLLOW)
+        except OSError:
+            continue
+        with os.fdopen(fd, "rb") as stream:
+            found[entry.name] = stream.read()
+    return found
+
+
 def private_directory(path, *, create=True, optional=False):
     path = Path(path).absolute()
     require(not (create and optional),"optional cache directory is inspection-only")

@@ -152,8 +152,17 @@ def _digest(value):
     return isinstance(value, str) and sched.SHA256.fullmatch(value) is not None
 
 
+# fail_closed_guard.terminal adds this marker (always True) only when it
+# retired a STOP whose bytes and current pointer matched but whose file
+# identity changed because the run folder was moved or copied.
+_TERMINAL_MOVED = "stop_identity_moved"
+
+
 def _known_audit_shape(event, record):
     shape = AUDIT_SHAPES.get(event) if isinstance(event, str) else None
+    if (event == "stop_terminal_retired"
+            and frozenset(record) == shape | {_TERMINAL_MOVED}):
+        return record[_TERMINAL_MOVED] is True
     if shape is not None and frozenset(record) == shape:
         if event != "parallel_spawn_authorized":
             return True

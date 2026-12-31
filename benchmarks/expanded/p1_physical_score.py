@@ -1,6 +1,7 @@
 """Post-teardown physical final-MAX scoring and comparable RAM provenance."""
 import hashlib
 import json
+import os
 from pathlib import Path
 
 from benchmarks.project_references import final_max_sequences
@@ -11,7 +12,10 @@ from .gate_metrics import RAM_ORIGIN
 from .score import read_fasta
 
 PANEL = "018f6ab2e28a6abbbc2ba9dbaa522a42c8c45531276530a8956489f8e21cc4a8"
-PROJECTS = Path("/workspace/micall-px-skesa-zero-20261123/micall/projects.json")
+# The frozen MiCall projects.json; the panel digest below fails closed on any
+# other content. IVANKA_MICALL_PROJECTS names a copy on a host without this path.
+PROJECTS = Path(os.environ.get("IVANKA_MICALL_PROJECTS")
+                or "/workspace/micall-px-skesa-zero-20261123/micall/projects.json")
 HXB2 = Path(__file__).with_name("references") / "K03455.1.fasta"
 
 

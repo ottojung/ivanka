@@ -54,6 +54,23 @@ class PurgedRerunCountingTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "published case changed"):
             pr.counted_cases(self.version, self.decisions)
 
+    def test_pin_naming_the_primary_keeps_it_counted(self):
+        # Intent 025 rule 3: a later published attempt that was a harness fault
+        # counts for nothing; a pin naming the primary on both sides says so.
+        failed = dict(self.rerun, outcome="failure")
+        version = dict(self.version, other_attempts=[failed])
+        keep = {("b"*64, "synthetic", self.alias): {
+            "replaced_evidence_sha256": "1"*64, "replaced_outcome": "success",
+            "counted_evidence_sha256": "1"*64, "counted_outcome": "success",
+            "input_sha256": self.fp}}
+        self.assertEqual(pr.counted_cases(version, keep), [self.other, self.primary])
+        # The published primary must still be exactly that evidence.
+        with self.assertRaisesRegex(ValueError, "published case changed"):
+            pr.counted_cases(dict(version, cases=[self.other, self.rerun]), keep)
+        keep[("b"*64, "synthetic", self.alias)]["counted_outcome"] = "failure"
+        with self.assertRaisesRegex(ValueError, "published case changed"):
+            pr.counted_cases(version, keep)
+
     def test_pin_older_than_the_snapshot_keeps_the_primary(self):
         # The replaced case is published but the rerun is not: keep the primary.
         self.assertEqual(pr.counted_cases(dict(self.version, other_attempts=[]),
@@ -100,6 +117,53 @@ class PurgedRerunCountingTests(unittest.TestCase):
                 version = dict(self.version, other_attempts=[dict(self.rerun, **change)])
                 with self.assertRaisesRegex(ValueError, "not the pinned attempt"):
                     pr.counted_cases(version, self.decisions)
+
+    def test_arm_with_no_counted_outcome_is_dropped(self):
+        # Intent 025 rule 5 (2026-12-29 "Only that assembler"): the pinned counted
+        # evidence leaves the counted cases, after any pinned rerun swaps in.
+        unavailable = {("b"*64, "synthetic", self.alias): {
+            "dropped_evidence_sha256": "2"*64, "input_sha256": self.fp,
+            "grants": tuple(str(i)*64 for i in range(5))}}
+        self.assertEqual(pr.counted_cases(self.version, self.decisions, unavailable),
+                         [self.other])
+        self.assertEqual(pr.counted_cases(self.version, self.decisions), [self.other, self.rerun])
+        # A version that does not publish the dropped evidence predates the pin.
+        older = dict(self.version, cases=[self.other], other_attempts=[])
+        self.assertEqual(pr.counted_cases(older, self.decisions, unavailable), [self.other])
+        # Any other counted evidence for the alias is drift.
+        with self.assertRaisesRegex(ValueError, "counted case changed"):
+            pr.counted_cases(self.version, {}, unavailable)
+        with self.assertRaisesRegex(ValueError, "published case changed"):
+            pr.counted_cases(dict(self.version, other_attempts=[]), self.decisions, unavailable)
+
+    def test_unavailable_arms_resolve_from_their_pins(self):
+        from benchmarks import work_infrastructure_unavailable as ua
+        grants = tuple(str(i)*64 for i in range(5))
+        unavailable = {("b"*64, "synthetic", self.alias): {
+            "dropped_evidence_sha256": "2"*64, "input_sha256": self.fp, "grants": grants}}
+        original = dict(pr.COUNTED_PURGED_RERUNS)
+        self.addCleanup(lambda: (pr.COUNTED_PURGED_RERUNS.clear(),
+                                 pr.COUNTED_PURGED_RERUNS.update(original)))
+        pr.COUNTED_PURGED_RERUNS.update(self.decisions)
+        evidence = {"image_versions": [dict(self.version, tool="velvet")]}
+        row = {"sample": "H023", "tool": "velvet", "identity": "b"*64,
+               "input_sha256": self.fp, "grants": list(grants)}
+        report = {"schema": ua.SCHEMA, "decision": dict(ua.DECISION), "rows": [row]}
+        self.assertEqual(ua.records(evidence, report, "/r.json", unavailable=unavailable),
+                         [{"kind": "resolution", "sample": "H023", "tool": "velvet",
+                           "metric": "execution", "reason": "infrastructure_unavailable",
+                           "evidence": "/r.json"}])
+        for change, message in (({"grants": list(grants[:4])}, "not pinned"),
+                                ({"input_sha256": "e"*64}, "not pinned"),
+                                ({"tool": "spades"}, "version differs")):
+            with self.subTest(change=change), self.assertRaisesRegex(ValueError, message):
+                ua.records(evidence, dict(report, rows=[dict(row, **change)]), "/r.json",
+                           unavailable=unavailable)
+        with self.assertRaisesRegex(ValueError, "not published"):
+            older = {"image_versions": [dict(self.version, tool="velvet", other_attempts=[])]}
+            ua.records(older, report, "/r.json", unavailable=unavailable)
+        with self.assertRaisesRegex(ValueError, "unexpected"):
+            ua.records(evidence, dict(report, decision={}), "/r.json", unavailable=unavailable)
 
     def test_diagnostics_read_the_counted_arm(self):
         original = dict(pr.COUNTED_PURGED_RERUNS)

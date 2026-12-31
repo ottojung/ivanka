@@ -161,6 +161,111 @@ class OutcomeClassTest(unittest.TestCase):
         self.assertEqual(len(case["grants"]), 5)
 
 
+class GuardRecoveryTest(unittest.TestCase):
+    """A restart kills a run mid-grant; the next run of the same root resumes."""
+
+    CID = "a" * 64
+
+    def guard(self, root):
+        guard = hidden_run.Guard.__new__(hidden_run.Guard)
+        guard.root, guard.env, guard.controller, guard.process = Path(root), {}, None, None
+        return guard
+
+    def open_lease(self, root, name, cid):
+        from benchmarks.fail_closed_guard import lease
+        owner = "hidden-" + name
+        lease.append(root, {"schema": lease.SCHEMA, "lease": "p1-" + owner + "-x", "owner": owner,
+                            "state": "active", "mode": "pilot", "cid": cid, "cidfile": None,
+                            "pid": None, "fingerprint": None, "at_utc": 1.0})
+        hidden_run.guard_stop.arm(Path(root) / f"{name}.STOP", owner)
+        return "p1-" + owner + "-x"
+
+    def proof(self, env, cid):
+        return {"cid": cid, "container_removed": False, "fresh_absence_check": True,
+                "method": "exact_cid_inspect",
+                "absence_proof": {"observed_absent": True, "inspected_before": False,
+                                  "inspected_after": False, "checked_at_utc": "now"}}
+
+    def test_a_dead_runs_lease_is_closed_with_a_teardown_proof(self):
+        from benchmarks.fail_closed_guard import lease
+        with tempfile.TemporaryDirectory() as root:
+            ident = self.open_lease(root, "ivanka-hidden-0123", self.CID)
+            with mock.patch.object(hidden_run.guard_teardown, "stop_verified_cid",
+                                   side_effect=self.proof) as stop:
+                self.assertEqual(self.guard(root).recover(), [ident])
+            stop.assert_called_once_with({}, self.CID)
+            self.assertEqual(lease.latest(lease.events(root))[ident]["state"], "released")
+            self.assertFalse((Path(root) / "ivanka-hidden-0123.STOP").exists())
+            with mock.patch.object(hidden_run.guard_teardown, "stop_verified_cid") as stop:
+                self.assertEqual(self.guard(root).recover(), [])
+            stop.assert_not_called()
+
+    def test_a_startup_abort_without_a_cidfile_is_closed_from_the_guard_record(self):
+        # identity_lost at startup: the guard tore the container down (which
+        # removed its cidfile) and left the unbound lease active for its owner.
+        from benchmarks.fail_closed_guard import lease
+        with tempfile.TemporaryDirectory() as root:
+            name = "ivanka-hidden-cdef"
+            ident = self.open_lease(root, name, None)
+            cidfile = str(Path(root) / "cidfiles" / "x.cid")
+            journal = lease.events(root)
+            journal[-1]["cidfile"] = cidfile
+            Path(lease.path(root)).unlink()
+            for line in journal:
+                lease.append(root, line)
+            abort = {"schema": lease.SCHEMA, "event": "startup_abort", "lease_id": ident,
+                     "owner": "hidden-" + name, "cidfile": cidfile, "reason": "identity_lost",
+                     "lease_state": "active_unreleased", "cid": self.CID,
+                     "teardown": self.proof({}, self.CID), "teardown_result": "proven"}
+            lease.append(root, abort)
+            with mock.patch.object(hidden_run.guard_teardown, "stop_verified_cid",
+                                   side_effect=self.proof) as stop:
+                self.assertEqual(self.guard(root).recover(), [ident])
+            stop.assert_called_once_with({}, self.CID)
+            self.assertEqual(lease.latest(lease.events(root))[ident]["state"], "released")
+            self.assertFalse((Path(root) / f"{name}.STOP").exists())
+
+    def test_an_unproven_startup_abort_leaves_the_lease_open(self):
+        from benchmarks.fail_closed_guard import lease
+        with tempfile.TemporaryDirectory() as root:
+            ident = self.open_lease(root, "ivanka-hidden-0f0f", None)
+            lease.append(root, {"schema": lease.SCHEMA, "event": "startup_abort",
+                                "lease_id": ident, "owner": "hidden-ivanka-hidden-0f0f",
+                                "cidfile": None, "cid": self.CID,
+                                "teardown_result": "unproven"})
+            with mock.patch.object(hidden_run.guard_teardown, "stop_verified_cid") as stop:
+                self.assertEqual(self.guard(root).recover(), [])
+            stop.assert_not_called()
+
+    def test_a_container_that_survives_keeps_the_lease_open(self):
+        from benchmarks.fail_closed_guard import lease
+        from benchmarks.fail_closed_guard.teardown import TeardownError
+        with tempfile.TemporaryDirectory() as root:
+            ident = self.open_lease(root, "ivanka-hidden-4567", self.CID)
+            with mock.patch.object(hidden_run.guard_teardown, "stop_verified_cid",
+                                   side_effect=TeardownError("container_survived")):
+                with self.assertRaises(TeardownError):
+                    self.guard(root).recover()
+            self.assertEqual(lease.latest(lease.events(root))[ident]["state"], "active")
+            self.assertTrue((Path(root) / "ivanka-hidden-4567.STOP").exists())
+
+    def test_a_lease_without_a_cid_is_left_for_the_watchdog(self):
+        with tempfile.TemporaryDirectory() as root:
+            self.open_lease(root, "ivanka-hidden-89ab", None)
+            with mock.patch.object(hidden_run.guard_teardown, "stop_verified_cid") as stop:
+                self.assertEqual(self.guard(root).recover(), [])
+            stop.assert_not_called()
+
+    def test_two_runs_cannot_share_a_guard_root(self):
+        from benchmarks.fail_closed_guard.errors import GuardExceeded
+        with tempfile.TemporaryDirectory() as root:
+            holder = hidden_run.p1_harness.ExclusiveLock(Path(root) / "controller.lock")
+            with holder:
+                with self.assertRaises(GuardExceeded) as caught:
+                    self.guard(root).__enter__()
+            self.assertEqual(caught.exception.reason, "guard_root_in_use")
+
+
 class ResolutionTest(unittest.TestCase):
     def test_assembler_failures_and_double_refusals_resolve(self):
         with tempfile.TemporaryDirectory() as root:

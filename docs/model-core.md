@@ -207,3 +207,27 @@ best pair, and single swaps cannot reach it) and equal_strains-s014, where
 the pick takes recombinants of the two strains (every 31-mer real, the
 phase switched) scored about 1,900 nats above the emitted pair on 2,000
 pairs. That case is the open problem for step 3.
+
+## Why the pick takes recombinants on equal_strains-s014 (December 31, 2026)
+
+On equal_strains-s014 (two strains, 50/50) the pick takes three
+phase-switched contigs (every 31-mer real, the phase switched part way)
+in place of the emitted pair. Score terms on MiCall's inputs (2,000
+pairs, f6a9b22e):
+
+| set | lengths | fitted likelihood | description cost | total |
+|---|---|---|---|---|
+| emitted pair | 9,520 + 10,074 | -34,225 | 19,914 | -54,169 |
+| best recombinant pair | 9,660 + 10,148 | -33,625 | 20,066 | -53,769 |
+| the pick (three recombinants) | 9,660 + 10,478 + 10,148 | -31,596 | 20,557 | -52,248 |
+
+The emitted contig of the second strain is short (9,520 of 9,686 bases,
+0.944 of its 31-mers), so reads past its ends score as noise. Two
+recombinants that both reach full length explain those reads, and a read
+pair rarely spans variant sites on both sides of a switch, so the phase
+error costs little. The third recombinant costs only 2,099 to describe
+given the other two and buys 2,029 more. The model is right about the
+pool it is given: no full-length, correctly phased contig of the second
+strain is in it. Step 3 needs either that contig in the pool or phase
+evidence that outweighs end coverage before the pick can replace the
+emitted set; until then the pick stays report-only.

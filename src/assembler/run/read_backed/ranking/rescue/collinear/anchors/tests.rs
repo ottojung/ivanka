@@ -1,4 +1,4 @@
-use super::{chain, coverage, rc, related};
+use super::{chain, coverage, rc, related, unique};
 
 #[test]
 fn chain_requires_distributed_collinear_anchors() {
@@ -24,4 +24,15 @@ fn reverse_orientation_and_unrelated_repeats() {
         .collect();
     assert!(related(&a, &rc(&a)));
     assert!(!related(&a, &vec![b'A'; 1000]));
+}
+
+#[test]
+fn anchors_are_fifteen_letter_words() {
+    // A 14-letter word twice, each time followed by a different letter:
+    // as 15-letter words both stay unique anchors.
+    let seq = b"ACGTTGCAAGGCTAACCCCCCCCACGTTGCAAGGCTAG";
+    let anchors = unique(seq);
+    assert!(anchors.keys().all(|w| w.len() == 15));
+    assert_eq!(anchors.get(&b"ACGTTGCAAGGCTAA"[..]), Some(&0));
+    assert_eq!(anchors.get(&b"ACGTTGCAAGGCTAG"[..]), Some(&23));
 }

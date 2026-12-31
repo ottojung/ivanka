@@ -8,6 +8,7 @@ use choice::choose;
 mod decision;
 mod discordant;
 mod limits;
+mod scope;
 #[cfg(test)]
 use limits::repeated;
 
@@ -17,7 +18,7 @@ pub(in super::super::super) fn prefer(
     stats: &Statistics,
     primary: usize,
 ) -> usize {
-    if contigs.len() < 2 || contigs.len() > 16 || contigs[primary].len() < 2500 {
+    if !scope::considered(contigs.len(), contigs[primary].len()) {
         return primary;
     }
     let length = contigs[primary].len();

@@ -5,7 +5,7 @@ use std::collections::HashMap;
 /// Greedy search: make the move (one or two toggles) that raises the score
 /// most, stop when no move helps. Scores are cached by set, so a set met
 /// again in a later round is not fitted twice.
-pub(crate) fn choose(all: &[Vec<u8>], table: &Table, pairs: usize) -> (Vec<usize>, f64) {
+pub(super) fn climb(all: &[Vec<u8>], table: &Table, pairs: usize) -> (Vec<usize>, f64) {
     let shared = Shared::new(all);
     let mut cache: HashMap<Vec<usize>, f64> = HashMap::new();
     let mut value_of = |set: &[usize]| {

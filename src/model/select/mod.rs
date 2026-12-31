@@ -1,3 +1,8 @@
+mod near;
+mod pick;
+mod prune;
+#[cfg(test)]
+pub(in crate::model) use prune::prune;
 mod search;
 mod shared;
 #[cfg(test)]
@@ -7,13 +12,25 @@ mod tests;
 use super::cost::description;
 use super::cost::rc;
 use super::place::Table;
-pub(crate) use search::choose;
 use shared::Shared;
 
 /// Smallest share of the explained pairs a contig may carry. A 10% floor
 /// was tried on December 22, 2026 and lost more on 8% mixture components
 /// than it saved in contigs, so it is off.
 const FLOOR: f64 = 0.0;
+
+/// The model's pick: the greedy search, then the prune, scored again.
+pub(crate) fn choose(all: &[Vec<u8>], table: &Table, pairs: usize) -> (Vec<usize>, f64) {
+    let (found, value) = search::climb(all, table, pairs);
+    let mut set = prune::prune(table, found.clone());
+    set.sort_unstable();
+    let value = if set == found {
+        value
+    } else {
+        score(all, table, &set, pairs)
+    };
+    (set, value)
+}
 
 /// Penalized score of `set`: fitted log-likelihood minus the cost of
 /// describing its contigs, longest first, each given the ones before it.

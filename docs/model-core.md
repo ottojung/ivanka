@@ -182,3 +182,28 @@ picking between near-copies) on MiCall's exact inputs, best single-contig
 Worse than emitted by more than 0.005: equal_strains-s014 (a different pair
 of two), complex_mixture-s002-bg180 and -s003-bg240 (four-strain mixtures
 where the 10% prune drops a real 8% strain).
+
+## The pick prunes contigs that own under 5% of the pairs (December 31, 2026)
+
+With the start paid once per pair, the greedy search still keeps
+near-copies that each own a sliver of the reads: 37 of the 347 original
+synthetic cases and 14 of the 117 replacement-input cases came out with
+more contigs than true strains. After the search, the model's pick now
+drops, one at a time, the contig that owns the fewest pairs (posterior over
+one half) while it owns less than 5% of the owned pairs. When that contig
+and the one that best explains its pairs are near-copies (it explains nine
+in ten of the partner's pairs within one nat), the one whose removal costs
+less likelihood goes. The set is then scored again.
+
+| set | emitted | no prune | 10% prune | 5% prune |
+|---|---|---|---|---|
+| 347 original: recall, cases over the truth count | 0.9973, 1 | 0.9976, 37 | 0.9975, 0 | 0.9975, 1 |
+| 117 replacement: recall, cases over the truth count | 0.9923, 1 | 0.9946, 14 | 0.9936, 0 | 0.9937, 1 |
+
+The 10% prune dropped the real 8% strain of complex_mixture-s003-bg240.
+At 5%, two cases lose more than 0.005 recall against the emitted set:
+complex_mixture-s002-bg180 (truths 65/25/8/2%: the kept pair is not the
+best pair, and single swaps cannot reach it) and equal_strains-s014, where
+the pick takes recombinants of the two strains (every 31-mer real, the
+phase switched) scored about 1,900 nats above the emitted pair on 2,000
+pairs. That case is the open problem for step 3.

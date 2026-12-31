@@ -1,4 +1,5 @@
 mod independent;
+pub(super) mod join;
 mod rescue;
 use super::scoring::Statistics;
 use super::{encode, index, rc, rolling_canonical_kmers, scoring, Entry, Reads, K};

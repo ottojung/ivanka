@@ -33,8 +33,10 @@ pub(super) fn write(
     let _novel = ranking::append_independent(&mut selected, contigs, reads, &statistics, chosen);
     output::report(contigs.len(), chosen, &statistics);
     drop((statistics, hits));
+    let candidates: Vec<Vec<u8>> = contigs.iter().chain(&pool).cloned().collect();
     ranking::recover(&mut selected, pool, reads);
     ranking::split_collapsed(&mut selected, reads);
+    ranking::join::extend(&mut selected, &candidates, reads);
     #[cfg(feature = "independent-fusion-split")]
     ranking::split_fusion(&mut selected, reads);
     output::finish(&mut selected, reads);

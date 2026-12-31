@@ -393,7 +393,10 @@ The milestone is done when both parts hold on main's build:
 
 At the last count (December 31, 2026) 57 reachable changes and 4 unclear
 ones of the beta.1 sample are still open, and of audit B (every change now
-read) 63 reachable and 4 unclear.
+read) 13 reachable and 2 unclear. In audit B, 52 changes are caught by unit
+tests of the decision in `src/` (the `caught_by_case` column says
+`unit:` and the test module): 42 by tests written for them, each seen to
+fail with its change applied, and 10 by tests that already existed.
 
 ## Intended changes
 

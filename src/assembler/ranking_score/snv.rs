@@ -48,4 +48,6 @@ pub(crate) fn supported_snv_alternative(
 }
 
 #[cfg(test)]
+mod bounds;
+#[cfg(test)]
 mod tests;

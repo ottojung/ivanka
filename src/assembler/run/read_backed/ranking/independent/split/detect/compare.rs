@@ -28,3 +28,20 @@ pub(super) fn compare(
         _ => Some(point),
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::{compare, INSERT_MAX};
+
+    #[test]
+    fn a_gap_of_exactly_insert_max_with_a_fifth_on_each_side_splits() {
+        let gap = |width: usize, each: usize| {
+            let (mut left, mut right) = (vec![0; 5002], vec![0; 5002]);
+            (left[1000], right[1000]) = (each, each);
+            compare(None, &left, &right, (1000, 1000 + width), 100, 5000)
+        };
+        assert_eq!(gap(INSERT_MAX, 20), Some(1000));
+        assert_eq!(gap(INSERT_MAX + 1, 20), None);
+        assert_eq!(gap(INSERT_MAX, 19), None);
+    }
+}

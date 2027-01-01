@@ -12,4 +12,6 @@ fn ambiguous_exact_pair_requires_both_complete_inward_mates() {
     let mut wrong = right.clone();
     wrong[39] = b'G';
     assert!(!index.any_inward(&left, &wrong));
+    // A mate whose first word is nowhere in the sequence is not placed.
+    assert!(!index.any_inward(&[b'G'; 40], &right));
 }

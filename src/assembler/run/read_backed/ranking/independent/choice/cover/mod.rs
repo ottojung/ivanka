@@ -3,6 +3,7 @@
 //! phase. The pair counts are an evidence criterion, not a proof of abundance.
 use super::{Entry, Statistics, K};
 mod fit;
+mod limits;
 mod search;
 
 pub(in super::super) fn replace(
@@ -29,9 +30,7 @@ pub(in super::super) fn replace(
     let qualified: Vec<_> = eligible
         .iter()
         .enumerate()
-        .map(|(i, &e)| {
-            e && lengths[i] >= 500 && stats.coverage[i] * 100 >= (contigs[i].len() - K + 1) * 95
-        })
+        .map(|(i, &e)| e && limits::qualified(lengths[i], stats.coverage[i], contigs[i].len()))
         .collect();
     let Some((a, b)) = search::best(masks, &qualified, &lengths, primary) else {
         return;

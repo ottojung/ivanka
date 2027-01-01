@@ -20,6 +20,11 @@ fn possible_boundary(counts: [usize; 4], total: usize) -> bool {
         && (other + unknown) * 100 >= total * 15
 }
 
+/// At least 100 pairs on the other path alone, and a tenth of those placed.
+pub(super) fn exact_enough(exact: usize, placed: usize) -> bool {
+    !(exact < 100 || exact * 10 < placed)
+}
+
 /// Under two thirds of the pairs placed: the cycle may need repair.
 pub(super) fn repair_cycle(placed: usize, total: usize) -> bool {
     placed * 3 < total * 2

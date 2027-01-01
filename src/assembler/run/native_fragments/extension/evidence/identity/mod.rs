@@ -58,3 +58,6 @@ pub(super) fn offset(seq: &[u8], old: &[u8]) -> Option<usize> {
         })
         .flatten()
 }
+
+#[cfg(test)]
+mod tests;

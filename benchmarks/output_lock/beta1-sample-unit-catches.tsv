@@ -1,0 +1,66 @@
+id	place	from	to	class	caught_by	note
+344	src/assembler/ranking/redundancy.rs:34	>=	>	reachable	unit:ranking::shadow_tests	
+382	src/assembler/ranking/redundancy.rs:35	20	21	reachable	unit:ranking::shadow_tests	
+346	src/assembler/ranking/redundancy.rs:35	>=	>	reachable	unit:ranking::shadow_tests	
+384	src/assembler/ranking/redundancy.rs:35	19	20	reachable	unit:ranking::shadow_tests	
+422	src/assembler/ranking_score/extension/containment.rs:33	<	<=	reachable	unit:ranking_score::extension::containment_tests	
+472	src/assembler/ranking_score/extension/containment.rs:52	9	8	reachable	unit:ranking_score::extension::containment_tests	
+549	src/assembler/ranking_score/rank.rs:12	0	1	reachable	unit:ranking_score::tests_bounds	
+586	src/assembler/ranking_score/snv.rs:13	50	51	reachable	unit:ranking_score::snv::bounds	
+674	src/assembler/reads/dna/hash.rs:34	30	29	unclear		unclear: the FastMap hash only orders lookups; its own comment says no output depends on iteration order, not yet proved for every use
+754	src/assembler/reads/index/compact/storage/layout.rs:21	32	33	reachable	unit:reads::index::compact::storage::tests	
+1003	src/assembler/run/finish/reservoir.rs:9	>=	>	reachable	unit:finish::reservoir::tests	
+1005	src/assembler/run/finish/reservoir.rs:9	>=	>	reachable	unit:finish::reservoir::tests	
+1011	src/assembler/run/finish/reservoir.rs:17	&&	||	reachable	unit:finish::reservoir::tests	
+1061	src/assembler/run/finish/tandem/detect.rs:8	100	99	reachable	unit:finish::tandem::tests	
+1505	src/assembler/run/native_fragments/extension/evidence/locus.rs:19	<=	<	reachable	unit:extension::evidence::locus::tests	
+1980	src/assembler/run/read_backed/circle/overlap/mod.rs:6	/	*	reachable	unit:circle::overlap::tests	
+1981	src/assembler/run/read_backed/circle/overlap/mod.rs:6	2	3	reachable	unit:circle::overlap::tests	
+1998	src/assembler/run/read_backed/circle/overlap/near_cycle/period.rs:11	512	511	reachable	unit:circle::overlap::near_cycle::bounds	
+2348	src/assembler/run/read_backed/output/phase_variants/gate/mod.rs:38	&&	||	reachable	unit:output::phase_variants::gate::tests	
+2433	src/assembler/run/read_backed/output/polish/nest.rs:22	2	1	reachable	unit:output::polish::tests::nested_controls	
+2414	src/assembler/run/read_backed/output/polish/nest.rs:50	&&	||	reachable	unit:output::polish::tests::nested_controls	
+2579	src/assembler/run/read_backed/output/repeat_join.rs:43	>	>=	reachable	unit:output::repeat_join::join_tests	
+2518	src/assembler/run/read_backed/output/repeat_join/overlap.rs:31	>	<	reachable	unit:output::repeat_join::join_tests	
+2611	src/assembler/run/read_backed/output/secondary.rs:30	true	false	reachable		open: needs a secondary contig that the near-cycle repair reopens
+2620	src/assembler/run/read_backed/ranking/independent/choice/cover/fit.rs:34	>=	>	reachable	unit:choice::cover::fit::tests	
+2687	src/assembler/run/read_backed/ranking/independent/choice/cover/mod.rs:33	>=	>	reachable	unit:choice::cover::limits	
+2738	src/assembler/run/read_backed/ranking/independent/choice/cover/search.rs:12	100	99	reachable	unit:choice::cover::limits	
+2955	src/assembler/run/read_backed/ranking/independent/placement/ambiguous.rs:14	false	true	reachable	unit:placement::ambiguous::tests	
+3153	src/assembler/run/read_backed/ranking/independent/primary/discordant.rs:5	*	+	reachable	unit:primary::discordant::tests	
+3165	src/assembler/run/read_backed/ranking/independent/primary/discordant.rs:6	0	1	reachable	unit:primary::discordant::tests	
+3219	src/assembler/run/read_backed/ranking/independent/primary/mod.rs:15	100	99	reachable	unit:independent::primary::limits	
+3214	src/assembler/run/read_backed/ranking/independent/primary/mod.rs:34	*	+	reachable	unit:independent::primary::limits	
+3370	src/assembler/run/read_backed/ranking/independent/single/mod.rs:43	100	101	reachable	unit:independent::single::tests	
+3372	src/assembler/run/read_backed/ranking/independent/single/mod.rs:43	10	11	reachable	unit:independent::single::tests	
+3436	src/assembler/run/read_backed/ranking/independent/single/threshold.rs:7	100	101	reachable	unit:single::threshold::tests	
+3470	src/assembler/run/read_backed/ranking/independent/single/threshold.rs:29	2	1	reachable	unit:single::threshold::tests	
+3509	src/assembler/run/read_backed/ranking/independent/split/collapse/depth.rs:18	1	2	reachable	unit:split::collapse::bounds	
+3653	src/assembler/run/read_backed/ranking/independent/split/detect.rs:13	5	4	reachable	unit:split::detect::compare::tests	
+3603	src/assembler/run/read_backed/ranking/independent/split/detect/compare.rs:12	>	>=	reachable	unit:split::detect::compare::tests	
+3625	src/assembler/run/read_backed/ranking/independent/split/detect/repeat.rs:9	50	51	reachable	unit:split::detect::repeat::tests	
+3717	src/assembler/run/read_backed/ranking/mod.rs:33	*	+	reachable	unit:read_backed::tests::support_scope	
+3819	src/assembler/run/read_backed/ranking/rescue/collinear/candidates.rs:23	+	-	reachable		open: needs a run where the collinear rescue finds candidates (paths of 9,000 nt or more)
+3868	src/assembler/run/read_backed/ranking/rescue/collinear/candidates.rs:46	100	99	reachable	unit:rescue::collinear::limits	
+4058	src/assembler/run/read_backed/ranking/rescue/mod.rs:19	2	1	reachable	unit:rescue::limits::tests	
+4069	src/assembler/run/read_backed/ranking/rescue/mod.rs:29	95	96	reachable	unit:rescue::limits::tests	
+4070	src/assembler/run/read_backed/ranking/rescue/mod.rs:29	95	94	reachable	unit:rescue::limits::tests	
+4124	src/assembler/run/read_backed/ranking/rescue/residual_graph/admission.rs:36	*	+	reachable	unit:rescue::limits::tests	
+4309	src/assembler/run/read_backed/ranking/rescue/residual_graph/graph/walk.rs:2	1	2	reachable	unit:residual_graph::graph::tests	
+4554	src/assembler/run/read_backed/ranking/rescue/search.rs:7	0	1	equivalent		total is the number of distinct pairs; with a single pair the smaller side of every path pair holds none, so explains() refuses them all and choose() returns None either way
+4660	src/assembler/run/read_backed/ranking/rescue/split_rescue/shape.rs:5	*	+	reachable	unit:split_rescue::shape::tests	occurrence 4 (the two-thirds clause) is equivalent: 4:5 and 115% already imply it
+4683	src/assembler/run/read_backed/ranking/rescue/split_rescue/shape.rs:17	100	99	reachable	unit:split_rescue::shape::tests	
+4646	src/assembler/run/read_backed/ranking/rescue/split_rescue/shape.rs:18	>=	>	reachable	unit:split_rescue::shape::tests	
+4787	src/assembler/run/read_backed/scoring.rs:16	0usize	1usize	reachable	unit:read_backed::tests::support_scope	
+5074	src/assembler/run_seed/residual/driver.rs:27	>	>=	reachable	unit:run_seed::residual::tests::driver	
+5101	src/assembler/run_seed/residual/merge.rs:27	0	1	reachable	unit:run_seed::residual::tests::driver	
+5152	src/assembler/run_seed/residual/span.rs:14	0	1	reachable	unit:run_seed::residual::tests::units	
+5134	src/assembler/run_seed/residual/span.rs:14	>=	>	reachable	unit:run_seed::residual::tests::units	
+5157	src/assembler/run_seed/residual/span.rs:34	1	0	reachable	unit:run_seed::residual::tests::units	
+5130	src/assembler/run_seed/residual/span.rs:39	<=	<	reachable	unit:run_seed::residual::mosaic::tests	
+5164	src/assembler/setup/audit/candidate/evidence.rs:27	>=	>	reachable	unit:setup::audit::candidate::tests	
+5203	src/assembler/setup/audit/candidate/mod.rs:20	16	17	reachable	unit:setup::audit::candidate::tests	
+1474	src/assembler/run/native_fragments/extension/evidence/identity.rs:54	<=	<	unclear	unit:extension::evidence::identity::tests	caught by a unit test; whether any output shows it is still unproved
+1916	src/assembler/run/read_backed/circle/breakpoint/locate.rs:5	<	<=	unclear	unit:circle::breakpoint::refine_tests	
+1940	src/assembler/run/read_backed/circle/breakpoint/locate.rs:5	2500	2499	unclear	unit:circle::breakpoint::refine_tests	
+4852	src/assembler/run/read_backed/tiling.rs:14	32	33	unclear	unit:read_backed::tests::trimming_cases	

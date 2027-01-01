@@ -7,3 +7,5 @@ pub(super) fn length(sequence: &[u8], min: usize, max: usize) -> Option<usize> {
         .rev()
         .find(|&n| sequence[..n] == sequence[sequence.len() - n..])
 }
+#[cfg(test)]
+mod tests;

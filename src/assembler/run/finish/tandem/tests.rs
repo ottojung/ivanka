@@ -37,3 +37,21 @@ fn one_genome_or_short_terminal_repeats_are_left_whole() {
 pub(super) fn ascii(seq: &[u8]) -> &str {
     std::str::from_utf8(seq).unwrap()
 }
+
+#[test]
+fn copies_at_offsets_in_neighbouring_100_letter_bands_count_together() {
+    // 250 letters copied 2,400 letters on and 250 more 2,590 on: about 236
+    // words each, under the 300-hit floor alone but over it together.
+    let p = genome(13, 2000, 1, None);
+    let filler = |seed, len| genome(seed, len, 1, None);
+    let seq = [
+        &p[..],
+        &filler(17, 400),
+        &p[..250],
+        &filler(19, 1440),
+        &p[1500..1750],
+        &filler(23, 200),
+    ]
+    .concat();
+    assert!(detect::find(&seq).is_some());
+}

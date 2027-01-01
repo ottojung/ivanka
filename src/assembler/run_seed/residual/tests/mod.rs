@@ -5,6 +5,7 @@ use super::mosaic::union_novel;
 use super::order::{ranked, redundant};
 use super::pairs::residual;
 use super::rc;
+use super::span::supported;
 use super::Reads;
 use super::{append, extend};
 

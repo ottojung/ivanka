@@ -24,6 +24,15 @@ fn three_output_slots_leave_no_room_for_a_span_favourite() {
             .collect::<Vec<_>>(),
         [1]
     );
+    // A favourite backed by a single read still counts.
+    let one = vec![
+        (0, (candidates[0].1 .0.clone(), 1)),
+        (1, (candidates[1].1 .0.clone(), 1)),
+    ];
+    assert_eq!(
+        span_favorites(&one, 4, 0).into_iter().collect::<Vec<_>>(),
+        [1]
+    );
 }
 
 #[test]

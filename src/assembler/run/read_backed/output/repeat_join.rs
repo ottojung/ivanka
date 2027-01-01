@@ -20,6 +20,8 @@ use super::Entry;
 #[cfg(test)]
 mod helpers;
 #[cfg(test)]
+mod join_tests;
+#[cfg(test)]
 mod limit_tests;
 mod overlap;
 mod search;

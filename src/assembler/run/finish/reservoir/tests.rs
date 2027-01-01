@@ -33,3 +33,23 @@ fn residual_contigs_join_after_ranked_originals() {
     let pool = extend(vec![first.clone()], &[first.clone(), second.clone()]);
     assert_eq!(pool, vec![first, second]);
 }
+
+#[test]
+fn duplicates_share_exactly_95_percent_of_each_side() {
+    let a: HashSet<u64> = (0..100).collect();
+    let b: HashSet<u64> = (5..101).collect(); // 95 in common, 96 words
+    assert!(duplicate(&a, &b) && duplicate(&b, &a));
+    let c: HashSet<u64> = (6..101).collect(); // 94 in common
+    assert!(!duplicate(&a, &c) && !duplicate(&c, &a));
+}
+
+#[test]
+fn a_reservoir_path_needs_500_letters_and_some_reads() {
+    let seq = |n: usize| {
+        (0..n)
+            .map(|i| b"ACGT"[(i * 7 + i / 13) % 4])
+            .collect::<Vec<u8>>()
+    };
+    assert!(prepare(true, &[seq(499)], &[9]).is_empty());
+    assert!(prepare(true, &[seq(900)], &[0]).is_empty());
+}

@@ -36,7 +36,7 @@ pub(super) fn nest(entries: &mut [Entry], dominant: usize) {
 
 /// Bases of `seq` to drop so that it starts at least `MARGIN` inside
 /// `primary`, placed by the first anchor unique near both starts.
-fn excess(seq: &[u8], primary: &[u8]) -> Option<usize> {
+pub(super) fn excess(seq: &[u8], primary: &[u8]) -> Option<usize> {
     let head = &primary[..(2 * WINDOW).min(primary.len())];
     let offset = (0..WINDOW.min(seq.len().saturating_sub(K))).find_map(|i| {
         let kmer = &seq[i..i + K];

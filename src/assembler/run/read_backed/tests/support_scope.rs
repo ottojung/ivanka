@@ -1,4 +1,4 @@
-use super::{index, scoring, Reads};
+use super::{index, ranking, scoring, Reads};
 
 #[test]
 fn alternative_path_count_does_not_change_local_read_support() {
@@ -35,4 +35,17 @@ fn alternative_path_count_does_not_change_local_read_support() {
         assert_eq!(alternatives.depth[i], solo.depth[0]);
     }
     assert_eq!(alternatives.coverage[16], 0);
+}
+
+#[test]
+fn equal_ranking_scores_prefer_more_breadth_times_pairs() {
+    // Same length, so breadth squared times pairs ties at 64 and at 36.
+    let stats = |coverage: Vec<usize>, pairs: Vec<usize>| scoring::Statistics {
+        depth: vec![],
+        pairs,
+        coverage,
+    };
+    let contigs = vec![vec![b'A'; 31]; 2];
+    assert_eq!(ranking::best(&contigs, &stats(vec![8, 4], vec![1, 4])), 1);
+    assert_eq!(ranking::best(&contigs, &stats(vec![2, 3], vec![9, 4])), 0);
 }

@@ -37,4 +37,6 @@ pub(in super::super) fn repair_secondary(
 }
 
 #[cfg(test)]
+mod near;
+#[cfg(test)]
 mod tests;

@@ -22,7 +22,7 @@ id	place	from	to	class	caught_by	note
 2414	src/assembler/run/read_backed/output/polish/nest.rs:50	&&	||	reachable	unit:output::polish::tests::nested_controls	
 2579	src/assembler/run/read_backed/output/repeat_join.rs:43	>	>=	reachable	unit:output::repeat_join::join_tests	
 2518	src/assembler/run/read_backed/output/repeat_join/overlap.rs:31	>	<	reachable	unit:output::repeat_join::join_tests	
-2611	src/assembler/run/read_backed/output/secondary.rs:30	true	false	reachable		open: needs a secondary contig that the near-cycle repair reopens
+2611	src/assembler/run/read_backed/output/secondary.rs:30	true	false	reachable		open: the near-cycle branch keeps its result only when terminal recovery then adds 256 letters or more, so a case needs reads reaching that far past the reopened end and an exact terminal repeat over 1,024 letters (else the exact repair answers first)
 2620	src/assembler/run/read_backed/ranking/independent/choice/cover/fit.rs:34	>=	>	reachable	unit:choice::cover::fit::tests	
 2687	src/assembler/run/read_backed/ranking/independent/choice/cover/mod.rs:33	>=	>	reachable	unit:choice::cover::limits	
 2738	src/assembler/run/read_backed/ranking/independent/choice/cover/search.rs:12	100	99	reachable	unit:choice::cover::limits	

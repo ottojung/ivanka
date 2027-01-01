@@ -43,3 +43,6 @@ pub(super) fn pairs(seqs: &[Vec<u8>], eligible: &[bool], masks: &[u16]) -> Vec<C
     });
     candidates
 }
+
+#[cfg(test)]
+mod tests;

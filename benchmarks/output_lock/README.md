@@ -394,9 +394,11 @@ The milestone is done when both parts hold on main's build:
 At the last count (January 1, 2027), of the beta.1 sample, 61 changes that
 no locked run catches were checked against unit tests of the decision in
 `src/` ([beta1-sample-unit-catches.tsv](beta1-sample-unit-catches.tsv)):
-57 are caught (7 by tests that already existed on main, the rest by tests
+59 are caught (7 by tests that already existed on main, the rest by tests
 written for them, each seen to fail with its change applied), 4554 is
-equivalent, 674 stays unclear, and 2611 and 3819 are still open. The 4
+equivalent and 674 stays unclear. 2611 and 3819 were the last open ones:
+a near-cycle test with 300 missing end letters and a collinear pair test
+with two strains 5% apart catch them. The 4
 unclear changes of the first rounds (1474, 1916, 1940, 4852) are caught by
 unit tests too, so the table now lists 65 changes. Of audit B (every change read),
 5 reachable changes are open and none unclear; change 1596 was settled as

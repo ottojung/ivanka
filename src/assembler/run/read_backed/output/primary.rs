@@ -19,6 +19,7 @@ pub(super) fn entries(
         &header,
         &sequence[start..end],
         &depth[start..end.saturating_sub(K - 1).max(start)],
+        reads.seed_counts.shallow(),
     );
     circle::recover_entries(selected, repaired, sequence, reads, native_len)
 }

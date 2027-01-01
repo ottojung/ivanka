@@ -29,10 +29,19 @@ pub(crate) struct SeedCounts {
 /// A seed k-mer normally needs this many sampled occurrences.
 pub(crate) const SOLID: u32 = 15;
 
+/// Below this typical count (about 130-fold) a sample is shallow.
+pub(crate) const SHALLOW: u32 = 45;
+
 impl SeedCounts {
     /// A whole sample too thin for any SOLID k-mer, whose floor was lowered.
     pub(crate) fn thin(&self) -> bool {
         self.floor < SOLID
+    }
+
+    /// A sample whose typical seed k-mer is sampled fewer than three times
+    /// SOLID. Its depth survives the release of the counts after extension.
+    pub(crate) fn shallow(&self) -> bool {
+        self.typical > 0 && self.typical < SHALLOW
     }
 }
 

@@ -1,7 +1,7 @@
 use super::{repair_secondary, Reads};
 use std::fs;
 
-fn linear() -> Vec<u8> {
+pub(super) fn linear() -> Vec<u8> {
     let mut state = 713u64;
     (0..4000)
         .map(|_| {
@@ -13,9 +13,11 @@ fn linear() -> Vec<u8> {
         .collect()
 }
 
-fn library(sequence: &[u8]) -> Reads {
-    let prefix =
-        std::env::temp_dir().join(format!("ivanka-secondary-exact-{}", std::process::id()));
+pub(super) fn library(sequence: &[u8]) -> Reads {
+    static NEXT: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+    let n = NEXT.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+    let name = format!("ivanka-secondary-{}-{n}", std::process::id());
+    let prefix = std::env::temp_dir().join(name);
     let a = prefix.with_extension("r1.fq");
     let b = prefix.with_extension("r2.fq");
     let last = sequence.len() - 150;

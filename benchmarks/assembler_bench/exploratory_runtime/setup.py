@@ -38,8 +38,10 @@ def prepare(registry_path, baseline_path, tool, mode, argv, reserve_bytes):
     paths = [root.resolve(), store, workspace]
     if not all(p.is_dir() for p in paths):
         raise ValueError("missing measured directory")
-    if len({p.stat().st_dev for p in paths}) != 1:
-        raise ValueError("exploration paths are not on the shared filesystem")
+    # Root, store and workspace may be on different filesystems: podman's
+    # store is on the fast disk, benchmark data on the storage drive (Dec 23
+    # 2026); the one-filesystem rule only served Intent 018's removed
+    # free-space reservation.
     policy = configparser.ConfigParser()
     if not policy.read(storage) or {k: v.strip("\"'") for k, v in policy["storage"].items()} != {
             "driver": "overlay", "graphroot": str(store / "store"),

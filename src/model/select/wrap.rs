@@ -7,11 +7,26 @@
 /// Shortest repeated end that counts as a wrap.
 const MIN_WRAP: usize = 64;
 
+/// Shortest repeated end, and the largest share of differing letters (one
+/// in 50), that count as a wrap with mismatches: the walk may have run onto
+/// the start of a close second strain.
+const MIN_NEAR: usize = 256;
+const NEAR_PER: usize = 50;
+
 /// Longest exact repeat of the start at the end, at most half the contig.
 fn wrap(seq: &[u8]) -> Option<usize> {
     (MIN_WRAP..=seq.len() / 2)
         .rev()
         .find(|&n| seq[..n] == seq[seq.len() - n..])
+}
+
+/// Longest end that repeats the start with at most one letter in 50 changed.
+fn near_wrap(seq: &[u8]) -> Option<usize> {
+    (MIN_NEAR..=seq.len() / 2).rev().find(|&n| {
+        let tail = &seq[seq.len() - n..];
+        let changed = seq[..n].iter().zip(tail).filter(|(a, b)| a != b).count();
+        changed * NEAR_PER <= n
+    })
 }
 
 /// Add, for each candidate that ends on a copy of its start, the candidate
@@ -20,12 +35,14 @@ pub(crate) fn unwrap(all: &mut Vec<Vec<u8>>) {
     if std::env::var_os("IVANKA_MODEL_WRAPTRIM").is_none() {
         return;
     }
-    add_unwrapped(all);
+    let near = std::env::var("IVANKA_MODEL_WRAPTRIM").is_ok_and(|v| v == "near");
+    add_unwrapped(all, near);
 }
 
-fn add_unwrapped(all: &mut Vec<Vec<u8>>) {
+fn add_unwrapped(all: &mut Vec<Vec<u8>>, near: bool) {
     for i in 0..all.len() {
-        if let Some(n) = wrap(&all[i]) {
+        let found = wrap(&all[i]).or_else(|| near.then(|| near_wrap(&all[i])).flatten());
+        if let Some(n) = found {
             let trimmed = all[i][..all[i].len() - n].to_vec();
             if !all.contains(&trimmed) {
                 all.push(trimmed);
@@ -35,27 +52,5 @@ fn add_unwrapped(all: &mut Vec<Vec<u8>>) {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::{add_unwrapped, wrap, MIN_WRAP};
-
-    #[test]
-    fn a_repeated_start_at_the_end_is_offered_without_it() {
-        let mut x = 11u64;
-        let core: Vec<u8> = (0..300)
-            .map(|_| {
-                x = x.wrapping_mul(6364136223846793005).wrapping_add(1);
-                b"ACGT"[(x >> 62) as usize]
-            })
-            .collect();
-        let wrapped = [&core[..], &core[..100]].concat();
-        assert_eq!(wrap(&wrapped), Some(100));
-        assert_eq!(wrap(&[&core[..], &core[..MIN_WRAP - 1]].concat()), None);
-        let mut all = vec![wrapped, core.clone()];
-        add_unwrapped(&mut all);
-        // The trimmed copy is already there, so nothing is added twice.
-        assert_eq!(all.len(), 2);
-        let mut all = vec![[&core[..], &core[..100]].concat()];
-        add_unwrapped(&mut all);
-        assert_eq!(all[1], core);
-    }
-}
+#[path = "wrap_tests.rs"]
+mod tests;

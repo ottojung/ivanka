@@ -4,6 +4,12 @@
 //! Only with `IVANKA_MODEL_WRAPTRIM` set (a screen of docs/model-core.md,
 //! step 4); the report never changes the output.
 
+#[path = "gapwrap.rs"]
+mod gapwrap;
+use gapwrap::gapped_wrap;
+#[cfg(test)]
+pub(super) use gapwrap::gapped_wrap as gapped;
+
 /// Shortest repeated end that counts as a wrap.
 const MIN_WRAP: usize = 64;
 
@@ -35,13 +41,18 @@ pub(crate) fn unwrap(all: &mut Vec<Vec<u8>>) {
     if std::env::var_os("IVANKA_MODEL_WRAPTRIM").is_none() {
         return;
     }
-    let near = std::env::var("IVANKA_MODEL_WRAPTRIM").is_ok_and(|v| v == "near");
-    add_unwrapped(all, near);
+    let mode = std::env::var("IVANKA_MODEL_WRAPTRIM").unwrap_or_default();
+    add_unwrapped(all, mode == "near" || mode == "gap", mode == "gap");
 }
 
-fn add_unwrapped(all: &mut Vec<Vec<u8>>, near: bool) {
+fn add_unwrapped(all: &mut Vec<Vec<u8>>, near: bool, gap: bool) {
     for i in 0..all.len() {
-        let found = wrap(&all[i]).or_else(|| near.then(|| near_wrap(&all[i])).flatten());
+        let found = wrap(&all[i])
+            .or_else(|| near.then(|| near_wrap(&all[i])).flatten())
+            .or_else(|| {
+                gap.then(|| gapped_wrap(&all[i], MIN_NEAR, NEAR_PER))
+                    .flatten()
+            });
         if let Some(n) = found {
             let trimmed = all[i][..all[i].len() - n].to_vec();
             if !all.contains(&trimmed) {

@@ -33,3 +33,20 @@ fn shared_rows_give_the_direct_description_cost() {
         }
     }
 }
+
+#[test]
+fn a_start_copied_with_a_deletion_every_hundred_letters_is_a_gapped_wrap() {
+    let core = seq(1400, 9);
+    let copy: Vec<u8> = (0..600)
+        .filter(|i| i % 100 != 50)
+        .map(|i| core[i])
+        .collect();
+    let found = super::wrap::gapped(&[&core[..], &copy[..]].concat(), 256, 50);
+    assert_eq!(found, Some(copy.len()));
+    // A tail that only starts like the contig is no wrap.
+    let other = [&core[..31], &core[700..1000]].concat();
+    assert_eq!(
+        super::wrap::gapped(&[&core[..], &other[..]].concat(), 256, 50),
+        None
+    );
+}

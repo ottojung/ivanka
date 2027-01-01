@@ -60,3 +60,7 @@ id	place	from	to	class	caught_by	note
 5130	src/assembler/run_seed/residual/span.rs:39	<=	<	reachable	unit:run_seed::residual::mosaic::tests	
 5164	src/assembler/setup/audit/candidate/evidence.rs:27	>=	>	reachable	unit:setup::audit::candidate::tests	
 5203	src/assembler/setup/audit/candidate/mod.rs:20	16	17	reachable	unit:setup::audit::candidate::tests	
+1474	src/assembler/run/native_fragments/extension/evidence/identity.rs:54	<=	<	unclear	unit:extension::evidence::identity::tests	caught by a unit test; whether any output shows it is still unproved
+1916	src/assembler/run/read_backed/circle/breakpoint/locate.rs:5	<	<=	unclear	unit:circle::breakpoint::refine_tests	
+1940	src/assembler/run/read_backed/circle/breakpoint/locate.rs:5	2500	2499	unclear	unit:circle::breakpoint::refine_tests	
+4852	src/assembler/run/read_backed/tiling.rs:14	32	33	unclear	unit:read_backed::tests::trimming_cases	

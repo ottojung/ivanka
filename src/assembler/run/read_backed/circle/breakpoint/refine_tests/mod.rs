@@ -1,5 +1,6 @@
 mod moves;
 mod stays;
+use super::locate::locate;
 use super::refine::{refine, RADIUS};
 use super::SPAN;
 
@@ -33,4 +34,14 @@ fn looped(at: usize) -> (Vec<u8>, usize, impl Fn(&[u8]) -> bool) {
 fn ends_covered(core: &[u8], cut: usize, present: &impl Fn(&[u8]) -> bool) -> bool {
     let linear = [&core[cut..], &core[..cut]].concat();
     present(&linear[..SPAN]) && present(&linear[linear.len() - SPAN..])
+}
+
+#[test]
+fn a_cycle_core_of_exactly_2500_letters_may_be_cut() {
+    // One run of unsupported windows, starting at 1,200.
+    let core = dna(91, 2500);
+    let base = core.as_ptr() as usize;
+    let present = |w: &[u8]| !(1200..1210).contains(&(w.as_ptr() as usize - base));
+    assert!(locate(&core, present).is_some());
+    assert!(locate(&core[..2499], present).is_none());
 }

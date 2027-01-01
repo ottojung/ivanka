@@ -1,3 +1,4 @@
+use super::tiling;
 use super::{island, trimming};
 #[test]
 fn trim_prefix_preserves_original_depth_alignment() {
@@ -19,4 +20,14 @@ fn internal_unsupported_gap_selects_the_broadest_island() {
     depth[900..2100].fill(10);
     depth[3700..5700].fill(6);
     assert_eq!(island::bounds(&seq, &depth), (3188, 6500));
+}
+
+#[test]
+fn a_contig_of_up_to_32_tiles_is_tiled() {
+    let tiles = |len: usize| {
+        let mut depth = vec![8; len - 30];
+        depth[1000..1110].fill(0);
+        tiling::partition(">x", &vec![b'A'; len], &depth).len()
+    };
+    assert_eq!((tiles(64_000), tiles(64_001)), (32, 1));
 }

@@ -397,8 +397,8 @@ no locked run catches were checked against unit tests of the decision in
 57 are caught (7 by tests that already existed on main, the rest by tests
 written for them, each seen to fail with its change applied), 4554 is
 equivalent, 674 stays unclear, and 2611 and 3819 are still open. The 4
-unclear changes of the first rounds (1474, 1916, 1940, 4852) are not yet
-rechecked. Of audit B (every change read),
+unclear changes of the first rounds (1474, 1916, 1940, 4852) are caught by
+unit tests too, so the table now lists 65 changes. Of audit B (every change read),
 5 reachable changes are open and none unclear; change 1596 was settled as
 equivalent (its reason is in the table). 61 changes are caught by unit
 tests of the decision in `src/` (the `caught_by_case` column says `unit:`

@@ -886,6 +886,14 @@ COUNTED_ATTEMPTS = {
         "counted_evidence_sha256": "d15459b21a5d0c06af43e5c602ab9cc1dcb07aa639e22935ed66650027773f37",
         "input_sha256": "0a606a7ea712269d75d8cfd771983107b693e69abc7602d1e8eaa1d58b785b75",
     },
+    # 2026-12-31T21:35:37Z Lemko, of f6a9b22e's R038 (timed out on the busy storage
+    # disk, output identical to 1efc0e23's passing run): "keep the rule, but make
+    # exception for this sample". Its fourth try, on the fast disk, counts.
+    ("820c6e7db90ff61be7bdad11b192511906c8ebe7bd3391ace44d2940f51a5310", "real", "R038"): {
+        "replaced_evidence_sha256": "e11b3fc7630a7fbfc56f34fcf8336cb0a5373e8e6c2839e09c643bace84843bc",
+        "counted_evidence_sha256": "7c516d0eeda8c255de57220aa3d029a82411c75def151837baa80adc084a1259",
+        "input_sha256": "87b89525870645a46295cd697c2f9a7f2a624170731cf58080152dc7fe633a61",
+    },
 }
 
 

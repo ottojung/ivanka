@@ -27,7 +27,7 @@ pub(super) fn scan<'a>(
     let counts = &reads.seed_counts;
     let thin = (counts.thin() || counts.shallow()) && min_ratio == 1;
     let choose = |v: &[&[u8]]| choose_with_fork(v, min_cov, min_ratio, MAX_EXTENSION, thin);
-    let (right, right_fork) = choose(&right_view.0);
+    let mut r = choose(&right_view.0);
     let left_view = if left_stalled {
         View::default()
     } else {
@@ -38,19 +38,18 @@ pub(super) fn scan<'a>(
             blocked,
         )
     };
-    let (mut left_rc, left_fork) = choose(&left_view.0);
-    let mut right = right;
-    if reads.seed_counts.thin() {
-        wrap::drop_held(seq, &mut right, &mut left_rc);
+    let mut l = choose(&left_view.0);
+    if thin {
+        wrap::drop_held(seq, &mut r, &mut l);
     }
-    let left = rc(&left_rc);
+    let left = rc(&l.0);
     Probe {
         right_view,
         left_view,
-        right,
+        right: r.0,
         left,
-        left_rc,
-        right_fork,
-        left_fork,
+        left_rc: l.0,
+        right_fork: r.1,
+        left_fork: l.1,
     }
 }

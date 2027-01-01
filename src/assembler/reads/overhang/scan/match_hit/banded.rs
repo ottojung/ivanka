@@ -2,9 +2,10 @@
 /// bases between the seed and the contig end.
 const BAND: usize = 4;
 
-/// Align the read from its seed k-mer to the contig end with inserted and
-/// missing bases allowed, and return what the read has beyond the end. At
-/// most one edit in 25 bases, and never fewer than two.
+/// Align the read's whole overlap, from `q` on the contig and `pos` on the
+/// read to the contig end, with inserted and missing bases allowed, and
+/// return what the read has beyond the end. At most one edit in 25 bases
+/// of the overlap, and never fewer than two.
 pub(super) fn suffix<'a>(contig: &[u8], read: &'a [u8], q: usize, pos: usize) -> Option<&'a [u8]> {
     let (c, r) = (&contig[q..], &read[pos..]);
     let (n, m) = (c.len(), r.len());
@@ -31,3 +32,7 @@ pub(super) fn suffix<'a>(contig: &[u8], read: &'a [u8], q: usize, pos: usize) ->
         .map(|(cost, _, j)| (cost, j))?;
     (cost <= limit && end < m).then(|| &r[end..])
 }
+
+#[cfg(test)]
+#[path = "gapped_tests.rs"]
+mod gapped_tests;

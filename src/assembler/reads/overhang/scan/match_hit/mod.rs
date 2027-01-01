@@ -52,9 +52,10 @@ pub(super) fn matching_suffix<'a>(
     if near(0) || (thin && window > 0 && near(window)) {
         return Some(&read[read_start + overlap..]);
     }
-    // A thin end no read reaches otherwise (`gapped`) aligns with gaps.
+    // A thin end no read reaches otherwise (`gapped`) aligns its whole
+    // overlap with gaps, from where the read's start lies on the contig.
     (thin && gapped)
-        .then(|| banded::suffix(contig, read, q, pos))
+        .then(|| banded::suffix(contig, read, begin, read_start))
         .flatten()
 }
 

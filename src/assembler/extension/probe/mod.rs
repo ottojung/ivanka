@@ -1,5 +1,6 @@
 mod filter;
 mod refs;
+mod wrap;
 use super::{choose_with_fork, rc, Fork, HashSet, Reads, MAX_EXTENSION};
 pub(crate) use refs::Probe;
 use refs::View;
@@ -37,7 +38,11 @@ pub(super) fn scan<'a>(
             blocked,
         )
     };
-    let (left_rc, left_fork) = choose(&left_view.0);
+    let (mut left_rc, left_fork) = choose(&left_view.0);
+    let mut right = right;
+    if reads.seed_counts.thin() {
+        wrap::drop_held(seq, &mut right, &mut left_rc);
+    }
     let left = rc(&left_rc);
     Probe {
         right_view,

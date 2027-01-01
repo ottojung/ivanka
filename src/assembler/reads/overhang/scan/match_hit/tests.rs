@@ -1,3 +1,4 @@
+use super::Rule;
 use super::{matching_suffix, THIN_WINDOW};
 
 /// A 240 nt overlap whose first 40 bases carry eight errors (an error-rich
@@ -18,12 +19,18 @@ fn thin_samples_judge_only_the_bases_next_to_the_end() {
     assert!(240 > THIN_WINDOW);
     // Eight errors exceed the whole overlap's six, so only a thin sample
     // takes the read; an exact match never does.
-    assert_eq!(matching_suffix(&contig, &read, 100, 40, true, false), None);
     assert_eq!(
-        matching_suffix(&contig, &read, 100, 40, true, true),
+        matching_suffix(&contig, &read, 100, 40, rule(true, false)),
+        None
+    );
+    assert_eq!(
+        matching_suffix(&contig, &read, 100, 40, rule(true, true)),
         Some(&b"TTTTGGGG"[..])
     );
-    assert_eq!(matching_suffix(&contig, &read, 100, 40, false, true), None);
+    assert_eq!(
+        matching_suffix(&contig, &read, 100, 40, rule(false, true)),
+        None
+    );
 }
 
 #[test]
@@ -32,5 +39,16 @@ fn errors_next_to_the_end_still_hide_a_read() {
     for i in (200..240).step_by(10) {
         read[i] = if read[i] == b'A' { b'C' } else { b'A' };
     }
-    assert_eq!(matching_suffix(&contig, &read, 100, 40, true, true), None);
+    assert_eq!(
+        matching_suffix(&contig, &read, 100, 40, rule(true, true)),
+        None
+    );
+}
+
+fn rule(tolerant: bool, thin: bool) -> Rule {
+    Rule {
+        tolerant,
+        thin,
+        gapped: false,
+    }
 }

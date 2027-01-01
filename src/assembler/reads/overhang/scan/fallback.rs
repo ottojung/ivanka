@@ -1,3 +1,4 @@
+use super::match_hit::Rule;
 use super::{Overhang, Reads};
 
 /// Below this many exact overlaps a contig end cannot extend (the seed
@@ -11,7 +12,13 @@ impl Reads {
     // base by base, exactly unless too few exact reads reach this end of a
     // shallow sample.
     pub(crate) fn overhang_hits(&self, contig: &[u8]) -> Vec<Overhang> {
-        let exact = self.scan_hits(contig, false);
+        let thin = self.seed_counts.thin();
+        let rule = |tolerant, gapped| Rule {
+            tolerant,
+            thin,
+            gapped,
+        };
+        let exact = self.scan_hits(contig, rule(false, false));
         // Only in a shallow sample (typical count under SHALLOW, three times the
         // solid count 15). In a deeper sample an end with few exact reads is a
         // minor strain's, and the near-exact reads there are the other strains':
@@ -23,6 +30,15 @@ impl Reads {
         {
             return exact;
         }
-        self.scan_hits(contig, true)
+        let near = self.scan_hits(contig, rule(true, false));
+        // In a thin sample an end that no read reaches even so takes reads whose
+        // overlap holds an inserted or missing base: at 5-fold a clonal HCV
+        // contig stopped 270 bases short where the crossing reads carried them.
+        // Only such an end: tried at every thin end, they led 13-fold HIV
+        // contigs round the genome's repeated ends.
+        if near.is_empty() && thin {
+            return self.scan_hits(contig, rule(true, true));
+        }
+        near
     }
 }

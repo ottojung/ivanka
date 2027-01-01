@@ -585,9 +585,13 @@ class CountedAttempts(unittest.TestCase):
             apply_counted_attempts(dict(version, cases=[success_first]),
                                    {("real", "R1"): success_first}, rerun)
         r128 = ("66d6acfbdd11e6a6b3e4a02cc147f39d7a896fb9f43a21b69680d4c988d78bdd", "real", "R128")
+        # 2026-12-31 founder exception: f6a9b22e's R038, whose disk-starved
+        # timeout is replaced by its fourth try.
+        r038 = ("820c6e7db90ff61be7bdad11b192511906c8ebe7bd3391ace44d2940f51a5310", "real", "R038")
         retried = {k for k, v in COUNTED_ATTEMPTS.items()
-                   if k != r128 and v.get("replaced_outcome", "failure") == "failure"}
+                   if k not in (r128, r038) and v.get("replaced_outcome", "failure") == "failure"}
         self.assertIn(r128, COUNTED_ATTEMPTS)
+        self.assertIn(r038, COUNTED_ATTEMPTS)
         self.assertEqual(len(retried), 66)
         self.assertEqual({(i, c) for i, c, _ in retried}, {(
             "726384203cfe9eef682a16620b35b5a31204af50a19be3d00dabd62e5716fcff", "real")})

@@ -122,6 +122,9 @@ old stops are not searched for such cases. Each one is named here:
   processor time and 12.3 trillion instructions before the stop, against
   14.3 trillion for 1efc0e23's whole run. Its attempt folder was on the
   storage root's USB disk, which the campaign's other lanes kept 100% busy.
+  Its fourth try (2026-12-31T22:25Z, on the fast disk, 529 s with 0.01 s of
+  disk wait, the same contigs) counts: `COUNTED_ATTEMPTS` in
+  `benchmarks/work_evidence.py` pins it in place of try 2.
 
 ## Tooling
 

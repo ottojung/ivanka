@@ -6,6 +6,8 @@ mod kmer;
 mod redundancy;
 mod report;
 mod selection;
+#[cfg(test)]
+mod shadow_tests;
 mod superset;
 pub(super) type ContigSelection = (Vec<Vec<u8>>, Vec<(Vec<u8>, usize)>);
 pub(super) use kmer::canonical_kmer;

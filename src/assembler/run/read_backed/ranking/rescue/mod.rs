@@ -14,7 +14,11 @@ mod split_rescue;
 mod support;
 
 pub(in super::super) fn recover(output: &mut Vec<Entry>, pool: Vec<Vec<u8>>, reads: &Reads) {
-    if output.len() != 1 || pool.len() < 2 || output[0].1.len() < 500 {
+    if !limits::worth_rescuing(
+        output.len(),
+        pool.len(),
+        output.first().map_or(0, |o| o.1.len()),
+    ) {
         return;
     }
     let mut seqs = vec![output[0].1.clone()];

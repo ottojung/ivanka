@@ -4,6 +4,11 @@ use super::support::fit;
 use super::support::Fit;
 use super::K;
 
+/// One output of at least 500 letters, and at least two paths in the pool.
+pub(super) fn worth_rescuing(outputs: usize, pool: usize, len: usize) -> bool {
+    !(outputs != 1 || pool < 2 || len < 500)
+}
+
 /// At least 95% of the path's windows are covered by read windows.
 pub(super) fn covered(len: usize, coverage: usize) -> bool {
     coverage * 100 >= (len - K + 1) * 95
@@ -21,7 +26,7 @@ pub(super) fn explains(fit: &Fit, placed: usize, total: usize) -> bool {
 
 #[cfg(test)]
 mod tests {
-    use super::{comparable, covered, explains, fit, Fit};
+    use super::{comparable, covered, explains, fit, worth_rescuing, Fit};
 
     #[test]
     fn exactly_95_percent_of_the_windows_is_enough() {
@@ -49,5 +54,12 @@ mod tests {
         // Pairs on path 1 only, on path 2 only, and on both.
         let f = fit(&[(0b010, 3), (0b100, 5), (0b110, 7)], 1, 2);
         assert_eq!((f.union, f.smaller), (15, 3));
+    }
+
+    #[test]
+    fn one_output_of_500_letters_and_a_pool_of_two() {
+        assert!(worth_rescuing(1, 2, 500));
+        assert!(!worth_rescuing(1, 1, 9000) && !worth_rescuing(2, 5, 9000));
+        assert!(!worth_rescuing(1, 5, 499) && !worth_rescuing(0, 5, 0));
     }
 }

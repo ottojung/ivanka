@@ -26,4 +26,7 @@ fn the_period_is_a_prefix_copy_from_2500_to_512_before_the_end() {
     // A second copy within the last 512 letters is not looked at.
     assert_eq!(period(&copies(&[2600, 3600])), Some(2600));
     assert_eq!(period(&copies(&[2600, 3400])), None);
+    // The last start searched is 513 letters before the end.
+    assert_eq!(period(&copies(&[2600, 3487])), None);
+    assert_eq!(period(&copies(&[2600, 3488])), Some(2600));
 }

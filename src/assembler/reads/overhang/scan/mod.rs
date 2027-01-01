@@ -7,8 +7,8 @@ pub(crate) use rolling::rolling_query;
 // re-encoding 31 bases on every overlapping index lookup.
 impl Reads {
     // Overhangs from reads overlapping the right end of contig, found through the
-    // sparse k-mer index; `tolerant` admits a few substitutions in the overlap.
-    fn scan_hits(&self, contig: &[u8], tolerant: bool) -> Vec<Overhang> {
+    // sparse k-mer index, as closely as `rule` asks.
+    fn scan_hits(&self, contig: &[u8], rule: match_hit::Rule) -> Vec<Overhang> {
         if contig.len() < K {
             return Vec::new();
         }
@@ -23,7 +23,6 @@ impl Reads {
         let mut used = vec![0u64; read_count.div_ceil(64)];
         let mut ext = Vec::new();
         let mut previous = None;
-        let thin = self.seed_counts.thin();
         for q in start..=contig.len() - K {
             let key = rolling_query(contig, q, previous);
             previous = key;
@@ -42,9 +41,8 @@ impl Reads {
                     continue;
                 }
                 let read = &self.seqs[hit.read as usize];
-                let Some(extension) =
-                    match_hit::matching_suffix(contig, read, q, hit.pos as usize, tolerant, thin)
-                else {
+                let pos = hit.pos as usize;
+                let Some(extension) = match_hit::matching_suffix(contig, read, q, pos, rule) else {
                     continue;
                 };
                 used[word] |= bit;

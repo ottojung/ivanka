@@ -38,6 +38,7 @@ fn report(label: &str, emitted: &[Vec<u8>], pool: &[Vec<u8>], seqs: &[Vec<u8>]) 
             all.push(seq.clone());
         }
     }
+    select::unwrap(&mut all);
     let pairs = io::pairs(seqs);
     let table = place::table(&all, &pairs);
     let emitted_set: Vec<usize> = (0..emitted.len()).collect();

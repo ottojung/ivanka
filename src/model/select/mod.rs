@@ -5,6 +5,8 @@ mod prune;
 pub(in crate::model) use prune::prune;
 mod search;
 mod shared;
+mod wrap;
+pub(crate) use wrap::unwrap;
 #[cfg(test)]
 mod tests;
 

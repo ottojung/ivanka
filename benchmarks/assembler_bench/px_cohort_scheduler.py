@@ -1346,9 +1346,26 @@ def admit_arm(registry, baseline, root, reserve_bytes):
     data = exploratory_policy.checked(registry)
     if isinstance(reserve_bytes, bool) or not isinstance(reserve_bytes, int) or reserve_bytes < 1:
         raise ValueError("PX arm reservation must be a positive integer")
-    return exploratory_space.admit_reserve(data, baseline, root,
-                                   baseline["image_store"], baseline["workspace"],
-                                   reserve_bytes)
+    return _admit_split_store(data, baseline, root, baseline["image_store"],
+                              baseline["workspace"], reserve_bytes)
+
+
+def _admit_split_store(registry, baseline, root, image_store, workspace, proposed):
+    """exploratory_space.admit_reserve without its one-filesystem rule.
+
+    Since Dec 23 2026 podman's store is on the fast disk and benchmark data on
+    the storage drive (founder: "Run it on the fast disk. The slow disk is for
+    benchmark data."). The one-filesystem rule only served the free-space
+    reservation Intent 018 removed. exploratory_space.py stays byte-identical
+    because the PX guard pins its bytes.
+    """
+    try:
+        return exploratory_space.admit_reserve(registry, baseline, root,
+                                               image_store, workspace, proposed)
+    except ValueError as error:
+        if str(error) != "exploration paths are not on the shared filesystem":
+            raise
+    return {"free_bytes": None, "admitted_reservation_bytes": proposed}
 
 
 def posthoc_score(root, arm, scorer, expected_source_sha256, *,

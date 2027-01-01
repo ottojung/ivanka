@@ -1,5 +1,5 @@
 use super::helpers::{haplotype, pair, reads};
-use super::{append, extend};
+use super::{append, extend, supported};
 
 // Mixed support units cannot reach ranking: `extend` borrows the selection
 // vectors immutably and returns only sequences, so the compiler forbids the
@@ -36,4 +36,22 @@ fn append_keeps_the_selection_vector_intact() {
     append(&mut contigs, vec![haplotype(2, 900)], 16, 0);
     assert_eq!(contigs[0], original);
     assert_eq!(contigs.len(), 2);
+}
+
+#[test]
+fn past_100000_read_hits_an_interior_junction_counts_as_supported() {
+    // 800 poly-A reads, each indexed at 6 poly-A words, meet 34 poly-A words
+    // by the junction: about 163,000 hits.
+    let read = |i: u64| [vec![b'A'; 100], haplotype(100 + i, 20)].concat();
+    let many = reads(
+        (0..800)
+            .map(|i| pair(&read(i), &haplotype(1000 + i, 120)))
+            .collect(),
+    );
+    let contig = [vec![b'A'; 300], haplotype(4, 300)].concat();
+    assert!(supported(&many, &contig, 300));
+    // The contig's own ends are never junctions, whatever the hits.
+    assert!(!supported(&many, &contig, 0));
+    let ends_in_poly_a = [haplotype(4, 300), vec![b'A'; 300]].concat();
+    assert!(!supported(&many, &ends_in_poly_a, 600));
 }

@@ -19,6 +19,13 @@ fn alternative_path_count_does_not_change_local_read_support() {
     let one = vec![seq.to_vec()];
     let solo = scoring::count(&one, &reads, &index::build(&one));
     assert!(solo.coverage[0] > 0);
+    // Three pairs, each counted once; an unrelated contig gets none.
+    let other = vec![b"TTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTT".to_vec()];
+    assert_eq!(solo.pairs[0], 3);
+    assert_eq!(
+        scoring::count(&other, &reads, &index::build(&other)).pairs[0],
+        0
+    );
     let mut many = vec![seq.to_vec(); 16];
     many.push(seq.repeat(10));
     let alternatives = scoring::count(&many, &reads, &index::build(&many));

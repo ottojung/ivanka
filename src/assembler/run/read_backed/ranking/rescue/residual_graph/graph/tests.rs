@@ -24,3 +24,22 @@ fn walk_uses_only_observed_edges_and_recovers_both_directions() {
     assert_eq!(v, s);
     assert!(canonical(&v).all(|(_, w)| graph.contains_key(&w)));
 }
+
+#[test]
+fn a_walk_round_a_cycle_stops_where_it_started() {
+    let mut x = 987654321u64;
+    let mut unit: Vec<_> = (0..300)
+        .map(|_| {
+            x ^= x << 13;
+            x ^= x >> 7;
+            x ^= x << 17;
+            b"ACGT"[(x & 3) as usize]
+        })
+        .collect();
+    unit[299] = b'C';
+    let cycle = unit.repeat(3);
+    let graph = canonical(&cycle).map(|(_, w)| (w, 100)).collect();
+    let v = super::extend(&graph, &cycle[0..31], 100).unwrap();
+    // Each direction stops before it repeats a 31-letter word: 629 letters.
+    assert_eq!(v.len(), 629);
+}

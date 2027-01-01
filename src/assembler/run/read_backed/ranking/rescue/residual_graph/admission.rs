@@ -33,11 +33,7 @@ pub(super) fn choose(
         })
         .filter_map(|i| {
             let f = support::fit(&hist, 0, i);
-            (f.union * 100 >= placed * 85 && f.novel * 100 >= placed * 5).then_some((
-                f.novel,
-                f.union,
-                std::cmp::Reverse(i),
-            ))
+            support::admitted(&f, placed).then_some((f.novel, f.union, std::cmp::Reverse(i)))
         })
         .max()?
         .2

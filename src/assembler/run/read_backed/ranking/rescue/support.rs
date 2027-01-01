@@ -9,6 +9,11 @@ pub(super) struct Fit {
     pub(super) lost: usize,
 }
 
+/// A rebuilt pair explains 85% of the placed pairs and adds 5% that are new.
+pub(super) fn admitted(f: &Fit, placed: usize) -> bool {
+    f.union * 100 >= placed * 85 && f.novel * 100 >= placed * 5
+}
+
 pub(super) fn histogram(masks: &[u16]) -> Vec<(u16, usize)> {
     let mut hist = BTreeMap::new();
     for &m in masks {

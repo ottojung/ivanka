@@ -2,12 +2,15 @@ use super::Entry;
 use super::K;
 
 /// Keep every core base in order and extend each tile by 512 downstream bases.
-pub(super) fn partition(header: &str, sequence: &[u8], depth: &[u32]) -> Vec<Entry> {
+/// A shallow sample's contig stays whole: its depth dips below 3 in places
+/// though the sequence is right, and tiles there cost a 9,670-base genome
+/// most of its score.
+pub(super) fn partition(header: &str, sequence: &[u8], depth: &[u32], shallow: bool) -> Vec<Entry> {
     const SPAN: usize = 2000;
     const OVERLAP: usize = 512;
     let intact = || vec![(header.to_owned(), sequence.to_vec())];
     let len = sequence.len();
-    if len <= SPAN || uniformly_supported(depth) {
+    if len <= SPAN || shallow || uniformly_supported(depth) {
         return intact();
     }
     let count = len.div_ceil(SPAN);

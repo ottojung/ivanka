@@ -11,6 +11,7 @@ pub(super) use dna::{
 };
 pub(super) use index::ReadHits;
 pub(super) use input::fasta_seeds;
+pub(crate) use types::SHALLOW;
 pub(super) use types::{Reads, SeedCounts};
 #[cfg(test)]
 mod test_input;

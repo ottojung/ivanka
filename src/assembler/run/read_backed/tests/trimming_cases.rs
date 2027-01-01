@@ -27,7 +27,7 @@ fn a_contig_of_up_to_32_tiles_is_tiled() {
     let tiles = |len: usize| {
         let mut depth = vec![8; len - 30];
         depth[1000..1110].fill(0);
-        tiling::partition(">x", &vec![b'A'; len], &depth).len()
+        tiling::partition(">x", &vec![b'A'; len], &depth, false).len()
     };
     assert_eq!((tiles(64_000), tiles(64_001)), (32, 1));
 }

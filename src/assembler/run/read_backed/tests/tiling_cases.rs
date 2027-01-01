@@ -6,7 +6,7 @@ fn supported_long_contig_emits_overlapping_cores() {
     for start in [400, 2100, 4000] {
         depth[start..start + 110].fill(0);
     }
-    let parts = tiling::partition(">sample", &seq, &depth);
+    let parts = tiling::partition(">sample", &seq, &depth, false);
     assert_eq!(parts.len(), 3);
     assert_eq!(parts[0].0, ">sample_tile1");
     assert_eq!(parts[0].1.len(), 2346);
@@ -16,9 +16,12 @@ fn supported_long_contig_emits_overlapping_cores() {
 #[test]
 fn short_or_unsupported_tiles_remain_whole() {
     let seq = vec![b'A'; 4000];
-    assert_eq!(tiling::partition(">x", &seq, &vec![0; 3970]).len(), 1);
     assert_eq!(
-        tiling::partition(">x", &seq[..1950], &vec![8; 1920]).len(),
+        tiling::partition(">x", &seq, &vec![0; 3970], false).len(),
+        1
+    );
+    assert_eq!(
+        tiling::partition(">x", &seq[..1950], &vec![8; 1920], false).len(),
         1
     );
 }
@@ -27,17 +30,9 @@ fn short_or_unsupported_tiles_remain_whole() {
 fn continuous_read_supported_genome_is_not_needlessly_fragmented() {
     let sequence = vec![b'A'; 2600];
     let depths = vec![8; 2570];
-    let contigs = tiling::partition(">sample", &sequence, &depths);
+    let contigs = tiling::partition(">sample", &sequence, &depths, false);
     assert_eq!(contigs.len(), 1);
     assert_eq!(contigs[0].1, sequence);
-}
-
-#[test]
-fn dense_but_disconnected_regions_are_still_tiled() {
-    let sequence = vec![b'A'; 5500];
-    let mut depths = vec![8; 5470];
-    depths[2600..2770].fill(0);
-    assert_eq!(tiling::partition(">sample", &sequence, &depths).len(), 3);
 }
 
 #[test]

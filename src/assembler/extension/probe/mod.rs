@@ -20,7 +20,11 @@ pub(super) fn scan<'a>(
     } else {
         filter::view(reads.overhang_view(&reads.cached_overhangs(seq)), blocked)
     };
-    let thin = reads.seed_counts.thin() && min_ratio == 1;
+    // A shallow sample's ends take the thin-sample column rule too. Ends of
+    // 13- and 30-fold samples stopped where two or three reads agreed below
+    // the usual cover; with the rule 4 more of 22 thin-sample cases rebuild.
+    let counts = &reads.seed_counts;
+    let thin = (counts.thin() || counts.shallow()) && min_ratio == 1;
     let choose = |v: &[&[u8]]| choose_with_fork(v, min_cov, min_ratio, MAX_EXTENSION, thin);
     let (right, right_fork) = choose(&right_view.0);
     let left_view = if left_stalled {

@@ -20,3 +20,10 @@ Regression tests compare the exact FASTA bytes rather than recomputing
 expected answers with the implementation under test. This detects changes
 in deterministic sequence selection, extension, output ordering, and FASTA
 formatting before they can be accepted as behavior-preserving refactors.
+
+On January 1, 2027, `a_expected.fa` and `a_default_read_backed.fa` were
+captured again on purpose: fixture A is a shallow sample (typical seed count
+under 45), where the contig ends now take the thin-sample column rule. Both
+contigs gained a few bases at each end (471 to 478 and 473 to 479 bases);
+the old contig is contained in the new one and every 30-mer of the new one
+occurs in a read. Fixture B's outputs are unchanged.

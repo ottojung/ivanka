@@ -1,5 +1,6 @@
 //! The single-component supplement's limits at their exact values (output lock, audit B).
-use super::{disjoint, threshold::repair_cycle, K};
+use super::threshold::{exact_enough, repair_cycle};
+use super::{disjoint, K};
 
 fn random(len: usize, mut seed: u64) -> Vec<u8> {
     (0..len)
@@ -24,4 +25,10 @@ fn sharing_exactly_five_percent_of_the_windows_is_still_disjoint() {
 fn exactly_two_thirds_placed_needs_no_repair() {
     assert!(!repair_cycle(200, 300));
     assert!(repair_cycle(199, 300));
+}
+
+#[test]
+fn a_hundred_pairs_and_a_tenth_of_the_placed_ones_are_enough() {
+    assert!(exact_enough(100, 1000) && !exact_enough(99, 990));
+    assert!(exact_enough(150, 1500) && !exact_enough(150, 1501));
 }

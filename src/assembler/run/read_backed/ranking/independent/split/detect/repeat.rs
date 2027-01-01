@@ -37,3 +37,7 @@ pub(in super::super) fn repeated(left: &[u8], right: &[u8]) -> bool {
     let shared = short.iter().filter(|k| long.contains(*k)).count();
     !short.is_empty() && shared * 100 >= short.len() * MAX_SHARED_PERCENT
 }
+
+#[cfg(test)]
+#[path = "repeat_tests.rs"]
+mod tests;

@@ -9,8 +9,7 @@ pub(super) fn best(
 ) -> Option<(usize, usize)> {
     let total = masks.len();
     let placed = masks.iter().filter(|&&m| m != 0).count();
-    if placed == 0 || masks.iter().filter(|&&m| m & (1 << primary) != 0).count() * 100 < total * 15
-    {
+    if placed == 0 || !super::limits::primary_share(masks, primary) {
         return None;
     }
     let mut histogram = BTreeMap::new();

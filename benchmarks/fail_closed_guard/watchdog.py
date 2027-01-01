@@ -1159,6 +1159,27 @@ def check_once(root, worker, *, storage_conf, graphroot, env=None,
                         "worker": str(worker), "cid": bound["cid"],
                         "lease_state": "released", "enforcement": "userspace_observed",
                         "kernel_enforcement": False}
+        # A COPY helper group can finish and its controller release the lease
+        # between our bound_group read and the ownership recheck: identity is
+        # lost because the group is gone, and the harmless-exit re-read sees
+        # the release. Accept only the same exact released-copy proof as the
+        # before-observation branch; any other shape still fails closed.
+        if (namespace_ok and reason == "identity_lost"
+                and bound.get("state") == "bound_group"
+                and action["action"] == "release_raced"):
+            try:
+                released = released_copy_proof(root, worker, pinned, graphroot, take)
+            except (GuardExceeded, OSError, ValueError):
+                released = False
+            if released:
+                event = _evidence(root, worker, reason="copy_lease_released_during_observation",
+                                  result="released", bound=bound,
+                                  observations={**observations,
+                                                "fresh_exact_group_absence": True,
+                                                "fresh_empty_store_baseline": True},
+                                  action=action, rss_limit=rss_limit)
+                append_evidence(root, event)
+                return event
         if action["action"] == "teardown_failed":
             # Append-only follow-up: the decision above already blocks a
             # success claim, this records why no proof was produced.

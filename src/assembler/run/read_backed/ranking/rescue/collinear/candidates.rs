@@ -38,13 +38,7 @@ pub(super) fn pairs(seqs: &[Vec<u8>], eligible: &[bool], masks: &[u16]) -> Vec<C
         .map(|s| rolling_canonical_kmers(s).collect())
         .collect();
     candidates.retain(|&(a, b, _)| {
-        !words[0].is_empty()
-            && words[0]
-                .iter()
-                .filter(|k| words[a].contains(k) || words[b].contains(k))
-                .count()
-                * 100
-                >= words[0].len() * 95
+        super::limits::covers_base(&words[0], &words[a], &words[b])
             && anchors::related(&seqs[a], &seqs[b])
     });
     candidates

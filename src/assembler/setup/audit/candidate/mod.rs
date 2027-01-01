@@ -45,3 +45,6 @@ pub(super) fn local_variants(
     }
     result
 }
+
+#[cfg(test)]
+mod tests;

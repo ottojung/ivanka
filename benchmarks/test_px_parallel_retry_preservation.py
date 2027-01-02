@@ -725,3 +725,35 @@ class AlreadyPreservedAttemptTests(unittest.TestCase):
             self.assertFalse(preserved)
             sup._preserve_attempt.assert_not_called()
             self.assertTrue((output/"result.bin").is_file())
+
+
+class SupersededAuditTests(unittest.TestCase):
+    """A readable audit bound to another receipt is a superseded attempt's."""
+
+    make_root = AlreadyPreservedAttemptTests.make_root
+    prepare = AlreadyPreservedAttemptTests.prepare
+
+    def test_superseded_audit_is_set_aside_when_preservation_is_a_no_op(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            (root,arm,receipt,path,output,archive,request,cid,
+             marker,audit)=self.make_root(tmp)
+            old=dict(audit,receipt_sha256="d"*64,container_id="c"*64)
+            marker.write_text(json.dumps(old))
+            preserved,sup=self.prepare(root,arm,receipt,request,cid)
+            self.assertTrue(preserved)
+            sup._preserve_attempt.assert_called_once_with(arm,1)
+            aside=marker.parent/"superseded"/(marker.stem+"."+"d"*16+".json")
+            self.assertEqual(json.loads(aside.read_text()),old)
+            self.assertEqual(json.loads(marker.read_text())["receipt_sha256"],
+                             audit["receipt_sha256"])
+
+    def test_superseded_audit_beside_output_bytes_is_refused(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            (root,arm,receipt,path,output,archive,request,cid,
+             marker,audit)=self.make_root(tmp)
+            marker.write_text(json.dumps(dict(audit,receipt_sha256="d"*64)))
+            (output/"result.bin").write_bytes(b"unaccounted output")
+            preserved,sup=self.prepare(root,arm,receipt,request,cid)
+            self.assertFalse(preserved)
+            sup._preserve_attempt.assert_not_called()
+            self.assertFalse((marker.parent/"superseded").exists())

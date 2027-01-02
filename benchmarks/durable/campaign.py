@@ -662,7 +662,8 @@ def published(spec, out):
     code = ("import json,sys\nfrom pathlib import Path\n"
             "from benchmarks.assembler_bench import version_publication as v\n"
             "spec=json.loads((Path(sys.argv[1])/'version-source.json').read_text())\n"
-            "rows=[(c['canonical_alias'],c['outcome']) for x in v.core_campaign_versions({'preferred':False},spec) for c in x['cases']]\n"
+            "read=v.hidden_campaign_versions if spec.get('schema')==v.HIDDEN_CAMPAIGN else v.core_campaign_versions\n"
+            "rows=[(c['canonical_alias'],c['outcome']) for x in read({'preferred':False},spec) for c in x['cases']]\n"
             "print('PUBLISHED' if rows else 'NOTHING', rows)\n")
     r = ns(spec, ["sh", "-c", 'cd "$1" && shift && PYTHONPATH="$PWD:$PWD/benchmarks" exec "$@"', "-",
                   spec["harness"], spec["python"], "-c", code, out], capture_output=True, text=True)

@@ -61,7 +61,7 @@ def verify_arm(folder, row, image, commit, *, scorer=score_final_max):
     return arm
 
 
-def batch_rows(root, image, commit, *, scorer=score_final_max):
+def batch_rows(root, image, commit, *, scorer=score_final_max, roster=ROSTER):
     """Only a completed batch with an exact ordered receipt roster is accepted."""
     root = Path(root)
     prepared = read_json(root / "prepared_manifest.json")
@@ -80,7 +80,7 @@ def batch_rows(root, image, commit, *, scorer=score_final_max):
     for row in rows:
         cid = row["case_id"]
         alias = cid.removeprefix("physical-canary-")
-        if cid == alias or alias not in ROSTER or (root / cid).is_symlink():
+        if cid == alias or alias not in roster or (root / cid).is_symlink():
             raise ValueError("unexpected physical alias")
         yield alias, row["input_sha256"], verify_arm(
             root / cid, row, image, commit, scorer=scorer)

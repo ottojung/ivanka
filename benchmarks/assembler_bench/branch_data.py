@@ -1184,11 +1184,11 @@ def restore(frame, site):
         os.replace(work, data)
 
 
-def verify_commit(directory, sha, git):
+def verify_commit(directory, sha, git, *, signer=SIGNER):
     """Validate an exact signed parentless snapshot without changing refs."""
     p = subprocess.run(["git", "-C", str(directory), "verify-commit", "--raw", sha],
                        stdout=subprocess.PIPE, stderr=subprocess.PIPE, check=True)
-    if not any(line.split()[2:3] == [SIGNER.encode()]
+    if not any(line.split()[2:3] == [signer.encode()]
                for line in p.stderr.splitlines()
                if line.startswith(b"[GNUPG:] VALIDSIG ")):
         raise ValueError("unexpected benchmark data signer")
@@ -1217,9 +1217,13 @@ def read_local_commit(directory, sha):
 
 class Branch:
     """A disposable bare repository, isolated from all source refs."""
-    def __init__(self, directory, remote=REMOTE):
+    def __init__(self, directory, remote=REMOTE, *, ref=REF, signer=SIGNER,
+                 committer=("Otto Jung", "otto.jung@vauplace.com"),
+                 publisher="ivanka-bench-publisher@marceline-dev"):
         self.directory = Path(directory)
         self.remote = remote
+        self.ref, self.signer = ref, signer
+        self.committer, self.publisher = committer, publisher
         self.git("init", "--bare", "--quiet")
 
     def git(self, *args, data=None):
@@ -1227,23 +1231,23 @@ class Branch:
                               input=data, stdout=subprocess.PIPE, check=True).stdout
 
     def tip(self):
-        rows = self.git("ls-remote", "--refs", self.remote, REF).decode().splitlines()
+        rows = self.git("ls-remote", "--refs", self.remote, self.ref).decode().splitlines()
         if not rows:
             return None
         if len(rows) != 1:
             raise ValueError("ambiguous data branch")
         sha, ref = rows[0].split("\t")
-        if ref != REF or len(sha) != 40 or any(c not in "0123456789abcdef" for c in sha):
+        if ref != self.ref or len(sha) != 40 or any(c not in "0123456789abcdef" for c in sha):
             raise ValueError("invalid data branch tip")
         return sha
 
     def verify(self, sha):
-        verify_commit(self.directory, sha, self.git)
+        verify_commit(self.directory, sha, self.git, signer=self.signer)
 
     def read(self, sha):
         if sha is None:
             return None
-        self.git("fetch", "--quiet", "--depth=1", "--no-tags", self.remote, REF)
+        self.git("fetch", "--quiet", "--depth=1", "--no-tags", self.remote, self.ref)
         actual = self.git("rev-parse", "FETCH_HEAD").decode().strip()
         if actual != sha:
             raise ValueError("data branch advanced; retry from fresh snapshot")
@@ -1264,12 +1268,13 @@ class Branch:
         blob = self.git("hash-object", "-w", "--stdin", data=frame).decode().strip()
         tree = self.git("mktree", data=f"100644 blob {blob}\t{FILENAME}\n".encode()).decode().strip()
         message = ("Publish validated Assembler Bench data snapshot\n\n"
-                   "Co-authored-by: Ivanka Benchmark Publisher <ivanka-bench-publisher@marceline-dev>\n")
-        sha = self.git("-c", "user.name=Otto Jung", "-c", "user.email=otto.jung@vauplace.com",
-                       "-c", "user.signingkey="+SIGNER+"!", "commit-tree", "-S", tree,
+                   "Co-authored-by: Ivanka Benchmark Publisher <" + self.publisher + ">\n")
+        sha = self.git("-c", "user.name=" + self.committer[0], "-c", "user.email=" + self.committer[1],
+                       "-c", "user.signingkey="+self.signer+"!", "commit-tree", "-S", tree,
                        data=message.encode()).decode().strip()
         self.verify(sha)
-        self.git("push", "--force-with-lease="+REF+":"+(expected or ""), self.remote, sha+":"+REF)
+        self.git("push", "--force-with-lease="+self.ref+":"+(expected or ""), self.remote,
+                 sha+":"+self.ref)
         if self.tip() != sha or self.read(sha) != frame:
             raise ValueError("data branch readback differs")
         return sha
@@ -1351,7 +1356,53 @@ def publish_with_coverage(branch,frame,expected):
     return sha
 
 
+HIDDEN_REF = "refs/heads/benchmark-hidden"
+
+
+def hidden_frame(registry):
+    """One snapshot of the hidden cohort's measurements, in the open frame format.
+
+    assembler-evidence.json carries the image versions exactly as on the open
+    branch, holding only "hidden" cohort rows (B### aliases, keyed digests,
+    numbers); the other assets are empty documents.
+    """
+    from .version_publication import apply, encode
+    with tempfile.TemporaryDirectory(prefix="ivanka-hidden-site-") as directory:
+        data = Path(directory) / "data"
+        data.mkdir()
+        (data / "assembler-evidence.json").write_bytes(encode({"image_versions": []}))
+        apply(directory, registry, hidden=True)
+        from .public_vocabulary import scan_tree
+        if scan_tree(Path(directory)):
+            raise ValueError("public vocabulary validation failed")
+        files = {name: b"{}\n" for name in ASSETS}
+        files["assembler-evidence.json"] = (data / "assembler-evidence.json").read_bytes()
+    return pack(files)
+
+
+def publish_hidden(argv=None):
+    parser = argparse.ArgumentParser(description="Publish the hidden cohort's signed snapshot.")
+    parser.add_argument("--registry", type=Path, required=True)
+    parser.add_argument("--remote", default=REMOTE)
+    parser.add_argument("--ref", default=HIDDEN_REF)
+    parser.add_argument("--signer", required=True, help="OpenPGP fingerprint of the host's key")
+    parser.add_argument("--name", required=True)
+    parser.add_argument("--email", required=True)
+    args = parser.parse_args(argv)
+    if args.ref == REF:
+        parser.error("the hidden cohort never publishes to the open branch")
+    with tempfile.TemporaryDirectory(prefix="ivanka-benchmark-hidden-") as directory:
+        branch = Branch(directory, args.remote, ref=args.ref, signer=args.signer,
+                        committer=(args.name, args.email), publisher=args.email)
+        sha = branch.publish(hidden_frame(args.registry), branch.tip())
+        print("VERIFIED_HIDDEN_BENCHMARK_BRANCH", sha, flush=True)
+        return sha
+
+
 def main():
+    import sys
+    if sys.argv[1:2] == ["publish-hidden"]:
+        return publish_hidden(sys.argv[2:])
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("action", choices=("stage", "publish"))
     parser.add_argument("--site", type=Path, required=True)

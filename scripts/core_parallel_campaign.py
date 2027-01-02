@@ -927,6 +927,11 @@ def register_core_version(a):
     Check-only preparation is never registered. Registration issues no grant.
     A fresh image uses the same portable build proof as the runner.
     """
+    if a.armed and getattr(a, "physical_cohort", None) is not None:
+        # Hidden physical cohort: the candidate and each frozen rival alike
+        # publish to the hidden branch only (docs/bench/blind-test.md).
+        from benchmarks.assembler_bench.version_publication import register_hidden_campaign
+        return register_hidden_campaign(a.out, a.physical_cohort)
     if not a.armed or not (a.retained_image or a.register_core_version):
         return None
     from benchmarks.assembler_bench.version_publication import (

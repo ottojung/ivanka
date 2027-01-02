@@ -28,7 +28,10 @@ DEFAULT = Path("/workspace/ivanka-version-publication-registry")
 HEX = re.compile(r"[0-9a-f]{64}\Z")
 COMMIT = re.compile(r"[0-9a-f]{40}\Z")
 TOOL = re.compile(r"[a-z0-9_-]+\Z")
-ALIAS = re.compile(r"(?:R[0-9]{3}|H[0-9]{3})(?:-[0-9a-f]{16})?\Z")
+ALIAS = re.compile(r"(?:R[0-9]{3}|H[0-9]{3}|B[0-9]{3})(?:-[0-9a-f]{16})?\Z")
+# Cohort of a public case and the prefix its alias carries. "hidden" is the
+# blind physical set of docs/bench/blind-test.md, published on its own branch.
+COHORT_PREFIX = {"real": "R", "synthetic": "H", "hidden": "B"}
 DESCRIBE = re.compile(r"[a-zA-Z0-9][a-zA-Z0-9._+-]{0,119}\Z")
 SCHEMA = "ivanka.assembler-bench.image-version.v1"
 REQUEST = "ivanka.assembler-bench.version-source.v1"
@@ -41,6 +44,7 @@ COLLECTION_STAGES = ("request", "source_manifest", "adapter", "validation",
                      "ready_read", "merge", "ready_write")
 CALIBRATION = "ivanka.assembler-bench.frozen-calibration-source.v1"
 CORE_CAMPAIGN = "ivanka.assembler-bench.core-campaign-source.v1"
+HIDDEN_CAMPAIGN = "ivanka.assembler-bench.hidden-campaign-source.v1"
 CORE_CALIBRATION = "ivanka.assembler-bench.core-calibration-source.v1"
 
 
@@ -212,10 +216,11 @@ def register(kind, path, pin, *, registry=DEFAULT, preferred=False, baseline=Non
              "physical-pair":"ivanka.p0.paired-guarded-diagnostic.v1",
              "frozen-calibration":CALIBRATION,
              "core-campaign":CORE_CAMPAIGN,
-             "core-calibration":CORE_CALIBRATION}
+             "core-calibration":CORE_CALIBRATION,
+             "hidden-campaign":HIDDEN_CAMPAIGN}
     require(kind in schemas and doc.get("schema")==schemas[kind],"unsupported version source")
     require(type(preferred) is bool and (kind not in ("overlay","frozen-calibration","core-campaign",
-                                                      "core-calibration") or not preferred),
+                                                      "core-calibration","hidden-campaign") or not preferred),
             "experimental source cannot be automatic default")
     req={"schema":REQUEST,"kind":kind,"path":str(path),"sha256":pin,"preferred":preferred}
     if kind=="physical-pair":
@@ -605,6 +610,124 @@ def register_core_campaign(root, *, registry=DEFAULT, portable_receipt=None):
     return register("core-campaign", path, digest(path.read_bytes()), registry=registry)
 
 
+HIDDEN_SALT = "hidden-salt"
+# The hidden cohort's own registry: its rows never enter the open one, so the
+# open collector and publisher never see them (and the hidden publisher sees
+# nothing else).
+HIDDEN_REGISTRY = Path("/workspace/ivanka-hidden-publication-registry")
+
+
+def hidden_salt(registry):
+    """The hidden host's own secret: published digests are keyed by it.
+
+    An input fingerprint or an evidence digest could otherwise confirm a guess
+    about which FASTQ files the hidden samples are. The salt is made once in
+    the hidden registry and never leaves the host.
+    """
+    path = Path(registry) / HIDDEN_SALT
+    if not path.exists():
+        run_storage.atomic_write(path, os.urandom(32).hex().encode(), sync_parent=True)
+    require(not path.is_symlink() and path.is_file(), "unsafe hidden salt")
+    salt = path.read_bytes().strip()
+    require(re.fullmatch(rb"[0-9a-f]{64}", salt) is not None, "invalid hidden salt")
+    return salt
+
+
+def keyed(salt, value):
+    import hmac
+    return hmac.new(salt, value.encode(), hashlib.sha256).hexdigest()
+
+
+def _hidden_campaign(campaign_path, pin):
+    campaign = pinned(campaign_path, pin)
+    require(campaign.get("schema") == "ivanka.core.parallel-campaign.v1"
+            and campaign.get("armed") is True
+            and campaign.get("calibration_plan_sha256") is None
+            and HEX.fullmatch(campaign.get("physical_cohort_sha256") or ""),
+            "hidden publication requires an armed campaign on the hidden physical cohort")
+    rival = campaign.get("calibration_rival")
+    tool = "ivanka" if rival is None else rival
+    require(TOOL.fullmatch(tool), "invalid hidden arm tool")
+    source, image = campaign.get("candidate_source_commit"), campaign.get("candidate_image")
+    require(COMMIT.fullmatch(source or "") and HEX.fullmatch(image or ""),
+            "invalid hidden arm identity")
+    selected = campaign.get("explicit_case_list")
+    require(selected and len(set(selected)) == len(selected)
+            and all(re.fullmatch(r"physical-canary-B[0-9]{3}", c) for c in selected),
+            "hidden campaign roster must be B### physical cases")
+    return campaign, tool, source, image, selected
+
+
+def register_hidden_campaign(root, cohort_spec, *, registry=HIDDEN_REGISTRY):
+    """Register an armed campaign on the hidden physical cohort (any of the seven tools).
+
+    Its cases publish as the "hidden" cohort (B### aliases) and only to the
+    hidden branch, so they never meet the open R001..R198 rows.
+    """
+    require(Path(registry).resolve() != DEFAULT.resolve(),
+            "hidden campaigns never register with the open registry")
+    Path(registry).mkdir(exist_ok=True)
+    root = Path(root).resolve()
+    require(root.is_dir() and not root.is_symlink(), "campaign root must be canonical")
+    campaign_path = root / "campaign.json"
+    require(not campaign_path.is_symlink(), "campaign manifest is symlinked")
+    pin = digest(campaign_path.read_bytes())
+    campaign, *_ = _hidden_campaign(campaign_path, pin)
+    cohort_spec = Path(cohort_spec)
+    require(digest(cohort_spec.read_bytes()) == campaign["physical_cohort_sha256"],
+            "hidden cohort spec differs from the campaign's")
+    spec = {"schema": HIDDEN_CAMPAIGN, "campaign_path": str(campaign_path),
+            "campaign_sha256": pin, "cohort_path": str(cohort_spec),
+            "cohort_sha256": campaign["physical_cohort_sha256"]}
+    path = root / "version-source.json"
+    run_storage.atomic_write(path, encode(spec))
+    return register("hidden-campaign", path, digest(path.read_bytes()), registry=registry)
+
+
+def hidden_campaign_versions(req, spec, *, registry=HIDDEN_REGISTRY):
+    """Replay a hidden campaign's sealed physical arms, exactly as the open ones.
+
+    Aliases are the B### case names; the input fingerprint and the evidence
+    digest are keyed by the host's salt, so the rows hold numbers only.
+    """
+    from benchmarks.expanded.p1_full464_controller import input_fingerprint
+    require(set(spec) == {"schema", "campaign_path", "campaign_sha256", "cohort_path",
+                          "cohort_sha256"}
+            and spec["schema"] == HIDDEN_CAMPAIGN and not req["preferred"],
+            "invalid hidden campaign source")
+    campaign_path = Path(spec["campaign_path"])
+    require(campaign_path.name == "campaign.json", "invalid hidden campaign path")
+    campaign, tool, source, image, selected = _hidden_campaign(campaign_path,
+                                                               spec["campaign_sha256"])
+    require(campaign["physical_cohort_sha256"] == spec["cohort_sha256"], "hidden cohort differs")
+    cohort = pinned(Path(spec["cohort_path"]), spec["cohort_sha256"])
+    cases = cohort.get("cases")
+    require(isinstance(cases, dict) and set(selected) <= set(cases), "hidden roster differs")
+    roster = {cid.removeprefix("physical-canary-") for cid in cases}
+    salt = hidden_salt(registry)
+    root = campaign_path.parent.resolve()
+    v = None
+    for case_id in selected:
+        alias = case_id.removeprefix("physical-canary-")
+        home = root / case_id
+        require(not home.is_symlink(), "campaign batch is symlinked")
+        batch = home / "result"
+        if batch.is_symlink() or not (batch / "summary.json").is_file():
+            continue
+        item = cases[case_id]
+        hashes = {"reads/R1.fastq.gz": item["r1_sha256"], "reads/R2.fastq.gz": item["r2_sha256"]}
+        read = physical_arm_readback(batch, case_id, alias, source, image, hashes,
+                                     input_fingerprint(hashes), roster=roster)
+        if read is None:
+            continue
+        fingerprint, arm, rescore = read
+        if v is None:
+            v = version(tool, source, image)
+        v["cases"].append(case(alias, None, "hidden", keyed(salt, fingerprint), arm,
+                               keyed(salt, digest(encode(arm))), rescore=rescore))
+    return [] if v is None else merge([], [v])
+
+
 RETRY = re.compile(r"retry-[0-9]{4}\Z")
 
 # Guard teardowns of a started arm that the host's own safety system caused:
@@ -671,6 +794,76 @@ def sealed_retry(home, case_id, source, image, data, case_hashes):
     return sealed[0] if sealed else None
 
 
+def physical_arm_readback(batch, case_id, alias, source, image, hashes, fingerprint,
+                          *, roster=None):
+    """Replay one sealed physical arm: (input fingerprint, arm, rescore), or None.
+
+    None means a prelaunch refusal or an infrastructure interruption: pending,
+    never published. The open and the hidden physical cohorts share this.
+    """
+    from benchmarks.expanded import p0_physical_evidence as physical
+    from benchmarks.expanded import p0_release_readback as p0rb
+    from benchmarks.expanded import p1_synthetic_readback as p1rb
+    from benchmarks.expanded.p1_full464_controller import input_fingerprint
+    roster = physical.ROSTER if roster is None else roster
+    rows = physical.read_rows(batch / "results.jsonl")
+    require(len(rows) == 1 and rows[0]["case_id"] == case_id,
+            "batch ledger differs from singleton case")
+    row = rows[0]
+    reason = p1rb.prelaunch_refusal_reason(row)
+    if reason is not None:
+        folder = batch / case_id
+        require(not folder.is_symlink() and folder.is_dir()
+                and (folder / "case.json").is_file()
+                and not (folder / "case.json").is_symlink(),
+                "physical refusal case differs")
+        case_row = json.loads((folder / "case.json").read_bytes())
+        require(case_row == row
+                and row.get("candidate_source_commit") == source
+                and row.get("candidate_image") == image
+                and (row.get("result") or {}).get("sha256") == image
+                and row.get("case_hashes") == hashes
+                and row.get("input_sha256") == fingerprint
+                and row.get("input_sha256") == input_fingerprint(hashes),
+                "physical candidate input differs")
+        source_hashes = (row.get("result") or {}).get("source_hashes") or {}
+        require(source_hashes.get("image_id") == image
+                and all(source_hashes.get(k) == v for k, v in hashes.items()),
+                "physical refusal source binding differs")
+        p1rb.verify_prelaunch_refusal_evidence(folder, row, source_hashes, hashes, reason)
+        # A refusal is not a measurement and must not block unrelated
+        # sealed arms in the same campaign.
+        return None
+    verified = list(physical.batch_rows(batch, image, source, roster=roster))
+    require(len(verified) == 1 and verified[0][0] == alias
+            and verified[0][2] == row["result"],
+            "batch receipt differs from verified physical arm")
+    require(verified[0][1] == fingerprint and row["case_hashes"] == hashes,
+            "physical candidate input differs")
+    p0rb.verify_seal(batch, row, hashes, image)
+    arm = verified[0][2]
+    if ((arm["status"] == "failed" and arm.get("error") == "watchdog_failed")
+            or infrastructure_interruption(arm, row.get("guard"))):
+        # Sealed post-spawn infrastructure interruption with exact
+        # teardown proof, not a scientific assembler failure. Leave
+        # pending; never publish or invent a score.
+        return None
+    rescore = None
+    if arm["status"] == "success" and arm.get("uncovered_alignment") is not None:
+        from benchmarks.uncovered_scoring import evaluate, physical_panel
+        from benchmarks.expanded.p1_physical_score import PANEL, PROJECTS, HXB2
+        folder = batch / case_id
+        rescore = evaluate(folder, panel=physical_panel(PROJECTS, HXB2, PANEL))
+        require(rescore == arm["uncovered_alignment"],
+                "physical uncovered readback differs")
+        outputs = arm.get("output_sha256") or {}
+        require({"conseq.csv", "conseq_all.csv"} <= set(outputs)
+                and rescore["covered"]["output_sha256"] == outputs["conseq.csv"]
+                and rescore["uncovered"]["output_sha256"] == outputs["conseq_all.csv"],
+                "physical sealed output digests differ")
+    return verified[0][1], arm, rescore
+
+
 def core_campaign_versions(req, spec, *, mixture_registry=None):
     """Replay ordinary guarded terminal observations, never invent a score.
 
@@ -732,65 +925,12 @@ def core_campaign_versions(req, spec, *, mixture_registry=None):
         if v is None:
             v = version("ivanka", source, image)
         if physical_arm:
-            rows = physical.read_rows(batch / "results.jsonl")
-            require(len(rows) == 1 and rows[0]["case_id"] == case_id,
-                    "batch ledger differs from singleton case")
-            row = rows[0]
-            reason = p1rb.prelaunch_refusal_reason(row)
-            if reason is not None:
-                from benchmarks.expanded.p1_full464_controller import input_fingerprint
-                folder = batch / case_id
-                hashes = pairs[alias]
-                require(not folder.is_symlink() and folder.is_dir()
-                        and (folder / "case.json").is_file()
-                        and not (folder / "case.json").is_symlink(),
-                        "physical refusal case differs")
-                case_row = json.loads((folder / "case.json").read_bytes())
-                require(case_row == row
-                        and row.get("candidate_source_commit") == source
-                        and row.get("candidate_image") == image
-                        and (row.get("result") or {}).get("sha256") == image
-                        and row.get("case_hashes") == hashes
-                        and row.get("input_sha256") == fingerprint_of[alias]
-                        and row.get("input_sha256") == input_fingerprint(hashes),
-                        "physical candidate input differs")
-                source_hashes = (row.get("result") or {}).get("source_hashes") or {}
-                require(source_hashes.get("image_id") == image
-                        and all(source_hashes.get(k) == v for k, v in hashes.items()),
-                        "physical refusal source binding differs")
-                p1rb.verify_prelaunch_refusal_evidence(folder, row, source_hashes, hashes, reason)
-                # A refusal is not a measurement and must not block unrelated
-                # sealed arms in the same campaign.
+            read = physical_arm_readback(batch, case_id, alias, source, image, pairs[alias],
+                                         fingerprint_of[alias])
+            if read is None:
                 continue
-            verified = list(physical.batch_rows(batch, image, source))
-            require(len(verified) == 1 and verified[0][0] == alias
-                    and verified[0][2] == row["result"],
-                    "batch receipt differs from verified physical arm")
-            require(verified[0][1] == fingerprint_of[alias]
-                    and row["case_hashes"] == pairs[alias],
-                    "physical candidate input differs")
-            p0rb.verify_seal(batch, row, pairs[alias], image)
-            arm = verified[0][2]
-            if ((arm["status"] == "failed" and arm.get("error") == "watchdog_failed")
-                    or infrastructure_interruption(arm, row.get("guard"))):
-                # Sealed post-spawn infrastructure interruption with exact
-                # teardown proof, not a scientific assembler failure. Leave
-                # pending; never publish or invent a score.
-                continue
-            rescore = None
-            if arm["status"] == "success" and arm.get("uncovered_alignment") is not None:
-                from benchmarks.uncovered_scoring import evaluate, physical_panel
-                from benchmarks.expanded.p1_physical_score import PANEL, PROJECTS, HXB2
-                folder = batch / case_id
-                rescore = evaluate(folder, panel=physical_panel(PROJECTS, HXB2, PANEL))
-                require(rescore == arm["uncovered_alignment"],
-                        "physical uncovered readback differs")
-                outputs = arm.get("output_sha256") or {}
-                require({"conseq.csv", "conseq_all.csv"} <= set(outputs)
-                        and rescore["covered"]["output_sha256"] == outputs["conseq.csv"]
-                        and rescore["uncovered"]["output_sha256"] == outputs["conseq_all.csv"],
-                        "physical sealed output digests differ")
-            v["cases"].append(case(alias, None, "real", verified[0][1], arm,
+            fingerprint, arm, rescore = read
+            v["cases"].append(case(alias, None, "real", fingerprint, arm,
                                    digest(encode(arm)), rescore=rescore))
             continue
         ledger = batch / "results.jsonl"
@@ -1079,7 +1219,7 @@ def validate(versions):
                         and c["source_commit"]!=v["source_commit"],"invalid alternate overlay source")
             alias=c["canonical_alias"]; fp=c["input_sha256"]; cohort=c["cohort"]
             require(ALIAS.fullmatch(alias) and HEX.fullmatch(fp) and HEX.fullmatch(c["evidence_sha256"])
-                    and cohort in ("real","synthetic") and alias.startswith("R" if cohort=="real" else "H"),
+                    and cohort in COHORT_PREFIX and alias.startswith(COHORT_PREFIX[cohort]),
                     "invalid public measurement binding")
             require((c.get("input_variant")==fp and alias.endswith("-"+fp[:16]))
                     if "-" in alias else "input_variant" not in c,"invalid input variant")
@@ -1238,10 +1378,13 @@ def _collect(registry, *, request=None, reuse=False):
                 adapter={"selected":selected_versions,"physical-pair":physical_pair_versions,
                          "overlay":overlay_versions,"frozen-calibration":frozen_calibration_versions,
                          "core-campaign":core_campaign_versions,
-                         "core-calibration":core_calibration_versions}[req["kind"]]
+                         "core-calibration":core_calibration_versions,
+                         "hidden-campaign":hidden_campaign_versions}[req["kind"]]
                 values=(adapter(req,doc,mixture_registry=registry)
                         if req["kind"] in ("selected","overlay","frozen-calibration","core-campaign",
-                                           "core-calibration") else adapter(req,doc))
+                                           "core-calibration") else
+                        adapter(req,doc,registry=registry) if req["kind"]=="hidden-campaign"
+                        else adapter(req,doc))
                 stage="validation"
                 validate(values)
                 stage="ready_read"
@@ -1297,24 +1440,31 @@ def collect(registry, *, request=None, reuse=False):
         print("VERSION_ALIGNMENT_REPLAY_CACHE",cache_info(),flush=True)
 
 
-def apply(site, registry):
+def hidden_only(versions, hidden):
+    """The open inventory never holds a hidden row; the hidden one holds nothing else."""
+    require(all((c["cohort"]=="hidden")==hidden for v in versions
+                for c in v["cases"]+v.get("other_attempts",[])),
+            "hidden and open measurements cannot mix")
+
+
+def apply(site, registry, *, hidden=False):
     path=Path(site)/"data/assembler-evidence.json"
     evidence=json.loads(path.read_bytes())
     versions=evidence.get("image_versions",[])
-    validate(versions)
+    validate(versions); hidden_only(versions,hidden)
     for ready in sorted((Path(registry)/"ready").glob("*.json")):
         try:
             request=pinned(Path(registry)/"requests"/ready.name,ready.stem)
             require(request["schema"]==REQUEST,"unknown ready request")
             require(ready.is_file() and not ready.is_symlink(),"unsafe ready file")
-            values=json.loads(ready.read_bytes());validate(values)
+            values=json.loads(ready.read_bytes());validate(values);hidden_only(values,hidden)
             # Both the initial and each changed merged inventory are
             # validated. An exact unchanged merge needs no further check.
             versions=_merge(versions,values,validated_before=True)
         except (ValueError,KeyError,TypeError,OSError) as exc:
             print("VERSION_PUBLICATION_CONFLICT",ready.stem,str(exc)[:400],flush=True)
     evidence["image_versions"]=versions
-    validate(versions)
+    validate(versions); hidden_only(versions,hidden)
     run_storage.atomic_write(path,encode(evidence))
     print("VERSION_PUBLICATION_READY",len(versions),sum(len(v["cases"]) for v in versions),flush=True)
 
@@ -1333,6 +1483,10 @@ def main():
     c.add_argument("--registry", type=Path, default=DEFAULT)
     c.add_argument("--portable-receipt", type=Path,
                    help="verified postbuild receipt for a newly built image")
+    h = sub.add_parser("register-hidden-campaign")
+    h.add_argument("--campaign", type=Path, required=True)
+    h.add_argument("--cohort", type=Path, required=True, help="the hidden physical spec")
+    h.add_argument("--registry", type=Path, default=HIDDEN_REGISTRY)
     k = sub.add_parser("register-core-calibration")
     k.add_argument("--campaign", type=Path, required=True,
                    help="armed candidate core_parallel_campaign root on a calibration plan")
@@ -1345,6 +1499,8 @@ def main():
     if args.command=="register-core-campaign":
         register_core_campaign(args.campaign,registry=args.registry,
                                portable_receipt=args.portable_receipt)
+    elif args.command=="register-hidden-campaign":
+        register_hidden_campaign(args.campaign,args.cohort,registry=args.registry)
     elif args.command=="register-core-calibration":
         register_core_calibration(args.campaign,args.plan,args.plan_sha256,registry=args.registry,
                                   portable_receipt=args.portable_receipt)

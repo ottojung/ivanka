@@ -191,7 +191,8 @@ def store_refusal(spec):
     src = store_source(spec)
     if not src.is_absolute() or src.resolve() != src or not src.is_dir():
         return "store_source %s is not a real directory" % src
-    if os.stat(src).st_dev == os.stat(spec["storage_root"]).st_dev:
+    if os.stat(src).st_dev == os.stat(spec["storage_root"]).st_dev and not spec.get("one_disk"):
+        # ``one_disk``: a host with a single disk (benchmarks/durable/host.py).
         return "store_source %s is on the storage root's disk" % src
     line = "rw=%s:%s" % (spec["store"], src)
     try:
@@ -467,6 +468,15 @@ def set_aside_or_remove(spec, path):
         ns_rm(spec, path)
 
 
+def janise_register(path, module):
+    """Register with Janise where the host has it; None on a host without Janise."""
+    import shutil
+    if shutil.which("janise") is None:
+        return None
+    return subprocess.run(["janise", "register", "--path", str(path), "--valuation", str(module)],
+                          capture_output=True, text=True)
+
+
 def register_fast(spec, path, seconds, what, unique=None):
     """Tell Janise what losing the fast copy costs, with its honest rebuild time.
 
@@ -493,8 +503,9 @@ def register_fast(spec, path, seconds, what, unique=None):
     state.mkdir(parents=True, exist_ok=True)
     module = state / (hashlib.sha256(str(path).encode()).hexdigest()[:16] + ".wasm")
     module.write_bytes(valuation_module(tier, recovery, text))
-    r = subprocess.run(["janise", "register", "--path", str(path), "--valuation", str(module)],
-                       capture_output=True, text=True)
+    r = janise_register(path, module)
+    if r is None:
+        return
     log(spec, "janise register %s: %s" % (path, "ok" if r.returncode == 0
                                           else "FAILED " + (r.stdout + r.stderr).strip()[-200:]))
 
@@ -584,8 +595,9 @@ def register_live(spec, path, case):
     state.mkdir(parents=True, exist_ok=True)
     module = state / (hashlib.sha256(str(path).encode()).hexdigest()[:16] + ".wasm")
     module.write_bytes(valuation_module("NONE", ATTEMPT_SECONDS, text))
-    r = subprocess.run(["janise", "register", "--path", str(path), "--valuation", str(module)],
-                       capture_output=True, text=True)
+    r = janise_register(path, module)
+    if r is None:
+        return
     log(spec, "janise register %s: %s" % (path, "ok" if r.returncode == 0
                                           else "FAILED " + (r.stdout + r.stderr).strip()[-200:]))
 

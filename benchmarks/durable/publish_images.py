@@ -16,7 +16,7 @@ import tempfile
 import time
 from pathlib import Path
 
-from benchmarks.durable import image_archive, images
+from benchmarks.durable import images
 
 REMOTE = "git@github.com:ottojung/ivanka.git"
 WORKFLOW = Path(__file__).resolve().parents[2] / ".github/workflows/publish-benchmark-images.yml"
@@ -56,8 +56,12 @@ def publish(store, ids, *, missing=None, remote=REMOTE, wait=WAIT_SECONDS, scrat
         return []
     with tempfile.TemporaryDirectory(prefix="ivanka-images-", dir=scratch) as tmp:
         archive = Path(tmp) / "images.tar.gz"
-        image_archive.main([str(store), str(archive), *todo]
-                           + (["--missing-files", str(missing)] if missing else []))
+        # The store's layer files belong to the user's sub-uids: read them in
+        # podman's user namespace; the push below runs as the user (ssh).
+        repo = Path(__file__).resolve().parents[2]
+        subprocess.run(["podman", "unshare", "env", "PYTHONPATH=%s" % repo, sys.executable, "-m",
+                        "benchmarks.durable.image_archive", str(store), str(archive), *todo]
+                       + (["--missing-files", str(missing)] if missing else []), check=True)
         root = Path(tmp) / "branch"
         upload_tree(root, archive, todo)
         archive.unlink()

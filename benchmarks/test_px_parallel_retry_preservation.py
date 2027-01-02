@@ -790,7 +790,7 @@ class SupersededAuditTests(unittest.TestCase):
             return p.prepare_parallel_retry(sup,arm,receipt,request,"pin"), sup
 
     def aside(self, marker):
-        return marker.parent/"superseded"/(marker.stem+"."+"d"*16+".json")
+        return marker.parent/"superseded"/(marker.stem+"."+"d"*64+".json")
 
     def test_empty_output_without_archive_sets_the_audit_aside(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -850,3 +850,55 @@ class SupersededAuditTests(unittest.TestCase):
             self.assertFalse(preserved)
             self.assertEqual(self.aside(marker).read_text(),"earlier copy")
             self.assertEqual(json.loads(marker.read_text()),stale)
+
+    def test_interrupted_move_of_the_same_marker_is_finished(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root,arm,receipt,output,archive,request,marker,stale=self.make_root(tmp)
+            self.aside(marker).parent.mkdir()
+            os.link(marker,self.aside(marker))  # died between link and unlink
+            preserved,sup=self.prepare(root,arm,receipt,request)
+            self.assertTrue(preserved)
+            self.assertEqual(json.loads(self.aside(marker).read_text()),stale)
+            self.assertNotEqual(json.loads(marker.read_text())["receipt_sha256"],"d"*64)
+
+    def test_claim_appearing_before_the_move_is_refused(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root,arm,receipt,output,archive,request,marker,stale=self.make_root(tmp)
+            real=p._archive_binds_receipt
+            def bind_then_claim(*args):
+                resource_pool._path(root,request.key).write_text("{}")
+                return real(*args)
+            with patch.object(p,"_archive_binds_receipt",side_effect=bind_then_claim):
+                preserved,sup=self.prepare(root,arm,receipt,request)
+            self.assertFalse(preserved)
+            self.assertFalse((marker.parent/"superseded").exists())
+            self.assertEqual(json.loads(marker.read_text()),stale)
+
+    def test_mismatched_or_malformed_superseded_audits_are_refused(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root,arm,receipt,output,archive,request,marker,stale=self.make_root(tmp)
+            for change in ({"receipt_id":"other"},{"attempt":2},
+                           {"receipt_sha256":"D"*64}):
+                marker.write_text(json.dumps(dict(stale,**change)))
+                preserved,sup=self.prepare(root,arm,receipt,request)
+                self.assertFalse(preserved)
+                self.assertFalse((marker.parent/"superseded").exists())
+
+    def test_bound_archive_with_empty_output_sets_the_audit_aside(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root,arm,receipt,output,archive,request,marker,stale=self.make_root(
+                tmp,archive_kind="bound")
+            preserved,sup=self.prepare(root,arm,receipt,request)
+            self.assertTrue(preserved)
+            self.assertEqual(json.loads(self.aside(marker).read_text()),stale)
+
+    def test_non_object_seal_does_not_raise(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root,arm,receipt,output,archive,request,marker,stale=self.make_root(
+                tmp,archive_kind="unbound")
+            seal=archive/"terminal_evidence.json"
+            seal.write_text("[]")
+            (archive/"terminal_evidence.json.sha256").write_text(
+                hashlib.sha256(seal.read_bytes()).hexdigest()+"\n")
+            preserved,sup=self.prepare(root,arm,receipt,request)
+            self.assertFalse(preserved)

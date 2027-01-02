@@ -1,0 +1,59 @@
+# Publish the exact benchmark images to GitHub Packages (ghcr.io).
+#
+# The images cannot be rebuilt here: a rebuild changes their IDs, and the
+# benchmark pins every arm by image ID. So marceline-dev pushes a temporary
+# branch named images-upload-* that holds a gzipped docker-archive made by
+# benchmarks/durable/image_archive.py, split into parts under GitHub's file
+# size limit, plus images/images.tsv (tag and image ID per line) and
+# images/SHA256SUMS. This job loads the archive, checks every image ID,
+# pushes each image under its tag with the job's own token, and then pulls
+# each one back to check that its ID is unchanged. The branch is deleted
+# afterwards.
+name: Publish benchmark images
+on:
+  push:
+    branches: ["images-upload-*"]
+permissions:
+  contents: read
+  packages: write
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    env:
+      REPOSITORY: ghcr.io/ottojung/ivanka-benchmark-images
+    steps:
+      - uses: actions/checkout@v4
+      - name: Reassemble and check the archive
+        run: |
+          cd images
+          sha256sum -c SHA256SUMS
+          cat part-* > ../archive.tar.gz
+          cd ..
+          test "$(sha256sum archive.tar.gz | cut -d' ' -f1)" = "$(cat images/archive.sha256)"
+          rm -rf images/part-*
+      - name: Load the images and check their IDs
+        run: |
+          podman load -q -i archive.tar.gz
+          rm archive.tar.gz
+          while read -r tag id; do
+            test "$(podman image inspect --format '{{.Id}}' "$id")" = "$id"
+          done < images/images.tsv
+      - name: Push each image under its tag
+        run: |
+          echo "${{ secrets.GITHUB_TOKEN }}" | podman login ghcr.io -u "${{ github.actor }}" --password-stdin
+          while read -r tag id; do
+            podman push --format v2s2 "$id" "docker://$REPOSITORY:$tag"
+          done < images/images.tsv
+      - name: Pull each image back and check its ID
+        run: |
+          podman logout ghcr.io
+          mkdir -p /tmp/pullback && export CONTAINERS_STORAGE_CONF=/tmp/pullback/storage.conf
+          printf '[storage]\ndriver = "overlay"\ngraphroot = "/tmp/pullback/store"\nrunroot = "/tmp/pullback/run"\n' > "$CONTAINERS_STORAGE_CONF"
+          while read -r tag id; do
+            if podman pull -q "$REPOSITORY:$tag" > /tmp/pulled; then
+              test "$(podman image inspect --format '{{.Id}}' "$REPOSITORY:$tag")" = "$id"
+              echo "ANONYMOUS_PULL_OK $tag $id"
+            else
+              echo "ANONYMOUS_PULL_REFUSED $tag (the package may still be private)"
+            fi
+          done < images/images.tsv

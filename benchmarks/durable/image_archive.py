@@ -13,6 +13,7 @@ make the archive that another host (the hidden-sample host) loads.
 import hashlib
 import io
 import json
+import os
 import tarfile
 from functools import partial
 from pathlib import Path
@@ -226,7 +227,6 @@ def main(argv=None):
     """Write a gzipped docker-archive of IMAGES from STORE to OUT and check it."""
     import argparse
     import gzip
-    import os
     p = argparse.ArgumentParser(description=main.__doc__)
     p.add_argument("store")
     p.add_argument("out")

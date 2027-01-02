@@ -33,6 +33,10 @@ class CampaignTests(unittest.TestCase):
         patcher = mock.patch.object(campaign.time, "sleep", lambda s: None)
         patcher.start()
         self.addCleanup(patcher.stop)
+        # Every image is on GitHub Packages unless a test says otherwise.
+        published = mock.patch("benchmarks.durable.images.published", return_value=True)
+        self.published = published.start()
+        self.addCleanup(published.stop)
         self.addCleanup(self.tmp.cleanup)
 
     def test_rows_and_done(self):
@@ -184,7 +188,31 @@ class CampaignTests(unittest.TestCase):
             self.assertFalse(campaign.ensure_store(self.spec))
             self.assertFalse(campaign.ensure_store(self.spec))
         self.assertEqual(len(calls), 1)
-        self.assertIn("export_images", calls[0][1][-5])
+        self.assertIn("podman pull", calls[0][1][2])
+        self.assertIn("ghcr.io/ottojung/ivanka-benchmark-images:ivanka-111111111111", calls[0][1])
+
+    def test_a_store_is_never_made_from_an_unpublished_image(self):
+        Path(self.spec["store_source"]).mkdir()
+        self.published.return_value = False
+        with mock.patch.object(campaign, "store_refusal", return_value=None), \
+                mock.patch.object(campaign, "ns") as ns, \
+                mock.patch.dict(campaign.STORE_FAILED, clear=True):
+            self.assertFalse(campaign.ensure_store(self.spec))
+        ns.assert_not_called()
+
+    def test_a_kept_fresh_candidate_is_published_from_its_store(self):
+        src = Path(self.spec["store_source"])
+        self.published.return_value = False
+        done = mock.Mock(returncode=0, stdout="PUBLISHED", stderr="")
+        with mock.patch.object(campaign.subprocess, "run", return_value=done) as run:
+            campaign.publish_kept(dict(self.spec, missing_layer_files="/m"), src / "store", ["1" * 64])
+        argv = run.call_args.args[0]
+        self.assertEqual(argv[1:5], ["-m", "benchmarks.durable.publish_images", str(src / "store"), "1" * 64])
+        self.assertEqual(argv[-2:], ["--missing-files", "/m"])
+        self.published.return_value = True
+        with mock.patch.object(campaign.subprocess, "run") as run:
+            campaign.publish_kept(self.spec, src / "store", ["1" * 64])
+        run.assert_not_called()
 
     def test_store_holds_the_parent_image_the_runs_inspect(self):
         src = Path(self.spec["store_source"])
@@ -238,7 +266,7 @@ class CampaignTests(unittest.TestCase):
         run.assert_not_called()
         self.assertEqual(len(calls), 1)
         self.assertIn("1" * 64 + "," + "2" * 64, calls[0][1])
-        self.assertNotIn("export_images", " ".join(calls[0][1]))
+        self.assertNotIn("podman pull", " ".join(calls[0][1]))
         self.assertTrue((src / "store" / "keep").exists())
         # Registered as the only copy of the candidate, not as cheap to lose.
         self.assertEqual(reg.call_args.kwargs["unique"], "1" * 64)
@@ -251,7 +279,7 @@ class CampaignTests(unittest.TestCase):
                                                rm=lambda argv, **k: shutil.rmtree(argv[-1]))
         self.assertTrue(ok)
         self.assertEqual(len(calls), 2)
-        self.assertIn("export_images", " ".join(calls[1][1]))
+        self.assertIn("podman pull", " ".join(calls[1][1]))
         self.assertNotIn("unique", reg.call_args.kwargs)
 
     def test_emptied_store_never_keeps_its_old_mark(self):

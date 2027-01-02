@@ -45,9 +45,11 @@ except ``host_root``)::
    "host_root": "/workspace", "storage_root": "/mnt/slow-drive/workspace",
    "min_free_gb": 5}
 
-``image_archive`` (optional, a logical path) fills the fast-disk store from an
-exact docker-archive instead of the storage root's store, on a host that has
-none (see benchmarks/durable/image_archive.py).  ``physical_cohort`` (optional, ``{"path": logical path, "sha256": ...}``) runs
+Images come from GitHub Packages (benchmarks/durable/images.py): an empty or
+moved fast-disk store is filled by pulling each image and checking its ID, on
+every host.  A kept store whose image is not published yet (a fresh candidate)
+is published from the store first (benchmarks/durable/publish_images.py, with
+``missing_layer_files``).  ``physical_cohort`` (optional, ``{"path": logical path, "sha256": ...}``) runs
 the hidden physical samples of docs/bench/blind-test.md: a spec in the open
 physical spec's format whose cases are ``physical-canary-B###``, kept only on
 the host that holds the reads.  ``rival`` (optional, a frozen rival's tool
@@ -59,12 +61,10 @@ janitor moves the fast-disk store and the campaign builds it again, the
 campaign restarts that service while no run holds a reservation, so the
 watchdog sees the new store.  ``store_images`` (optional) are more images the runs inspect in the store,
 such as the frozen parent image whose layers the candidate extends; the store
-holds the campaign's image and these.  ``store_alternates`` (optional, host paths) are other stores, such as the
-read-only backup on a faster disk, to read a layer from when they hold the
-very same layer.  ``missing_layer_files`` (optional, a host path) holds recovered copies of files
-gone from a layer's folder on the storage root, by path inside the layer; each
-must match its tar-split record, and every rebuilt layer must hash to its
-digest.
+holds the campaign's image and these.  ``missing_layer_files`` (optional, a host path) holds
+recovered copies of files gone from a layer's folder, by path inside the layer;
+publishing a kept store's image takes a missing file from there only when it
+matches its tar-split record, and every layer must hash to its digest.
 
 A lane file holds one case per line; a line ``case<TAB>plan_sha256`` runs a
 replacement-input (calibration) row.  ``done.tsv`` in the campaign root lists
@@ -173,16 +173,6 @@ def fast_room_gb(spec, need_gb):
         reserve = spec.get("janitor_limit_gb", 70)
     reserve = max(reserve, spec.get("min_free_gb", 5))
     return free_gb(spec["host_root"]) - need_gb - reserve
-
-
-EXPORT = """
-import sys
-from benchmarks.durable.image_archive import export_images
-store, images, missing = sys.argv[1], sys.argv[2].split(","), sys.argv[3] or None
-alternates = [path for path in sys.argv[4].split(":") if path]
-export_images(store, images, sys.stdout.buffer.write, missing, alternates)
-sys.stdout.buffer.flush()
-"""
 
 
 def store_conf_path():
@@ -362,6 +352,31 @@ def store_holds(spec, images):
     return None
 
 
+def publish_kept(spec, store, images):
+    """Publish a kept store's images that GitHub Packages lacks (a fresh candidate).
+
+    Then a later rebuild, on this host or another, pulls it like every other
+    image. A failure is logged and the measurement goes on from the kept store.
+    """
+    from benchmarks.durable import images as published_images
+    try:
+        absent = [image for image in images if not published_images.published(image)]
+    except OSError as error:
+        log(spec, "GitHub Packages check failed: %s" % error)
+        return
+    if not absent:
+        return
+    log(spec, "publishing %s to GitHub Packages" % ", ".join(i[:12] for i in absent))
+    argv = [sys.executable, "-m", "benchmarks.durable.publish_images", str(store), *absent]
+    if spec.get("missing_layer_files"):
+        argv += ["--missing-files", spec["missing_layer_files"]]
+    env = dict(os.environ, PYTHONPATH="%s:%s/benchmarks" % (HERE.parents[1], HERE.parents[1]))
+    r = subprocess.run(argv, cwd=str(HERE.parents[1]), env=env, capture_output=True, text=True)
+    log(spec, "publishing %s: %s" % (", ".join(i[:12] for i in absent),
+                                     "done" if r.returncode == 0
+                                     else "FAILED " + (r.stderr or r.stdout).strip()[-300:]))
+
+
 def ensure_store(spec):
     """Make the fast-disk store hold the campaign's image; True when it is ready."""
     with STORE_LOCK:
@@ -393,6 +408,7 @@ def ensure_store(spec):
                 register_fast(spec, src, STORE_REBUILD_ESTIMATE,
                               "a guarded COPY build of %s" % spec["commit"], unique=images[0])
                 log(spec, "fast-disk store already holds %s; kept" % ", ".join(i[:12] for i in images))
+                publish_kept(spec, src / "store", images)
                 return True
         # The mark goes first: an emptied or half-loaded store must never
         # claim the images it held before.
@@ -405,24 +421,22 @@ def ensure_store(spec):
         start = time.time()
         log(spec, "loading images %s into the fast-disk store %s"
             % (", ".join(image[:12] for image in images), src))
-        missing = spec.get("missing_layer_files", "")
         conf = logical(spec.get("store_conf", "ivanka-exploratory-ten-20261121/storage.conf"))
-        if spec.get("image_archive"):
-            # A host without the storage root's store (the hidden-sample host)
-            # loads the exact docker-archive made by benchmarks/durable/image_archive.py.
-            load = ('export CONTAINERS_STORAGE_CONF="$1"; podman load -q -i "$2" >/dev/null && '
-                    'for image in $(echo "$3" | tr , " "); do '
-                    'podman image inspect --format "{{.Id}}" "$image" || exit 1; done')
-            argv = ["sh", "-c", load, "-", conf, spec["image_archive"], ",".join(images)]
-        else:
-            load = ('export CONTAINERS_STORAGE_CONF="$1"; cd "$2" && '
-                    'PYTHONPATH="$PWD:$PWD/benchmarks" "$3" -c "$4" "$5" "$6" "$7" "$8" | podman load -q && '
-                    'for image in $(echo "$6" | tr , " "); do '
-                    'podman image inspect --format "{{.Id}}" "$image" || exit 1; done')
-            argv = ["sh", "-c", load, "-", conf,
-                    spec["harness"], spec["python"], EXPORT,
-                    str(real(spec, spec["store"]) / "store"), ",".join(images), missing,
-                    ":".join(spec.get("store_alternates", []))]
+        # Every host takes every image from the one public repository and
+        # checks its ID (benchmarks/durable/images.py).
+        from benchmarks.durable import images as published_images
+        absent = [image for image in images if not published_images.published(image)]
+        if absent:
+            log(spec, "fast-disk store not made: %s not on GitHub Packages yet (publish with "
+                "benchmarks/durable/publish_images.py)" % ", ".join(i[:12] for i in absent))
+            STORE_FAILED[tuple(images)] = time.time()
+            return False
+        load = ('export CONTAINERS_STORAGE_CONF="$1"; shift; ids=$1; shift; '
+                'for ref in "$@"; do podman pull -q "$ref" >/dev/null || exit 1; done; '
+                'for image in $(echo "$ids" | tr , " "); do '
+                'podman image inspect --format "{{.Id}}" "$image" || exit 1; done')
+        argv = ["sh", "-c", load, "-", conf, ",".join(images),
+                *[published_images.reference(image) for image in images]]
         r = ns(spec, argv, capture_output=True, text=True)
         held = [line.removeprefix("sha256:") for line in r.stdout.strip().splitlines()[-len(images):]]
         if r.returncode != 0 or held != images:

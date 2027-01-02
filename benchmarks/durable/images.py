@@ -14,10 +14,17 @@ from benchmarks.assembler_bench.frozen_contract import IMAGES as FROZEN
 
 REPOSITORY = "ghcr.io/ottojung/ivanka-benchmark-images"
 IMAGE_ID = re.compile(r"[0-9a-f]{64}")
+# Not an arm: the small pinned files every run checks (the synthetic cohort
+# and its frozen results, the frozen rivals' attestation, MiCall's
+# projects.json), at their places under the storage root. A host without
+# marceline-dev's storage takes them from here (benchmarks/durable/host.py).
+INPUTS = "fed0010af83487b913e5bed57d6cdfe1fc4125a767ffb4d47f4e2fe4ddfc4bda"
 
 
 def tool_of(image):
-    """The frozen arm an image is, else "ivanka" (a measured candidate)."""
+    """The frozen arm an image is, "inputs" for the pinned inputs, else "ivanka" (a measured candidate)."""
+    if image == INPUTS:
+        return "inputs"
     for tool, frozen in FROZEN.items():
         if frozen == image:
             return tool

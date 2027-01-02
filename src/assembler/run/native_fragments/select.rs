@@ -29,10 +29,15 @@ pub(crate) fn retain(
         if !represent::uncovered(&represented, seq) {
             continue;
         }
+        // Direct additions are downstream consumers too: skip any fragment
+        // whose junction to a contained contig is phase-discordant.
+        if extension::phase::retain(contigs, &[(seq.clone(), *observed_pairs)], reads).is_empty() {
+            continue;
+        }
         support::claim(&mut represented, contigs, seq, *observed_pairs);
         added += 1;
     }
-    added += additive::fill(contigs, &mut represented, &candidates, limit);
+    added += additive::fill(contigs, &mut represented, &candidates, limit, reads);
     let tail = &mut contigs[first..];
     extension::verified(tail, &mut represented, &candidates, reads, mas);
     recycle::verified(

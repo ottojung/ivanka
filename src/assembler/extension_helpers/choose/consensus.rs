@@ -1,4 +1,5 @@
-use super::base::{code, BASES};
+use super::base::BASES;
+use super::range::{count, edge, exhausted};
 use super::Fork;
 
 /// Report the strongest second allele once per extension. A minority is
@@ -9,21 +10,24 @@ pub(crate) fn choose_extension_forked(
     min_cov: usize,
     min_ratio: usize,
     max_extension: usize,
+    thin: bool,
 ) -> (Vec<u8>, Option<Fork>) {
     let mut out = Vec::new();
     let mut fork = None;
-    let mut remaining = overhangs.iter().map(AsRef::as_ref).collect::<Vec<_>>();
+    // Sort once, then track the single range sharing the chosen prefix.
+    // Each step narrows that range by binary search instead of rescanning
+    // every surviving suffix, which is the same count with less work.
+    let mut suffixes = overhangs.iter().map(AsRef::as_ref).collect::<Vec<_>>();
+    suffixes.sort_unstable();
+    let (mut lo, mut hi) = (0, suffixes.len());
     let mut counts = [0usize; 4];
-    remaining
-        .iter()
-        .filter_map(|s| s.first().and_then(|&b| code(b)))
-        .for_each(|j| counts[j] += 1);
+    count(&suffixes, lo, hi, 0, &mut counts);
     for i in 0..max_extension {
         let mut sorted = counts;
         sorted.sort_unstable_by(|a, b| b.cmp(a));
-        if sorted[0] < min_cov || sorted[0] < min_ratio.saturating_mul(sorted[1]) {
+        let Some(last) = super::thin::column(&sorted, min_cov, min_ratio, thin) else {
             break;
-        }
+        };
         let rank = counts.iter().position(|n| *n == sorted[0]).unwrap();
         let base = BASES[rank];
         if fork.is_none() && sorted[1] >= min_cov.max(6) && sorted[1] * 10 >= sorted[0] + sorted[1]
@@ -38,16 +42,15 @@ pub(crate) fn choose_extension_forked(
             });
         }
         out.push(base);
-        // Keep the suffixes that agree here and count the next base among them,
-        // in one pass: the same counts a separate pass would find.
+        if last {
+            break;
+        }
+        lo = exhausted(&suffixes, lo, hi, i);
+        let low = edge(&suffixes, lo, hi, i, base, false);
+        hi = edge(&suffixes, low, hi, i, base, true);
+        lo = low;
         let mut next = [0usize; 4];
-        remaining.retain(|suffix| {
-            let keep = suffix.get(i) == Some(&base);
-            if let Some(j) = suffix.get(i + 1).and_then(|&b| code(b)).filter(|_| keep) {
-                next[j] += 1;
-            }
-            keep
-        });
+        count(&suffixes, lo, hi, i + 1, &mut next);
         counts = next;
     }
     (out, fork)

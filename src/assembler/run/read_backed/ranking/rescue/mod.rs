@@ -4,18 +4,15 @@ use super::{
     index, rc, rolling_canonical_kmers, scoring, Entry, Reads, K,
 };
 mod collinear;
+#[cfg(feature = "haplotype-owner-exchange")]
+mod owner;
 mod pair;
 mod residual_graph;
 mod search;
 mod split_rescue;
 mod support;
 
-pub(in super::super) fn recover(
-    output: &mut Vec<Entry>,
-    pool: Vec<Vec<u8>>,
-    reads: &Reads,
-    max: usize,
-) {
+pub(in super::super) fn recover(output: &mut Vec<Entry>, pool: Vec<Vec<u8>>, reads: &Reads) {
     if output.len() != 1 || pool.len() < 2 || output[0].1.len() < 500 {
         return;
     }
@@ -37,7 +34,7 @@ pub(in super::super) fn recover(
         residual_graph::recover(output, &seqs, reads, &eligible, &pairs);
         return;
     };
-    pair::emit(output, &seqs, &stats.pairs, a, b, max);
+    pair::emit(output, &seqs, a, b);
     drop(stats);
     drop(hits);
 }

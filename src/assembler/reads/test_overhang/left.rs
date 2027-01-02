@@ -11,7 +11,7 @@ fn stable_suffix_overhangs_ignore_left_prepend() {
     let reads = Reads {
         seqs: vec![read],
         index,
-        seed_counts: HashMap::new(),
+        seed_counts: Default::default(),
         max_read_len,
         overhang_cache: Default::default(),
         overlength_rejections: Default::default(),

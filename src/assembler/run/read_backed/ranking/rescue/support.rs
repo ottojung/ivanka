@@ -1,5 +1,5 @@
 use super::rolling_canonical_kmers;
-use std::collections::HashSet;
+use std::collections::{BTreeMap, HashSet};
 
 #[derive(Default)]
 pub(super) struct Fit {
@@ -7,6 +7,14 @@ pub(super) struct Fit {
     pub(super) smaller: usize,
     pub(super) novel: usize,
     pub(super) lost: usize,
+}
+
+pub(super) fn histogram(masks: &[u16]) -> Vec<(u16, usize)> {
+    let mut hist = BTreeMap::new();
+    for &m in masks {
+        *hist.entry(m).or_insert(0usize) += 1;
+    }
+    hist.into_iter().collect()
 }
 
 pub(super) fn fit(hist: &[(u16, usize)], a: usize, b: usize) -> Fit {

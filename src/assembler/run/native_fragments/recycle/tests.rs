@@ -1,4 +1,4 @@
-use super::{apply, represent, sequence, HashSet};
+use super::{apply, reads, represent, sequence, HashSet};
 
 #[test]
 fn recycle_keeps_protected_and_all_original_bytes() {
@@ -18,6 +18,7 @@ fn recycle_keeps_protected_and_all_original_bytes() {
         &[(joined.clone(), 20), (novel.clone(), 30)],
         1,
         3,
+        &reads(),
     );
     assert_eq!(actual, vec![seed, joined, novel]);
     assert!(prior.is_subset(&represented));
@@ -32,6 +33,6 @@ fn recycle_does_not_infer_a_join_from_opposite_orientations() {
     let original = vec![joined[..150].to_vec(), super::rc(&joined[120..])];
     let mut actual = original.clone();
     let mut keys = HashSet::new();
-    apply(&mut actual, &mut keys, &[(joined, 20)], 0, 2);
+    apply(&mut actual, &mut keys, &[(joined, 20)], 0, 2, &reads());
     assert_eq!(actual, original);
 }

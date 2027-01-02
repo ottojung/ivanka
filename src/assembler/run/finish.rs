@@ -1,8 +1,8 @@
 use super::{
-    append_preserving_diversity, canonical_kmer, native_fragments, rolling_canonical_kmers,
-    select_supported_contigs_with_kmers, write_results, write_snv_audit, FastMap, Reads,
+    append_preserving_diversity, canonical_kmer, encode, native_fragments, rc, read_backed,
+    rolling_canonical_kmers, select_with_read_depth, write_results, write_snv_audit, FastMap,
+    Reads, K,
 };
-use std::error::Error;
 mod audit;
 mod reservoir;
 mod sequence;
@@ -19,21 +19,23 @@ pub(super) fn write(
     prepared: super::prepare::Prepared,
     residual: Vec<Vec<u8>>,
     skip_matching_seeds: Option<&str>,
-) -> Result<usize, Box<dyn Error>> {
+) -> Result<usize, Box<dyn std::error::Error>> {
     let super::prepare::Prepared {
         reads,
-        contigs,
-        support,
+        mut contigs,
+        support: mut counts,
         protected,
         rescue,
-        phase_variants,
-        late_phase_variants,
         mas,
     } = prepared;
-    let pool = reservoir::prepare(standard, &contigs, &support);
+    // With --phase-split, the reachable split runs before every downstream
+    // consumer (reservoir pool, selection, residual/rescue appends and native
+    // fragments). By default it does nothing and composites pass, as in beta 1.
+    audit::phase_split(&mut contigs, &mut counts, &reads, protected);
+    let pool = reservoir::extend(reservoir::prepare(standard, &contigs, &counts), &residual);
     let extra = (residual, rescue);
-    let (mut contigs, audit) = sequence::select(contigs, support, max, protected, &reads, extra);
-    let count = reservoir::finish(
+    let (mut contigs, audit) = sequence::select(contigs, counts, max, protected, &reads, extra);
+    let (count, candidates) = reservoir::finish(
         out,
         &mut contigs,
         &reads,
@@ -42,11 +44,13 @@ pub(super) fn write(
         standard,
         skip_matching_seeds,
         pool,
-        phase_variants,
-        late_phase_variants,
         mas,
     )?;
-    let count = tandem::split(out, count)?;
-    audit::write(audit_path, &audit, &contigs, &reads.seed_counts)?;
+    let count = tandem::split(out, count, &reads, max)?;
+    let count = tandem::drop_contained(out, count, &reads, standard)?;
+    audit::write(audit_path, &audit, &contigs, &reads.seed_counts.counts)?;
+    if let Some(candidates) = candidates {
+        crate::model::after_write(standard, out, &candidates, &reads.seqs);
+    }
     Ok(count)
 }

@@ -19,7 +19,7 @@ pub(in super::super) fn append(
     reads: &Reads,
     stats: &Statistics,
     primary: usize,
-) -> Vec<Vec<u8>> {
+) -> Vec<(Vec<u8>, bool)> {
     if contigs.len() < 2 || contigs.len() > 16 || output.len() != 1 {
         return Vec::new();
     }

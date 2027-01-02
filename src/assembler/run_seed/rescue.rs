@@ -24,15 +24,15 @@ pub(crate) fn rescue_short(
     ) {
         return Ok(None);
     }
-    let subset = Reads::load_for_assembly(a, b, Some(10000), false)?;
+    // A prefix of a deep sample keeps the solid floor even if it is thin.
+    let mut subset = Reads::load_for_assembly(a, b, Some(10000), false, false)?;
+    subset.seed_counts.typical = reads.seed_counts.typical;
     let (mut more, mut supports) = (Vec::new(), Vec::new());
     assemble_candidates(
         balanced_seed_candidates(&subset.seed_counts),
         &subset,
         &mut more,
         &mut supports,
-        &mut Vec::new(),
-        &mut Vec::new(),
     )
     .map_err(std::io::Error::other)?;
     let rescued = best_long(more, supports, contigs).map(|(seq, _)| seq);

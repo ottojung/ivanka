@@ -1,4 +1,5 @@
-use std::collections::{HashMap, HashSet};
+use super::FastMap;
+use std::collections::HashSet;
 mod evidence;
 
 mod observation;
@@ -7,7 +8,7 @@ pub(super) use observation::Observation;
 pub(super) fn local_variants(
     rejected: &[(Vec<u8>, usize)],
     output: &[Vec<u8>],
-    sampled: &HashMap<u64, u32>,
+    sampled: &FastMap<u64, u32>,
     canonical: fn(&[u8]) -> Option<u64>,
 ) -> Vec<Observation> {
     let represented = output

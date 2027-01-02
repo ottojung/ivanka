@@ -14,5 +14,9 @@ pub(super) fn show() {
 ",
         "          --mas-anchor (experiment: molecule-aware anchor support)
 ",
+        "          --phase-split (experiment: split phase-discordant composites)
+",
+        "          --model-report (report the model score on stderr; output unchanged)
+",
     ));
 }

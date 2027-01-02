@@ -32,6 +32,8 @@ fn high_candidate_bits_and_mate_deduplication() {
             seqs.extend([b.clone(), rc(&b), a.clone(), rc(&a)]);
         }
     }
+    let (long, short) = (contigs[3][10..70].to_vec(), rc(&contigs[3][150..170]));
+    seqs.extend([long.clone(), rc(&long), short.clone(), rc(&short)]);
     let reads = Reads {
         seqs,
         index: Default::default(),

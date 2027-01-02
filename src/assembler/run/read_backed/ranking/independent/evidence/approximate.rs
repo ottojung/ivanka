@@ -1,4 +1,4 @@
-use super::{Index, Reads};
+use super::{Index, Reads, K};
 use std::collections::HashMap;
 
 pub(in super::super::super::super) type CostRow = ([u8; 16], bool);
@@ -17,6 +17,11 @@ pub(in super::super::super::super) fn cost_rows(
         .collect();
     let mut distinct = HashMap::new();
     for pair in reads.seqs.as_chunks::<4>().0.iter().take(80_000) {
+        // Same population as masks(): a mate shorter than one k-mer can never
+        // be placed, so the pair would only dilute the shares read from here.
+        if pair[0].len() < K || pair[2].len() < K {
+            continue;
+        }
         let a = pair[0].as_slice().min(pair[1].as_slice());
         let b = pair[2].as_slice().min(pair[3].as_slice());
         let v = distinct

@@ -21,14 +21,11 @@ pub(super) fn verified(
     reads: &Reads,
     mas: bool,
 ) {
-    if !candidates.iter().any(|(seq, _)| {
-        choose::slots(contigs, seq, protected).len() >= 2
-            || choose::slots(contigs, &rc(seq), protected).len() >= 2
-    }) {
-        return;
+    let joins = |s: &[u8]| choose::slots(contigs, s, protected).len() >= 2;
+    if candidates.iter().any(|(s, _)| joins(s) || joins(&rc(s))) {
+        let eligible = extension::evidence::eligible_recycle(contigs, candidates, reads, mas);
+        apply(contigs, represented, &eligible, protected, limit, reads);
     }
-    let eligible = extension::evidence::eligible_recycle(contigs, candidates, reads, mas);
-    apply(contigs, represented, &eligible, protected, limit);
 }
 
 fn apply(
@@ -37,9 +34,15 @@ fn apply(
     candidates: &[(Vec<u8>, usize)],
     protected: usize,
     limit: usize,
+    reads: &Reads,
 ) {
     let mut removed = 0;
-    while let Some(choice) = choose::best(contigs, represented, candidates, protected) {
+    // Phase state is recomputed after every merge mutation: each accepted
+    // replacement changes the contigs later candidates are judged against.
+    while let Some(choice) = {
+        let phased = extension::phase::retain(contigs, candidates, reads);
+        choose::best(contigs, represented, &phased, protected)
+    } {
         represent::cover(represented, &choice.seq);
         contigs[choice.slots[0]] = choice.seq;
         for &slot in choice.slots[1..].iter().rev() {
@@ -48,8 +51,12 @@ fn apply(
         }
     }
     if removed > 0 {
-        let refilled = additive::fill(contigs, represented, candidates, limit);
-        extension::extend(&mut contigs[protected..], represented, candidates);
+        // Fill refreshes the filter before each of its own additions.
+        let refilled = additive::fill(contigs, represented, candidates, limit, reads);
+        // Extension receives only candidates still phase-clean after the
+        // fill mutations above, never the raw list.
+        let phased = extension::phase::retain(contigs, candidates, reads);
+        extension::extend(&mut contigs[protected..], represented, &phased);
         eprintln!("IVANKA_NATIVE_FRAGMENT_RECYCLED removed={removed} refilled={refilled}");
     }
 }

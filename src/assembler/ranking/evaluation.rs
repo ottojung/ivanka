@@ -1,5 +1,5 @@
 use super::redundancy;
-use super::HashMap;
+use super::FastMap;
 
 // Read-support classification must never depend on alignment references.
 // A supported Hamming-1 neighbour near a contig end has no unphased audit row:
@@ -14,7 +14,7 @@ pub(super) fn keep_unauditable_haplotype(
     snv: bool,
     retained: &[Vec<u8>],
     retained_support: &[usize],
-    sampled: &HashMap<u64, u32>,
+    sampled: &FastMap<u64, u32>,
 ) -> bool {
     seq.len() >= 128
         && !sampled.is_empty()
@@ -35,7 +35,7 @@ pub(super) fn evaluate(
     support: usize,
     retained: &[Vec<u8>],
     retained_support: &[usize],
-    sampled: &HashMap<u64, u32>,
+    sampled: &FastMap<u64, u32>,
 ) -> (usize, usize, bool, bool, bool, bool) {
     let (valid, shared, short_shadow, union_shadow) = redundancy::overlap(seq, retained);
     let snv =

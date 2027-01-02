@@ -1,4 +1,4 @@
-use super::{index, island, ranking, scoring, tiling, trimming, Reads};
+use super::{encode, index, island, ranking, scoring, tiling, trimming, Reads};
 mod ranking_cases;
 mod support_scope;
 mod tiling_cases;

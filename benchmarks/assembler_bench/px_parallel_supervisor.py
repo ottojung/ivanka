@@ -129,6 +129,29 @@ def _legacy_reconciled_proof(root, arm, prior, request):
                       "legacy_method": REASON}
 
 
+def _archive_binds_receipt(root, arm, prior, archive):
+    """True only when the attempt archive's sealed terminal evidence names
+    the current canonical receipt and its launcher log, so the archive is
+    this attempt's and not an older image's that reused the attempt number."""
+    from benchmarks.retained_artifacts import RetentionGateError, sealed_document
+    from . import px_attempt_retention as retention
+
+    seal = archive / "terminal_evidence.json"
+    if (archive.is_symlink() or not archive.is_dir() or seal.is_symlink()
+            or not seal.is_file()):
+        return False
+    try:
+        evidence = sealed_document(seal)
+        sources = evidence["source_hashes"]
+    except (OSError, ValueError, KeyError, TypeError, RetentionGateError):
+        return False
+    runner = prior.get("runner_receipt_sha256")
+    return (isinstance(sources, dict) and isinstance(runner, str)
+            and sources.get("receipt") == retention._sha(sched.receipt_path(root, arm))
+            and sources.get("launcher_log") == runner
+            and evidence.get("failure") == prior)
+
+
 def _terminal_evidence_proof(root, arm, prior):
     """Bind a retry to the launcher CID sealed in its terminal evidence.
 
@@ -406,30 +429,36 @@ def prepare_parallel_retry(supervisor, arm, prior, request, fingerprint):
                         # A marker bound to another receipt is the audit of a
                         # superseded attempt (e.g. an assembler's earlier image
                         # that wrote the same attempt number). Set it aside,
-                        # never delete it, only where nothing of that attempt
-                        # can remain: the output is empty, or this attempt's
-                        # archive is younger than the superseded marker, so
-                        # any output left is a later receipt-less dispatch
-                        # that the quarantine below keeps byte for byte.
-                        output_empty = not output.exists() or (
-                            output.is_dir() and not any(output.iterdir()))
-                        archived = (archive.is_dir() and archive.lstat().st_mtime
-                                    > marker.lstat().st_mtime)
+                        # never delete it, only where no byte can be mislabelled:
+                        # the output is empty and no archive exists, or this
+                        # attempt's archive carries a seal that binds the
+                        # current receipt, so any output left beside it is a
+                        # later receipt-less dispatch that the quarantine below
+                        # keeps byte for byte. Anything else stays refused.
+                        old_sha = (current.get("receipt_sha256")
+                                   if isinstance(current, dict) else None)
                         if (not isinstance(current, dict)
                                 or current.get("receipt_id") != audit["receipt_id"]
                                 or current.get("attempt") != attempt
-                                or current.get("receipt_sha256") == audit["receipt_sha256"]
-                                or not (output_empty or archived)):
+                                or not isinstance(old_sha, str)
+                                or not sched.SHA256.fullmatch(old_sha)
+                                or old_sha == audit["receipt_sha256"]):
+                            return False
+                        output_empty = not output.exists() or (
+                            output.is_dir() and not any(output.iterdir()))
+                        bound = _archive_binds_receipt(root, arm, prior, archive)
+                        if not ((output_empty and not archive.exists()) or bound):
+                            return False
+                        if not unchanged() or not container_absent():
                             return False
                         aside = audit_dir/"superseded"
                         aside.mkdir(exist_ok=True)
                         if aside.is_symlink() or aside.resolve()!=aside:
                             return False
-                        target = aside/(marker.stem+"."+current["receipt_sha256"][:16]+".json")
-                        if target.exists():
-                            return False
-                        os.rename(marker, target)
-                        marker_exact = archived
+                        target = aside/(marker.stem+"."+old_sha[:16]+".json")
+                        os.link(marker, target)  # refuses an existing target
+                        marker.unlink()
+                        marker_exact = bound
                     else:
                         marker_exact = True
             if not marker.exists():

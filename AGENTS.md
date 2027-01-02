@@ -448,9 +448,7 @@ This supersedes the promotion rule in the next section wherever they differ.
   `v0.1.0-beta.1`, source 49807814, image 8b5167f1, QMET! 0.19738 on snapshot
   752953f3; `v0.1.0-beta.2`, source f6a9b22e, image 820c6e7d, landed
   2027-01-02: every gate above completed on snapshot bd5ae32c, QMET! 0.19776
-  against beta 1's 0.19620 on the same comparator panel (beta 1 rescored with
-  velvet on H173 left out, as the founder's Dec 29 "Only that assembler" rule
-  does for every build).
+  against beta 1's 0.19689 on that snapshot and the same comparator panel.
 
 ## Main is the current best established assembler
 

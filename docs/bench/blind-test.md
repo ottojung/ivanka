@@ -1,81 +1,14 @@
 # Blind test (Intent 027, milestone 2)
 
-The blind test measures Ivanka on samples nobody tuned it on. A remote
-sandbox runs one podman image on secret FASTQ files and returns only
-metrics. This page is the contract between that sandbox and the image, and
-what is still needed before the first run.
+The blind test measures Ivanka on samples nobody tuned it on. The hidden
+samples stay on a host of their own; the benchmark runs there with exactly
+the code that runs the open samples, and only numbers come back.
 
-## The image
-
-`benchmarks/blind/Containerfile` builds the image from the frozen MiCall +
-IVA image (`localhost/micall:minimal-8458f9e5-iva-20261117`) and the Ivanka
-source at the same commit:
-
-```sh
-podman build -f benchmarks/blind/Containerfile \
-  --build-arg BASE=localhost/micall:minimal-8458f9e5-iva-20261117 \
-  -t localhost/ivanka-blind:<commit> .
-podman save localhost/ivanka-blind:<commit> -o ivanka-blind-<commit>.tar
-```
-
-MiCall itself is unchanged except at its assembler boundary, which runs
-either IVA (the original function, kept as it is) or Ivanka (the same
-function as the benchmark's Ivanka image), chosen per run. For every sample
-the full MiCall de novo pipeline runs twice: once with IVA, once with Ivanka.
-
-## What the sandbox provides
-
-- No network: `--network=none`.
-- The secret samples, read-only, at `/input`: one folder per sample with
-  exactly one `*R1*.fastq.gz`, exactly one `*R2*.fastq.gz` and, when known,
-  `project_code.txt` holding the MiCall project code (for example
-  `NFLHIVDNA` or `MidHCV`), as a sample sheet would give it.
-- A writable, empty `/output`, and enough scratch space in `/tmp` for two
-  MiCall runs of the largest sample (8 GB was enough for the benchmark's
-  physical samples).
-- Time: each arm stops after 2,400 seconds, the benchmark's safety timeout.
-
-```sh
-podman load -i ivanka-blind-<commit>.tar
-podman run --rm --network=none --read-only --tmpfs /tmp:rw,size=8g \
-  -v SECRET_SAMPLES:/input:ro -v RESULTS:/output:rw \
-  localhost/ivanka-blind:<commit>
-```
-
-## What comes back
-
-Only `/output/metrics.jsonl`, one line per sample, in folder name order:
-
-| Field | Meaning |
-| --- | --- |
-| `schema` | `ivanka.blind.metrics.v1` |
-| `sample` | position of the sample folder in name order |
-| `r1_sha256`, `r2_sha256` | digests of the two FASTQ files, so the operator can tell samples apart without names |
-| `iva`, `ivanka` | one record per arm |
-
-Each arm record has `status` (`success`, `failed`, `timeout` or
-`no_consensus`), `exit_code`, `seconds` (whole-pipeline wall time),
-`peak_rss_bytes` (sampled process-tree peak resident memory) and, after a
-successful run, `score` (best final MAX consensus local alignment score
-against the frozen 33-reference panel, the score the benchmark's physical
-alignment checks use), `consensus_count` and `aligned_consensus_length`.
-
-No sequence, file name, folder name, reference name or log text is ever
-written: the runner rejects any value that is not a number, a SHA-256 digest
-or one of the fixed status words, and deletes each MiCall work folder after
-scoring it. This first version reports neither retired instructions nor the
-other rivals; the locked scoring rule below needs both.
-
-## Dry run
-
-On 2026-12-21 the image ran on two physical benchmark samples on
-marceline-dev with `--network=none` and returned only metrics: on a MidHCV
-sample both arms scored 967 (IVA 164 s, Ivanka 54 s), and on an NFLHIVDNA
-sample IVA scored 3,772 and Ivanka 3,783 (IVA 239 s, Ivanka 125 s).
-
-For open synthetic cohorts only, `run.py --keep-consensus` also writes each
-arm's final consensus table to `/output/consensus/`, so the cases can be
-scored against their truth. It is never used on blind samples.
+Founder decisions, 2027-01-02: "i want no difference between the code that
+runs those blind samples and the current ones"; the results come back on
+their own public branch ("Yes, public branch"); the images come from GitHub
+Packages, and every benchmark takes them from there "uniformly, not
+exceptionally".
 
 ## Scoring rule (locked)
 
@@ -103,157 +36,63 @@ synthetic share) have no hidden counterpart, because the hidden FASTQs are
 real samples. Hidden and open samples are not pooled: the blind test passes
 when every check above passes on the hidden samples alone.
 
-### How a hidden run works
+## How a hidden run works
 
-Founder decision, 2026-12-21 22:21 UTC: "so of course the rivals will run
-on hidden inputs, too. but i don't see why wouldn't we just use exactly the
-same podman images as for the open inputs." So the hidden run uses the open
-benchmark's own images and runner, not a merged image:
+The hidden samples are one more physical cohort of the open campaign. Their
+specification has the open `physical-spec.json` format (reads folder, file
+names and SHA-256 of each R1 and R2) and lives only on the host; the runner
+takes it by path and SHA-256 (`--physical-cohort`, `--physical-cohort-sha256`
+of `benchmarks/expanded/p1_bounded_pilot_runner.py` and
+`scripts/core_parallel_campaign.py`). Its cases are named
+`physical-canary-B001`, `B002`, ... in a random order drawn on the host; the
+list from B### to file names stays on the host. (H### are the synthetic
+cases and R001 to R198 the open physical samples.)
 
-- The seven frozen MiCall images of `benchmarks/assembler_bench/frozen_contract.py`
-  (IVA, ABySS, Haploflow, MEGAHIT, SPAdes, Velvet and the frozen Ivanka
-  image), plus the candidate's own Ivanka image, a COPY-only overlay on the
-  frozen Ivanka image exactly as in an open campaign.
-- Each sample runs once per arm through `benchmarks/expanded/p1_bounded_pilot_runner.py`,
-  the open campaign runner: the same `micall analyze sample ... --denovo
-  --all_projects` command, no network, 2 CPUs, a 4 GB memory limit and the
-  same timeout; peak RAM from the same container-tree sampler; retired
-  instructions from the same host-side cgroup counters
-  (`benchmarks/kernel_accounting`), so the counters are read outside the
-  container.
-- Scoring, W(S), the six diagnostics and the qualification catalogue run on
-  the sandbox host with the open benchmark's own code; only the panel of
-  numbers (one row per hidden sample, one record per arm) and the
-  qualification verdicts leave the sandbox.
+Everything else is the open benchmark's own code and settings:
 
-One difference from the open physical rows: their rival rows are the
-November 17 frozen checkpoints, which have no instruction counts, so QT0 and
-QT+ compare no open physical row today. Hidden rival rows are measured fresh
-and do have counts, so on hidden samples QT0 and QT+ do compare them.
+- `benchmarks/durable/campaign.py` runs one campaign per arm: the
+  candidate (the newest build in `benchmarks/measured_builds.json`, taken as
+  a retained image, checked against its signed measurement on the
+  `benchmark-data` branch) and the six frozen rivals of
+  `benchmarks/assembler_bench/frozen_contract.py` (`--calibration-rival`
+  with the frozen attestation). Retries, the fail-closed guard, the
+  independent watchdog, the 4 GB limit, the time limit and the instruction
+  counters are the open ones (Intent 025).
+- The images are pulled from `ghcr.io/ottojung/ivanka-benchmark-images`
+  and checked by image ID (`benchmarks/durable/images.py`), as on
+  marceline-dev.
+- The collector (`version_publication collect`) scores each measurement
+  with the open functions into a registry of its own
+  (`ivanka-hidden-publication-registry`); a hidden row and an open row can
+  never share a registry or a branch.
+- The publisher (`branch_data publish-hidden`) signs a snapshot with the
+  host's own key and pushes it to `benchmark-hidden`. It holds only B###
+  names, numbers, image IDs and digests; the input and evidence digests are
+  keyed with a secret that stays on the host, so they cannot be matched
+  against known files.
 
-What the sandbox host needs:
+## Setting up the host
 
-1. Podman with the eight images loaded, cgroup v2 delegated to the
-   benchmark user, and hardware performance counters readable
-   (`perf_event_open` on every CPU, as on marceline-dev).
-2. A checkout of this repository at the candidate's commit with the
-   benchmark Python environment, and no network for the containers.
-3. Time and scratch space for seven MiCall runs per sample (six rivals and the candidate).
+From a clone of this repository, as an ordinary user with rootless podman:
 
-Running it. `benchmarks/blind/hidden_run.py` runs each hidden sample once
-per arm with the open runner's exact command under the open fail-closed
-guard (`p1_harness.run_prospective` with its own watchdog: the 4 GB
-whole-tree limit, the wall limit, peak RAM only from a completed whole-tree
-sample) and the open instruction counters, one arm at a time. Grants follow
-Intent 025, classified as `p1_sanctioned_retry` does: a measured outcome or
-an assembler failure stands; a harness fault counts for nothing and stops
-the whole run (rule 7), and running the same command again resumes with
-that arm's next grant; after five harness faults the arm is
-`infrastructure_unavailable`:
+    python3 -m benchmarks.durable.host setup /path/to/hidden-samples
 
-    python -m benchmarks.blind.hidden_run SAMPLES RUN \
-        --arm ivanka=IMAGE --arm iva=IMAGE ... --timer inside_container_timing.py \
-        [--storage-conf storage.conf]
+with the samples folder holding each sample's `*_R1*.fastq.gz` beside its
+`*_R2*` partner. The command checks the host (Linux x86_64, podman 4.4 or
+newer on cgroup v2, `kernel.perf_event_paranoid` at 0, at least 10 CPUs) and
+offers the one-time root fixes; lays out the storage root (default
+`~/ivanka-bench`, shown at /workspace in a private namespace, as on
+marceline-dev); installs the benchmark Python packages in a virtual
+environment; pulls the images and the small pinned inputs; names the
+samples; makes a signing key and a deploy key; writes the seven campaigns
+and starts the services (the watchdog, the campaigns one after another, the
+collector and the publisher). It ends by printing the deploy key, to be
+added once, with write access, in the repository's Deploy keys settings;
+until then the runs go on and the results wait.
 
-The timer must be the open benchmark's pinned in-container timer.
+`python3 -m benchmarks.durable.host status` shows where each arm stands.
+Running `setup` again is safe: what is done is kept and the runs resume.
 
-SAMPLES holds one folder per sample with one R1 and one R2 FASTQ; samples are
-numbered in name order, so no name reaches the results. RUN keeps the MiCall
-folders on the sandbox host. Then `benchmarks/blind/hidden_export.py` computes
-the open diagnostics with the open functions, builds the panel (samples named
-H0001, H0002, ...) and evaluates the catalogue:
-
-    PX_EXACT_COVERAGE_MODULE=.../micall/utils/exact_coverage.py \
-    python -m benchmarks.blind.hidden_export RUN OUT \
-        --aligner minimap2 --aligner-sha256 SHA --aligner-version 2.28-r1209
-
-The exporter retries the exact likelihood once at the larger budget, as the
-open diagnostics do, and records a metric it cannot compute as missing
-evidence. `verdicts.json` holds the work graph's own physical gates (P0, P2,
-P3, P4 and P5: candidate runs, candidate metrics wherever rivals have them,
-the diagnostic panel, evidence completeness, with the resolutions the open
-procedure grants: an assembler failure as irreducible, a likelihood refused
-at both budgets as not applicable) beside the catalogue's
-qualifications. OUT also gets `panel.json`, `missing.json` and
-`provenance.json` (commit, images, aligner and exact-coverage pins), numbers
-and digests only; these are what leave the sandbox.
-
-Dry run, 2026-12-22, on two open physical samples (R036 and R074) with the
-frozen IVA image and the beta.1 Ivanka image: both covered-alignment scores
-and every diagnostic (exact coverage, continuity, k-mer precision and recall,
-likelihood, soft clips) equal the open benchmark's values, and retired
-instruction counts agree within 0.04%.
-
-The founder sets up the sandbox and the secret samples.
-
-## One command on the sandbox host
-
-Everything above runs from one file. On the benchmark host, at a clean
-checkout of the candidate's commit:
-
-    python -m benchmarks.blind.bundle ivanka-blind.pyz [--candidate IMAGE_ID]
-
-writes `ivanka-blind.pyz` (about 1.5 GB): this source tree, a relocatable CPython 3.13 with
-the benchmark requirements, the minimap2 2.28-r1209 release binary (the
-open benchmark's aligner version; on sample R074 it gives the same
-alignments as the Guix build), and the seven images of a hidden run in one
-podman archive whose shared layers are stored once. Every member's SHA-256
-is in the bundle's manifest; the builder checks each image's config and
-layers by digest before it finishes. The candidate defaults to the last
-measured build.
-
-On marceline-dev `podman save` cannot export the frozen images: 63 test
-FASTQ files (2.9 MB, test data that nothing runs) are gone from the folders
-of four layers, so those layers no longer match their records. `--store`
-reads the images straight from the overlay store instead and rebuilds each
-layer's exact tar from its tar-split record; `--missing-files` supplies the
-recovered files (from the uv git databases inside the same layers, MiCall
-8458f9e5 and the Debian spades 3.15.5+dfsg-2 package), each checked against
-the record's size and CRC64, and every layer against its diff_id:
-
-    python -m benchmarks.blind.bundle ivanka-blind.pyz \
-        --storage-conf CONF --store GRAPHROOT --missing-files RECOVERED
-
-A new bundle for the same seven images, for example after a fix to the
-scripts, can take the image archive from an earlier bundle instead of
-reading the store again (`--images-from EARLIER.pyz`). The earlier bundle
-must name exactly the same seven image IDs; the archive's digest is checked
-while it is copied, and every image is verified again as usual.
-
-Copy that one file to the sandbox host and run, as an ordinary user:
-
-    python3 ivanka-blind.pyz SECRET_SAMPLES
-
-with SECRET_SAMPLES holding one folder per sample (one `*R1*.fastq.gz`, one
-`*R2*.fastq.gz`). Any Python 3.8 or newer starts it; `benchmarks/blind/launcher.py`
-checks the digests and unpacks the bundled Python, source and aligner into
-`./ivanka-blind-<commit>/`, and `benchmarks/blind/sandbox.py` does the rest:
-
-1. It checks the host and lists everything missing at once, with the fix
-   (Linux x86_64, rootless podman 4.4 or newer on cgroup v2,
-   `kernel.perf_event_paranoid` at 0, disk space, the sample folders). It
-   offers to apply the root fixes with sudo.
-2. The open counters (`kernel_accounting`, a pinned guard source) need the
-   benchmark host's cgroup layout: /sys/fs/cgroup is the run's own
-   namespace root, owned by the user, with the user's processes in its
-   `ordinary` leaf. A container set up like marceline-dev already has it.
-   Elsewhere the run asks once to re-start itself with sudo in a delegated
-   systemd scope, unshare its cgroup and mount namespaces there, mount
-   cgroup2, and drop back to the user; nothing else on the host changes.
-3. It loads the seven images into a private store under the work folder,
-   checks every image ID (the rivals also against `frozen_contract.IMAGES`),
-   takes the frozen exact-coverage source out of the candidate image and
-   checks its digest, and runs one short container under the counters.
-4. It runs `hidden_run` with every arm and `hidden_export` with the bundled
-   aligner, and prints the gates and qualifications.
-
-The scorer's frozen MiCall `projects.json` and exact-coverage source come
-from the candidate image, checked against their digests
-(`IVANKA_MICALL_PROJECTS` and `PX_EXACT_COVERAGE_MODULE`). A harness fault
-stops the run as Intent 025 rule 7 says; it prints the cause, and the same
-command resumes with that arm's next grant.
-
-Only `./ivanka-blind-results-<commit>/` (verdicts.json, panel.json,
-missing.json, provenance.json) is meant to leave the host. Running the same
-command again skips what is done and resumes the hidden run. `--check`
-checks the host and the images without running anything.
+The realistic cohort's MiCall dispatch image (`benchmarks/blind/Containerfile`,
+`run.py`) is a separate tool for open synthetic reads; it is not used for
+hidden samples.

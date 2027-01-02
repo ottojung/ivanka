@@ -358,6 +358,16 @@ results into `workplan.py`, and Production Release is its outcome. Production
 Release also requires Beta Release to stay done (founder, 2026-12-21: "Add
 it").
 
+Founder decisions, 2027-01-02 UTC, on the blind test: "i want no difference
+between the code that runs those blind samples and the current ones"; the
+results go to their own public branch ("Yes, public branch"); images come
+from GitHub Packages, and "benchmarks reference those images from github
+uniformly, not exceptionally". So hidden samples are a physical cohort of
+the open campaign (B### names), run on their host by
+`benchmarks/durable/host.py` and published on `benchmark-hidden`; every host
+pulls every image from `ghcr.io/ottojung/ivanka-benchmark-images`
+([blind-test.md](docs/bench/blind-test.md)).
+
 ## Resource checks compare cost per share of best
 
 Founder decision, 2026-12-20 UTC ("With gentler factors", message

@@ -284,7 +284,7 @@ NODES = (
     Node("OutputLocking", Fact("output_locking_complete"),
          "Intent 027 milestone 1: lock the assembler's output on a broad deterministic corpus so that any semantic change to its output breaks a test; do this before any refactoring."),
     Node("BlindTest", Fact("blind_test_ready"),
-         "Intent 027 milestone 2 (in parallel): prepare the blind benchmark image and metrics-only contract and lock its scoring rule before the first blind run; the founder sets up the remote sandbox and the secret FASTQs."),
+         "Intent 027 milestone 2 (in parallel): run the hidden samples with the open benchmark's own code on the host that holds them, publish only their numbers on the signed benchmark-hidden branch, and lock the scoring rule before the first blind run; the founder sets up the host and the secret FASTQs."),
     Node("RealisticCohort", Fact("realistic_cohort_complete"),
          "Intent 027 milestone 3: realistic reads and coverage (2x250 and 2x300 reads, indel errors, real contamination, within-patient diversity, HCV 1b to 6 and HLA-B, low depth)."),
     Node("ModelCore", Fact("model_core_complete"),

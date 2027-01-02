@@ -1,6 +1,6 @@
 """Run the realistic cohort through frozen MiCall with IVA and with Ivanka.
 
-Uses the blind benchmark image (benchmarks/blind) in its open-cohort mode,
+Uses the MiCall dispatch image (benchmarks/blind) in its open-cohort mode,
 which also keeps each arm's final consensus table. Cases are split into
 shards run as parallel containers with no network.
 

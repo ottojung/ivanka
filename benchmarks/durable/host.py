@@ -34,7 +34,6 @@ import json
 import os
 import platform
 import random
-import re
 import shutil
 import signal
 import subprocess
@@ -389,7 +388,8 @@ def make_tree(layout):
         conf.write_bytes(STORAGE_CONF)
     if sha256(conf) != STORAGE_CONF_SHA256:
         raise SystemExit("%s differs from the pinned storage settings" % conf)
-    (layout.real(PX) / ".global-worker.lock").touch()
+    for name in (".global-worker.lock", ".worker-lease.jsonl"):
+        (layout.real(PX) / name).touch()
     timer = layout.real(TIMER)
     timer.parent.mkdir(parents=True, exist_ok=True)
     if not timer.exists():

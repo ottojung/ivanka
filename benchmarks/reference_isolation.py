@@ -39,9 +39,10 @@ IMAGE_SCRIPT_ROLES = {
     "patch_micall_conserved_remap.py": "candidate",
     "conserved_pair_remap.py": "downstream",
 }
-# The blind benchmark image (Intent 027, milestone 2; docs/bench/blind-test.md)
-# must score the final MiCall consensus against the frozen panel inside the
-# sandbox, because only metrics may leave it. Its scorer files are copied, one
+# The MiCall dispatch image (benchmarks/blind, which the realistic cohort's
+# run_micall.py uses; hidden samples run through the open campaign instead,
+# docs/bench/blind-test.md) scores the final MiCall consensus against the
+# frozen panel inside the container. Its scorer files are copied, one
 # per COPY line, to /opt/ivanka-blind; run.py calls them only after both MiCall
 # arms have finished, and MiCall runs the assembler with an empty environment.
 # Only this recipe and exactly these single-file copies are exempt.

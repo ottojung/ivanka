@@ -45,7 +45,9 @@ except ``host_root``)::
    "host_root": "/workspace", "storage_root": "/mnt/slow-drive/workspace",
    "min_free_gb": 5}
 
-``physical_cohort`` (optional, ``{"path": logical path, "sha256": ...}``) runs
+``image_archive`` (optional, a logical path) fills the fast-disk store from an
+exact docker-archive instead of the storage root's store, on a host that has
+none (see benchmarks/durable/image_archive.py).  ``physical_cohort`` (optional, ``{"path": logical path, "sha256": ...}``) runs
 the hidden physical samples of docs/bench/blind-test.md: a spec in the open
 physical spec's format whose cases are ``physical-canary-B###``, kept only on
 the host that holds the reads.  ``rival`` (optional, a frozen rival's tool
@@ -175,7 +177,7 @@ def fast_room_gb(spec, need_gb):
 
 EXPORT = """
 import sys
-from benchmarks.blind.bundle import export_images
+from benchmarks.durable.image_archive import export_images
 store, images, missing = sys.argv[1], sys.argv[2].split(","), sys.argv[3] or None
 alternates = [path for path in sys.argv[4].split(":") if path]
 export_images(store, images, sys.stdout.buffer.write, missing, alternates)
@@ -404,16 +406,24 @@ def ensure_store(spec):
         log(spec, "loading images %s into the fast-disk store %s"
             % (", ".join(image[:12] for image in images), src))
         missing = spec.get("missing_layer_files", "")
-        load = ('export CONTAINERS_STORAGE_CONF="$1"; cd "$2" && '
-                'PYTHONPATH="$PWD:$PWD/benchmarks" "$3" -c "$4" "$5" "$6" "$7" "$8" | podman load -q && '
-                'for image in $(echo "$6" | tr , " "); do '
-                'podman image inspect --format "{{.Id}}" "$image" || exit 1; done')
-        r = ns(spec, ["sh", "-c", load, "-",
-                      logical(spec.get("store_conf", "ivanka-exploratory-ten-20261121/storage.conf")),
-                      spec["harness"], spec["python"], EXPORT,
-                      str(real(spec, spec["store"]) / "store"), ",".join(images), missing,
-                      ":".join(spec.get("store_alternates", []))],
-               capture_output=True, text=True)
+        conf = logical(spec.get("store_conf", "ivanka-exploratory-ten-20261121/storage.conf"))
+        if spec.get("image_archive"):
+            # A host without the storage root's store (the hidden-sample host)
+            # loads the exact docker-archive made by benchmarks/durable/image_archive.py.
+            load = ('export CONTAINERS_STORAGE_CONF="$1"; podman load -q -i "$2" >/dev/null && '
+                    'for image in $(echo "$3" | tr , " "); do '
+                    'podman image inspect --format "{{.Id}}" "$image" || exit 1; done')
+            argv = ["sh", "-c", load, "-", conf, spec["image_archive"], ",".join(images)]
+        else:
+            load = ('export CONTAINERS_STORAGE_CONF="$1"; cd "$2" && '
+                    'PYTHONPATH="$PWD:$PWD/benchmarks" "$3" -c "$4" "$5" "$6" "$7" "$8" | podman load -q && '
+                    'for image in $(echo "$6" | tr , " "); do '
+                    'podman image inspect --format "{{.Id}}" "$image" || exit 1; done')
+            argv = ["sh", "-c", load, "-", conf,
+                    spec["harness"], spec["python"], EXPORT,
+                    str(real(spec, spec["store"]) / "store"), ",".join(images), missing,
+                    ":".join(spec.get("store_alternates", []))]
+        r = ns(spec, argv, capture_output=True, text=True)
         held = [line.removeprefix("sha256:") for line in r.stdout.strip().splitlines()[-len(images):]]
         if r.returncode != 0 or held != images:
             log(spec, "fast-disk store not made: %s" % (r.stderr or r.stdout).strip()[-300:])

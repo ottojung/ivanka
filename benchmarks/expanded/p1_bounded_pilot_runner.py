@@ -152,6 +152,35 @@ RELEASE_PHYSICAL_SPEC = Path(
     "/workspace/p0-observed-fragments-physical198-20261130T2124Z/physical-spec.json")
 RELEASE_PHYSICAL_SPEC_SHA256 = "8c352cd8ff6f3ce3a5dc0812e0b0c7950160b66267690698644b46a21c585cc5"
 
+# Hidden (blind) physical samples run through this same path. Their spec has
+# the open spec's format but lives only on the host that holds the reads, so
+# it is named by path and SHA-256 on the command line.  Its cases are
+# ``physical-canary-B###`` (H### is the synthetic cohort's alias), which keeps
+# them apart from the open R001..R198 roster everywhere downstream.
+HIDDEN_PHYSICAL_CASE = re.compile(r"physical-canary-B[0-9]{3}")
+
+
+def hidden_cohort_request(args):
+    """(path, sha256) of a hidden physical spec named on the command line, or None."""
+    path = getattr(args, "physical_cohort", None)
+    digest = getattr(args, "physical_cohort_sha256", None)
+    if path is None and digest is None:
+        return None
+    if path is None or not isinstance(digest, str) or not re.fullmatch(r"[0-9a-f]{64}", digest):
+        raise ValueError("hidden physical cohort requires its spec and exact SHA-256")
+    return Path(path), digest
+
+
+def hidden_roster(spec):
+    """The hidden roster, in alias order; refuses anything but B### cases."""
+    cases = spec.get("cases") if isinstance(spec, dict) else None
+    if not isinstance(cases, dict) or not cases:
+        raise ValueError("hidden physical spec has no cases")
+    ids = sorted(cases)
+    if any(not HIDDEN_PHYSICAL_CASE.fullmatch(cid) for cid in ids):
+        raise ValueError("hidden physical cases must be physical-canary-B###")
+    return ids
+
 
 def release_case_manifest(args):
     """Derive one exact canonical roster for the source-pinned candidate.
@@ -166,14 +195,27 @@ def release_case_manifest(args):
     ids = case_text.split(",")
     if len(set(ids)) != len(ids) or any(not cid for cid in ids):
         raise ValueError("invalid release case request")
-    if getattr(args, "calibration_rival", None) is not None:
+    hidden = hidden_cohort_request(args)
+    if getattr(args, "calibration_rival", None) is not None and hidden is None:
         raise ValueError("release source cannot identify a frozen rival")
     physical = [cid.startswith("physical-canary-") for cid in ids]
+    if hidden is not None and not (ids and all(physical)):
+        raise ValueError("a hidden physical cohort runs only its own physical cases")
     doc = {"schema": "ivanka.p1.bounded-pilot-cases.v1",
            "residual_cases": [], "control_cases": []}
     if any(physical):
         if not all(physical) or getattr(args, "calibration_plan", None) is not None:
             raise ValueError("physical and synthetic release requests cannot mix")
+        if hidden is not None:
+            spec, _ = load_pinned_json(hidden[0], hidden[1], label="hidden physical spec")
+            expected = hidden_roster(spec)
+            if not set(ids) <= set(expected):
+                raise ValueError("hidden physical roster differs")
+            doc["physical_cohort"] = {
+                "case_ids": expected, "spec_path": str(hidden[0]),
+                "spec_sha256": hidden[1], "cohort": "hidden"}
+            return doc, hashlib.sha256(json.dumps(
+                doc, sort_keys=True, separators=(",", ":")).encode()).hexdigest()
         expected = [f"physical-canary-R{i:03d}" for i in range(1, 199)]
         spec, _ = load_pinned_json(RELEASE_PHYSICAL_SPEC, RELEASE_PHYSICAL_SPEC_SHA256,
                                   label="release physical spec")
@@ -195,6 +237,9 @@ def release_case_manifest(args):
 
 
 def physical_spec_pin(args):
+    hidden = hidden_cohort_request(args)
+    if hidden is not None:
+        return hidden[1]
     return (RELEASE_PHYSICAL_SPEC_SHA256
             if (is_release_portable_source(getattr(args, "commit", None))
                 or getattr(args, "retained_image_evidence", None) is not None)
@@ -209,7 +254,8 @@ def request_case_manifest(args):
     pinned cohort bytes, never from scores, an external wrapper or a plan.
     """
     if (is_release_portable_source(getattr(args, "commit", None))
-            or getattr(args, "retained_image_evidence", None) is not None):
+            or getattr(args, "retained_image_evidence", None) is not None
+            or hidden_cohort_request(args) is not None):
         return release_case_manifest(args)
     if not getattr(args, "canonical_calibration_roster", False):
         return load_case_manifest()
@@ -258,9 +304,14 @@ def physical_case_specs(cases_manifest):
     if "physical_canary" in cases_manifest:
         raise ValueError("physical cohort and single canary cannot be mixed")
     ids = cohort["case_ids"]
-    expected = {f"physical-canary-R{i:03d}" for i in range(1, 199)}
-    if len(ids) != 198 or set(ids) != expected:
-        raise ValueError("physical cohort must contain exactly R001 through R198")
+    if cohort.get("cohort") == "hidden":
+        if (not ids or len(set(ids)) != len(ids)
+                or any(not HIDDEN_PHYSICAL_CASE.fullmatch(cid) for cid in ids)):
+            raise ValueError("hidden physical cohort must contain only B### cases")
+    else:
+        expected = {f"physical-canary-R{i:03d}" for i in range(1, 199)}
+        if len(ids) != 198 or set(ids) != expected:
+            raise ValueError("physical cohort must contain exactly R001 through R198")
     if cases_manifest["residual_cases"] or cases_manifest["control_cases"]:
         raise ValueError("physical cohort cannot include synthetic pilot cases")
     return {cid: {"case_id": cid, "spec_path": cohort["spec_path"],
@@ -1873,15 +1924,18 @@ def prepare(args, *, image_inspect=None, image_manifest=None,
             raise ValueError("physical spec roster differs from pinned physical cohort")
         pairs = [(item["r1_sha256"], item["r2_sha256"])
                  for item in spec["cases"].values()]
-        if len(set(pairs)) != 198:
-            raise ValueError("physical cohort must pin 198 distinct read pairs")
+        if len(set(pairs)) != len(physical_specs):
+            raise ValueError("physical cohort must pin distinct read pairs, one per case")
 
     rival = getattr(args, "calibration_rival", None)
     rival_attestation = getattr(args, "frozen_rival_attestation", None)
     rival_digest = getattr(args, "frozen_rival_attestation_sha256", None)
     if rival is not None or rival_attestation is not None or rival_digest is not None:
+        hidden_rival = (calibration is None and hidden_cohort_request(args) is not None
+                        and bool(requested) and set(requested) <= set(physical_specs))
         if (not rival or rival_attestation is None or rival_digest is None
-                or calibration is None or not set(requested) <= set(calibration["cases"])
+                or (not hidden_rival and (calibration is None
+                                          or not set(requested) <= set(calibration["cases"])))
                 or getattr(args, "portable_postbuild_receipt", None) is not None
                 or getattr(args, "portable_postbuild_receipt_sha256", None) is not None):
             raise ValueError("frozen rival requires explicit calibration-only request and attestation")
@@ -2035,6 +2089,10 @@ def prepare(args, *, image_inspect=None, image_manifest=None,
         manifest["retained_integrated_image"] = retained
     if parallel is not None:
         manifest["parallel_contract"] = parallel
+    if rival is not None and calibration is None:
+        # A frozen rival on the hidden physical cohort: measured like the
+        # candidate, on the same cases, under the same guard.
+        manifest["calibration_rival"] = {"tool": rival, "attestation_sha256": rival_digest}
     if calibration is not None:
         manifest["calibration"] = calibration
         if rival is not None:
@@ -2331,6 +2389,9 @@ def main(argv=None):
     parser.add_argument("--calibration-rival", default=None)
     parser.add_argument("--canonical-calibration-roster", action="store_true",
                         help="one frozen original-rival P1 calibration using the pinned 464-case parent cohort")
+    parser.add_argument("--physical-cohort", type=Path, default=None,
+                        help="hidden physical spec (B### cases) on this host")
+    parser.add_argument("--physical-cohort-sha256", default=None)
     parser.add_argument("--frozen-rival-attestation", type=Path, default=None)
     parser.add_argument("--frozen-rival-attestation-sha256", default=None)
     parser.add_argument("--check", action="store_true",

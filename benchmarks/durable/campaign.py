@@ -45,6 +45,13 @@ except ``host_root``)::
    "host_root": "/workspace", "storage_root": "/mnt/slow-drive/workspace",
    "min_free_gb": 5}
 
+``physical_cohort`` (optional, ``{"path": logical path, "sha256": ...}``) runs
+the hidden physical samples of docs/bench/blind-test.md: a spec in the open
+physical spec's format whose cases are ``physical-canary-B###``, kept only on
+the host that holds the reads.  ``rival`` (optional, a frozen rival's tool
+name) runs that rival's image on those cases instead of a candidate; then
+``receipt`` is the rival's attestation and ``commit`` its source.
+
 ``watchdog_service`` (optional) is the watchdog's s6 service folder; when the
 janitor moves the fast-disk store and the campaign builds it again, the
 campaign restarts that service while no run holds a reservation, so the
@@ -574,6 +581,15 @@ def campaign_argv(spec, case, plan_sha, owner, out):
             "--receipt", receipt, "--receipt-sha256", sha_of(real_of_logical(spec, receipt)),
             "--python", py, "--slots", "1", "--cases", case, "--owner", owner,
             "--out", out, "--priority", "1", "--armed"]
+    cohort = spec.get("physical_cohort")
+    if cohort is not None:
+        # Hidden physical samples: the same run, on the host that holds them.
+        argv += ["--physical-cohort", cohort["path"],
+                 "--physical-cohort-sha256", cohort["sha256"]]
+    if spec.get("rival"):
+        # A frozen rival image on the hidden cohort; --receipt is its attestation.
+        argv += ["--calibration-rival", spec["rival"]]
+        return argv
     if spec.get("retained_image"):
         argv.append("--retained-image")
     if plan_sha:

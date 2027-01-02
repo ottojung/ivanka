@@ -323,6 +323,11 @@ def run_one(a, case, contract, *, attempt=0):
             raise ValueError("pinned calibration plan drift")
         base += ["--calibration-plan", str(a.calibration_plan),
                  "--calibration-plan-sha256", a.calibration_plan_sha256]
+    if a.physical_cohort is not None:
+        if sha(a.physical_cohort) != a.physical_cohort_sha256:
+            raise ValueError("pinned hidden physical cohort drift")
+        base += ["--physical-cohort", str(a.physical_cohort),
+                 "--physical-cohort-sha256", a.physical_cohort_sha256]
     check = home / "check"
     result = home / "result"
     with (home / "controller.log").open("x") as log:
@@ -1053,6 +1058,9 @@ def main(argv=None):
     p.add_argument("--calibration-plan", type=Path, default=None)
     p.add_argument("--calibration-plan-sha256", default=None)
     p.add_argument("--calibration-rival", default=None)
+    p.add_argument("--physical-cohort", type=Path, default=None,
+                   help="hidden physical spec (B### cases) held on this host")
+    p.add_argument("--physical-cohort-sha256", default=None)
     p.add_argument("--register-calibration-version", action="store_true",
                    help="register an armed frozen original-rival source before any grant")
     p.add_argument("--pregrant-wait-seconds", type=int, default=0,
@@ -1081,9 +1089,17 @@ def main(argv=None):
         p.error("a retained integrated image is never a frozen rival")
     if a.register_core_version and a.calibration_rival is not None:
         p.error("candidate publication cannot register a frozen rival calibration")
+    if (a.physical_cohort is None) != (a.physical_cohort_sha256 is None) or (
+            a.physical_cohort is not None and sha(a.physical_cohort) != a.physical_cohort_sha256):
+        p.error("exact hidden physical cohort and digest required")
+    if a.physical_cohort is not None and (
+            a.calibration_plan is not None
+            or any(not runner.HIDDEN_PHYSICAL_CASE.fullmatch(case) for case in cases)):
+        p.error("a hidden physical cohort runs only its own B### cases")
     if a.calibration_rival is not None:
-        from benchmarks.expanded.calibration_rival import RIVALS, attestation_identity
-        if (a.calibration_plan is None or a.calibration_rival not in RIVALS
+        from benchmarks.expanded.calibration_rival import ORIGINAL_RIVALS, RIVALS, attestation_identity
+        hidden_rival = a.physical_cohort is not None and a.calibration_rival in ORIGINAL_RIVALS
+        if ((a.calibration_plan is None and not hidden_rival) or a.calibration_rival not in RIVALS
                 or a.receipt_sha256 != attestation_identity(a.calibration_rival)[1]):
             p.error("frozen rival requires a pinned calibration-only request")
     if a.register_calibration_version:
@@ -1151,6 +1167,7 @@ def execute_campaign(a, cases, contract, budget):
         "armed": a.armed, "calibration_plan_sha256": a.calibration_plan_sha256,
         **({"retained_integrated_image": True} if a.retained_image else {}),
         "calibration_rival": a.calibration_rival, "admission_wait_seconds": a.admission_wait_seconds,
+        **({"physical_cohort_sha256": a.physical_cohort_sha256} if a.physical_cohort else {}),
         "producer_slots": a.slots, "risk_order_sha256": a.risk_order_sha256,
         "pregrant_wait_seconds": a.pregrant_wait_seconds,
         "sanctioned_retry_authorization_sha256": a.sanctioned_retry_authorization_sha256,

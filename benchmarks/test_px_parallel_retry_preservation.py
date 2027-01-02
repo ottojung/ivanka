@@ -725,3 +725,181 @@ class AlreadyPreservedAttemptTests(unittest.TestCase):
             self.assertFalse(preserved)
             sup._preserve_attempt.assert_not_called()
             self.assertTrue((output/"result.bin").is_file())
+
+
+
+class SupersededAuditTests(unittest.TestCase):
+    """A readable audit bound to another receipt is a superseded attempt's."""
+
+    def make_root(self, tmp, *, archive_kind=None, output_bytes=False):
+        root=Path(tmp).resolve()
+        (root/"state/parallel-claims").mkdir(parents=True)
+        (root/"receipts").mkdir()
+        arm={"tool_id":"opaque","cohort":"physical","alias":"PX-R001"}
+        receipt={"outcome":"failure","failure_reason":"identity_lost","attempt":1,
+                 "runner_receipt_sha256":"e"*64}
+        path=p.sched.receipt_path(root,arm)
+        path.write_text(json.dumps(receipt))
+        output=root/"outputs/opaque-PX-R001"
+        output.mkdir(parents=True)
+        archive=root/"outputs/attempts/opaque-PX-R001.attempt-001"
+        old=time.time()-1000
+        if archive_kind is not None:
+            archive.mkdir(parents=True)
+            seal=archive/"terminal_evidence.json"
+            if archive_kind=="bound":
+                seal.write_text(json.dumps({
+                    "schema":"ivanka.retention.terminal.v1","sealed":True,
+                    "failure":receipt,"source_hashes":{
+                        "receipt":hashlib.sha256(path.read_bytes()).hexdigest(),
+                        "launcher_log":receipt["runner_receipt_sha256"]}}))
+                (archive/"terminal_evidence.json.sha256").write_text(
+                    hashlib.sha256(seal.read_bytes()).hexdigest()+"\n")
+            else:
+                seal.write_text("{}")
+            for item in [archive,*archive.rglob("*")]:
+                os.utime(item,(old,old))
+        if output_bytes:
+            (output/"result.bin").write_bytes(b"later attempt output")
+        request=Request(p.request_key(arm),PX,ResourceProfile(10,4_000_000_000,True))
+        key=hashlib.sha256(request.key.encode()).hexdigest()
+        audits=root/"state/parallel-retry-preservation"
+        audits.mkdir(parents=True)
+        marker=audits/(key+".attempt-001.json")
+        stale={"schema":"ivanka.px.parallel-retry-preservation.v1",
+               "receipt_id":p.sched.receipt_id(arm),"attempt":1,
+               "receipt_sha256":"d"*64,"container_id":"c"*64}
+        marker.write_text(json.dumps(stale))
+        ancient=time.time()-5000
+        os.utime(marker,(ancient,ancient))
+        return root,arm,receipt,output,archive,request,marker,stale
+
+    def prepare(self, root, arm, receipt, request):
+        sup=MagicMock(root=root,registry=root/"registry")
+        sup._stopped.return_value=False
+        with patch.object(p.sched,"verify_receipt",return_value=receipt), \
+             patch.object(p.sup,"eligibility_fingerprint",return_value="pin"), \
+             patch.object(retention,"_reports",return_value={}), \
+             patch.object(retention,"_leases",return_value={}), \
+             patch.object(retention,"_bound_report",
+                          return_value=("a"*64,{"released_lease":"b"*64})), \
+             patch.object(px_retention,"_observed_dead",return_value=True), \
+             patch("benchmarks.migrate_scratch_archives._active_fds",
+                   return_value=None), \
+             resource_pool.locked(root/".global-worker.lock",shared=True):
+            return p.prepare_parallel_retry(sup,arm,receipt,request,"pin"), sup
+
+    def aside(self, marker):
+        return marker.parent/"superseded"/(marker.stem+"."+"d"*64+".json")
+
+    def test_empty_output_without_archive_sets_the_audit_aside(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root,arm,receipt,output,archive,request,marker,stale=self.make_root(tmp)
+            preserved,sup=self.prepare(root,arm,receipt,request)
+            self.assertTrue(preserved)
+            sup._preserve_attempt.assert_called_once_with(arm,1)
+            self.assertEqual(json.loads(self.aside(marker).read_text()),stale)
+            self.assertNotEqual(json.loads(marker.read_text())["receipt_sha256"],"d"*64)
+
+    def test_unbound_archive_is_refused_even_when_output_is_empty(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root,arm,receipt,output,archive,request,marker,stale=self.make_root(
+                tmp,archive_kind="unbound")
+            preserved,sup=self.prepare(root,arm,receipt,request)
+            self.assertFalse(preserved)
+            self.assertEqual(json.loads(marker.read_text()),stale)
+
+    def test_freshly_touched_unbound_archive_does_not_count_as_this_attempt(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root,arm,receipt,output,archive,request,marker,stale=self.make_root(
+                tmp,archive_kind="unbound",output_bytes=True)
+            (archive/"superseded_disposable_evidence.json").write_text("{}")
+            preserved,sup=self.prepare(root,arm,receipt,request)
+            self.assertFalse(preserved)
+            sup._preserve_attempt.assert_not_called()
+            self.assertTrue((output/"result.bin").is_file())
+            self.assertFalse((marker.parent/"superseded").exists())
+
+    def test_output_beside_a_bound_archive_is_quarantined(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root,arm,receipt,output,archive,request,marker,stale=self.make_root(
+                tmp,archive_kind="bound",output_bytes=True)
+            preserved,sup=self.prepare(root,arm,receipt,request)
+            self.assertTrue(preserved)
+            sup._preserve_attempt.assert_not_called()
+            self.assertFalse(output.exists())
+            kept=list((root/"state/parallel-unrecorded-attempts").glob("*/result.bin"))
+            self.assertEqual([k.read_bytes() for k in kept],[b"later attempt output"])
+            self.assertEqual(json.loads(self.aside(marker).read_text()),stale)
+
+    def test_unsafe_superseded_digest_is_refused(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root,arm,receipt,output,archive,request,marker,stale=self.make_root(tmp)
+            for bad in ("../../escape"+"0"*52, 7):
+                marker.write_text(json.dumps(dict(stale,receipt_sha256=bad)))
+                preserved,sup=self.prepare(root,arm,receipt,request)
+                self.assertFalse(preserved)
+                self.assertFalse((marker.parent/"superseded").exists())
+
+    def test_existing_superseded_copy_is_never_overwritten(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root,arm,receipt,output,archive,request,marker,stale=self.make_root(tmp)
+            self.aside(marker).parent.mkdir()
+            self.aside(marker).write_text("earlier copy")
+            preserved,sup=self.prepare(root,arm,receipt,request)
+            self.assertFalse(preserved)
+            self.assertEqual(self.aside(marker).read_text(),"earlier copy")
+            self.assertEqual(json.loads(marker.read_text()),stale)
+
+    def test_interrupted_move_of_the_same_marker_is_finished(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root,arm,receipt,output,archive,request,marker,stale=self.make_root(tmp)
+            self.aside(marker).parent.mkdir()
+            os.link(marker,self.aside(marker))  # died between link and unlink
+            preserved,sup=self.prepare(root,arm,receipt,request)
+            self.assertTrue(preserved)
+            self.assertEqual(json.loads(self.aside(marker).read_text()),stale)
+            self.assertNotEqual(json.loads(marker.read_text())["receipt_sha256"],"d"*64)
+
+    def test_claim_appearing_before_the_move_is_refused(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root,arm,receipt,output,archive,request,marker,stale=self.make_root(tmp)
+            real=p._archive_binds_receipt
+            def bind_then_claim(*args):
+                resource_pool._path(root,request.key).write_text("{}")
+                return real(*args)
+            with patch.object(p,"_archive_binds_receipt",side_effect=bind_then_claim):
+                preserved,sup=self.prepare(root,arm,receipt,request)
+            self.assertFalse(preserved)
+            self.assertFalse((marker.parent/"superseded").exists())
+            self.assertEqual(json.loads(marker.read_text()),stale)
+
+    def test_mismatched_or_malformed_superseded_audits_are_refused(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root,arm,receipt,output,archive,request,marker,stale=self.make_root(tmp)
+            for change in ({"receipt_id":"other"},{"attempt":2},
+                           {"receipt_sha256":"D"*64}):
+                marker.write_text(json.dumps(dict(stale,**change)))
+                preserved,sup=self.prepare(root,arm,receipt,request)
+                self.assertFalse(preserved)
+                self.assertFalse((marker.parent/"superseded").exists())
+
+    def test_bound_archive_with_empty_output_sets_the_audit_aside(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root,arm,receipt,output,archive,request,marker,stale=self.make_root(
+                tmp,archive_kind="bound")
+            preserved,sup=self.prepare(root,arm,receipt,request)
+            self.assertTrue(preserved)
+            self.assertEqual(json.loads(self.aside(marker).read_text()),stale)
+
+    def test_non_object_seal_does_not_raise(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root,arm,receipt,output,archive,request,marker,stale=self.make_root(
+                tmp,archive_kind="unbound")
+            seal=archive/"terminal_evidence.json"
+            seal.write_text("[]")
+            (archive/"terminal_evidence.json.sha256").write_text(
+                hashlib.sha256(seal.read_bytes()).hexdigest()+"\n")
+            self.assertFalse(p._archive_binds_receipt(root,arm,receipt,archive))
+            preserved,sup=self.prepare(root,arm,receipt,request)
+            self.assertFalse(preserved)

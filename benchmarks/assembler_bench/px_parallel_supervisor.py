@@ -129,6 +129,38 @@ def _legacy_reconciled_proof(root, arm, prior, request):
                       "legacy_method": REASON}
 
 
+def _fsync_dir(path):
+    fd = os.open(path, os.O_RDONLY | getattr(os, "O_DIRECTORY", 0))
+    try:
+        os.fsync(fd)
+    finally:
+        os.close(fd)
+
+
+def _archive_binds_receipt(root, arm, prior, archive):
+    """True only when the attempt archive's sealed terminal evidence names
+    the current canonical receipt and its launcher log, so the archive is
+    this attempt's and not an older image's that reused the attempt number."""
+    from benchmarks.retained_artifacts import RetentionGateError, sealed_document
+    from . import px_attempt_retention as retention
+
+    seal = archive / "terminal_evidence.json"
+    if (archive.is_symlink() or not archive.is_dir() or seal.is_symlink()
+            or not seal.is_file()):
+        return False
+    try:
+        evidence = sealed_document(seal)
+        sources = evidence["source_hashes"]
+    except (OSError, ValueError, KeyError, TypeError, AttributeError,
+            RetentionGateError):
+        return False
+    runner = prior.get("runner_receipt_sha256")
+    return (isinstance(sources, dict) and isinstance(runner, str)
+            and sources.get("receipt") == retention._sha(sched.receipt_path(root, arm))
+            and sources.get("launcher_log") == runner
+            and evidence.get("failure") == prior)
+
+
 def _terminal_evidence_proof(root, arm, prior):
     """Bind a retry to the launcher CID sealed in its terminal evidence.
 
@@ -403,8 +435,51 @@ def prepare_parallel_retry(supervisor, arm, prior, request, fingerprint):
                     marker.unlink()
                 else:
                     if current != audit:
-                        return False
-                    marker_exact = True
+                        # A marker bound to another receipt is the audit of a
+                        # superseded attempt (e.g. an assembler's earlier image
+                        # that wrote the same attempt number). Set it aside,
+                        # never delete it, only where no byte can be mislabelled:
+                        # the output is empty and no archive exists, or this
+                        # attempt's archive carries a seal that binds the
+                        # current receipt, so any output left beside it is a
+                        # later receipt-less dispatch that the quarantine below
+                        # keeps byte for byte. Anything else stays refused.
+                        old_sha = (current.get("receipt_sha256")
+                                   if isinstance(current, dict) else None)
+                        if (not isinstance(current, dict)
+                                or current.get("receipt_id") != audit["receipt_id"]
+                                or current.get("attempt") != attempt
+                                or not isinstance(old_sha, str)
+                                or not sched.SHA256.fullmatch(old_sha)
+                                or old_sha == audit["receipt_sha256"]):
+                            return False
+                        output_empty = not output.exists() or (
+                            output.is_dir() and not any(output.iterdir()))
+                        bound = _archive_binds_receipt(root, arm, prior, archive)
+                        if not ((output_empty and not archive.exists()) or bound):
+                            return False
+                        if not unchanged() or not container_absent():
+                            return False
+                        aside = audit_dir/"superseded"
+                        aside.mkdir(exist_ok=True)
+                        if aside.is_symlink() or aside.resolve()!=aside:
+                            return False
+                        target = aside/(marker.stem+"."+old_sha+".json")
+                        if target.exists() or target.is_symlink():
+                            # Only an interrupted earlier move of this very
+                            # marker may have left a copy: finish that move.
+                            # Any other copy is never overwritten.
+                            if (target.is_symlink()
+                                    or target.read_bytes() != marker.read_bytes()):
+                                return False
+                        else:
+                            os.link(marker, target)
+                            _fsync_dir(aside)
+                        marker.unlink()
+                        _fsync_dir(audit_dir)
+                        marker_exact = bound
+                    else:
+                        marker_exact = True
             if not marker.exists():
                 resource_pool._create(marker,audit)
             if not unchanged() or not container_absent():
@@ -418,7 +493,8 @@ def prepare_parallel_retry(supervisor, arm, prior, request, fingerprint):
                     root, arm, attempt, audit, archive, output)
             supervisor._preserve_attempt(arm,attempt)
             return True
-    except (OSError,ValueError,RuntimeError,KeyError,TypeError,GuardExceeded):
+    except (OSError,ValueError,RuntimeError,KeyError,TypeError,AttributeError,
+            GuardExceeded):
         return False
 
 

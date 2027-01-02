@@ -36,7 +36,7 @@ pub(in super::super) fn verified(
             represent::novel_count(&covered, seq) > 0
         })
     };
-    let added = additive::fill(contigs, &mut covered, &eligible, limit);
+    let added = additive::fill(contigs, &mut covered, &eligible, limit, reads);
     if mas {
         eprintln!("IVANKA_NATIVE_SEED_OMISSION_REFILL_MAS omitted={omitted} added={added}");
     } else {

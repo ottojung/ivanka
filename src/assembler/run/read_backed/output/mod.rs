@@ -1,7 +1,6 @@
-use super::{circle, island, rc, tiling, Entry, Reads, K};
-mod phase_variants;
-pub(super) use phase_variants::{append, append_late};
+use super::{circle, island, rc, tiling, Entry, KmerCounts, Reads, K};
 mod orient;
+mod phase_variants;
 mod primary;
 pub(super) use primary::select;
 #[cfg(feature = "terminal-polish-experiment")]
@@ -36,7 +35,7 @@ pub(super) fn report(count: usize, chosen: usize, statistics: &super::scoring::S
 }
 
 /// Append read-supported novel paths within `cap`.
-pub(super) fn augment(entries: &mut Vec<Entry>, cap: usize, novel: Vec<Vec<u8>>) {
+pub(super) fn augment(entries: &mut Vec<Entry>, cap: usize, novel: Vec<(Vec<u8>, bool)>) {
     phase_variants::append_novel(entries, novel, cap);
 }
 
@@ -46,4 +45,6 @@ pub(super) fn finish(entries: &mut Vec<Entry>, reads: &Reads) {
     trim_repeat(entries);
     #[cfg(feature = "terminal-polish-experiment")]
     polish(entries, reads);
+    #[cfg(feature = "post-polish-fusion-split-experiment")]
+    super::ranking::split_fusion_final(entries, reads);
 }

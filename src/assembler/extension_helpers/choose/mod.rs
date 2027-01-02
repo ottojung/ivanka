@@ -1,5 +1,7 @@
 mod base;
 mod consensus;
+mod range;
+mod thin;
 pub(crate) use consensus::choose_extension_forked;
 
 /// A credible second allele seen while choosing one consensus extension.
@@ -16,5 +18,5 @@ pub(crate) fn choose_extension(
     min_ratio: usize,
     max_extension: usize,
 ) -> Vec<u8> {
-    choose_extension_forked(overhangs, min_cov, min_ratio, max_extension).0
+    choose_extension_forked(overhangs, min_cov, min_ratio, max_extension, false).0
 }

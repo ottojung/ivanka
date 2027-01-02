@@ -1,3 +1,5 @@
+#[cfg(feature = "closed-cycle-linearization-experiment")]
+use super::tandem::{read, write};
 use super::{append_preserving_diversity, audit, Reads};
 
 pub(super) type Extra = (Vec<Vec<u8>>, Option<Vec<u8>>);
@@ -19,4 +21,32 @@ pub(super) fn select(
         append_preserving_diversity(&mut contigs, rescue, max, protected);
     }
     (contigs, audit)
+}
+#[cfg(feature = "closed-cycle-linearization-experiment")]
+pub(super) fn rotate(
+    path: &str,
+    reads: &Reads,
+    linearize: fn(&[u8], &Reads) -> Option<Vec<u8>>,
+) -> std::io::Result<()> {
+    let records = read(path)?;
+    let mut out = Vec::with_capacity(records.len());
+    let mut changed = false;
+    for (id, seq) in records {
+        match linearize(&seq, reads) {
+            Some(linear) => {
+                eprintln!(
+                    "IVANKA_CLOSED_CYCLE_LINEARIZED {id} before={} after={}",
+                    seq.len(),
+                    linear.len()
+                );
+                out.push((id, linear, false));
+                changed = true;
+            }
+            None => out.push((id, seq, false)),
+        }
+    }
+    if changed {
+        write(path, &out)?;
+    }
+    Ok(())
 }

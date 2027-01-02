@@ -10,8 +10,9 @@ mod tests;
 mod tiling;
 mod trimming;
 
-use super::{encode, rc, rolling_canonical_kmers, Reads, K};
-use std::io;
+use super::{encode, rc, rolling_canonical_kmers, rolling_codes, FastMap, KmerCounts, Reads, K};
+#[cfg(feature = "closed-cycle-linearization-experiment")]
+pub(crate) use circle::linearize;
 
 type Entry = (String, Vec<u8>);
 
@@ -21,9 +22,7 @@ pub(super) fn write(
     reads: &Reads,
     max: usize,
     pool: Vec<Vec<u8>>,
-    phase_variants: Vec<Vec<u8>>,
-    late_phase_variants: Vec<(Vec<u8>, usize)>,
-) -> io::Result<usize> {
+) -> std::io::Result<usize> {
     if contigs.is_empty() {
         return output::write(path, &[]).map(|()| 0);
     }
@@ -33,22 +32,21 @@ pub(super) fn write(
     let mut selected = output::select(chosen, &contigs[chosen], &statistics.depth[chosen], reads);
     let _novel = ranking::append_independent(&mut selected, contigs, reads, &statistics, chosen);
     output::report(contigs.len(), chosen, &statistics);
-    drop(statistics);
-    drop(hits);
-    ranking::recover(&mut selected, pool, reads, max);
+    drop((statistics, hits));
+    let candidates: Vec<Vec<u8>> = contigs.iter().chain(&pool).cloned().collect();
+    ranking::recover(&mut selected, pool, reads);
     ranking::split_collapsed(&mut selected, reads);
-    #[cfg(feature = "residual-fragment-emission")]
-    super::native_fragments::residual(&mut selected, reads, max);
+    ranking::join::extend(&mut selected, &candidates, reads);
     #[cfg(feature = "independent-fusion-split")]
     ranking::split_fusion(&mut selected, reads);
-    output::append(&mut selected, phase_variants, max);
-    output::append_late(
-        &mut selected,
-        late_phase_variants.into_iter().map(|(s, _)| s).collect(),
-        max,
-    );
     output::finish(&mut selected, reads);
     output::augment(&mut selected, max, _novel);
     output::write(path, &selected)?;
     Ok(selected.len())
+}
+
+/// One placement mask per distinct original pair (bit `i`: placed exactly
+/// on contig `i`), or `None` past the 64 contigs one mask holds.
+pub(super) fn placed_masks(contigs: &[&[u8]], reads: &Reads) -> Option<Vec<u64>> {
+    (contigs.len() <= 64).then(|| ranking::wide_masks(contigs, reads, &vec![true; contigs.len()]))
 }

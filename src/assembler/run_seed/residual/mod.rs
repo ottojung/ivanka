@@ -61,7 +61,7 @@ pub(crate) fn append(
     max: usize,
     protected: usize,
 ) {
-    for seq in fresh {
+    for seq in mosaic::union_novel(contigs, fresh) {
         super::append_preserving_diversity(contigs, seq, max, protected);
     }
 }
@@ -73,6 +73,5 @@ fn assemble_residual(
     support: &mut Vec<usize>,
 ) -> Result<(), String> {
     let candidates = balanced_seed_candidates(&reads.seed_counts);
-    let (mut phases, mut late) = (Vec::new(), Vec::new());
-    assemble_candidates(candidates, reads, contigs, support, &mut phases, &mut late)
+    assemble_candidates(candidates, reads, contigs, support)
 }

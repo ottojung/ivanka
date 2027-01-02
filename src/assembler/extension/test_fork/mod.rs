@@ -33,15 +33,3 @@ fn fork_preserves_minority_haplotype() {
     }
     assert!(alternate.len() >= 180);
 }
-
-#[cfg(feature = "late-fork-append-experiment")]
-#[test]
-fn late_forks_grow_downstream_alternates() {
-    let (h0, h1) = haplotypes(3000, &[500, 1500, 2500]);
-    let reads = mixed_reads(&h0, &h1);
-    let done = extend_forked(h0[..31].to_vec(), &reads, 4, 1);
-    assert!(!done.late_alternates.is_empty());
-    let late: Vec<&Vec<u8>> = done.late_alternates.iter().map(|(s, _)| s).collect();
-    assert!(late.iter().any(|a| a.get(1500) == h1.get(1500)));
-    assert!(late.iter().any(|a| a.get(2500) == h1.get(2500)));
-}

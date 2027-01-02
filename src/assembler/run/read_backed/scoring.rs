@@ -1,5 +1,4 @@
-use super::{index::Hits, Reads, K};
-use std::collections::{HashMap, HashSet};
+use super::{index::Hits, rolling_codes, Reads, K};
 
 pub(super) struct Statistics {
     pub(super) depth: Vec<Vec<u32>>,
@@ -14,27 +13,35 @@ pub(super) fn count(contigs: &[Vec<u8>], reads: &Reads, hits: &Hits) -> Statisti
         .map(|seq| vec![0; seq.len().saturating_sub(K - 1)])
         .collect::<Vec<_>>();
     let mut pairs = vec![0usize; contigs.len()];
+    // One reusable locus list per contig instead of a fresh map and set for
+    // every read pair; sorting and deduplicating keeps the distinct-locus
+    // semantics of the set without hashing.
+    let mut matched = vec![Vec::<usize>::new(); contigs.len()];
     for oriented in reads.seqs.chunks_exact(4).take(80_000) {
-        let mut matched = HashMap::<usize, HashSet<usize>>::new();
+        for loci in &mut matched {
+            loci.clear();
+        }
         for read in [&oriented[0], &oriented[2]] {
             if read.len() < K {
                 continue;
             }
-            for pos in (0..=read.len() - K).step_by(2) {
-                if let Some(locations) = hits.get(&read[pos..pos + K]) {
+            // The historical scan samples every second read position.
+            for (_, code) in rolling_codes(read).filter(|(pos, _)| pos.is_multiple_of(2)) {
+                if let Some(locations) = hits.get(&code) {
                     for &(candidate, locus) in locations {
-                        matched.entry(candidate).or_default().insert(locus);
+                        matched[candidate].push(locus);
                     }
                 }
             }
         }
-        for (candidate, loci) in matched {
-            if loci.len() < 2 {
-                continue;
-            }
-            pairs[candidate] += 1;
-            for locus in loci {
-                depth[candidate][locus] += 1;
+        for (candidate, loci) in matched.iter_mut().enumerate() {
+            loci.sort_unstable();
+            loci.dedup();
+            if loci.len() >= 2 {
+                pairs[candidate] += 1;
+                for &locus in loci.iter() {
+                    depth[candidate][locus] += 1;
+                }
             }
         }
     }

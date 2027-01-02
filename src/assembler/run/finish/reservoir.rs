@@ -1,4 +1,6 @@
 use super::{native_fragments, rolling_canonical_kmers, write_results, Reads};
+mod extend;
+pub(super) use extend::extend;
 mod finish;
 pub(super) use finish::finish;
 use std::collections::HashSet;

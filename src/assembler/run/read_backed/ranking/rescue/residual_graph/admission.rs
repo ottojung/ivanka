@@ -24,8 +24,8 @@ pub(super) fn choose(
         return None;
     }
     let hist: Vec<_> = hist.into_iter().collect();
-    // The seed source only pre-screens: the residual path itself must later
-    // explain 90% of placed pairs, so the source may explain somewhat less.
+    // The seed source only pre-screens at the share the rebuilt pair must
+    // later reach with a scaffold (85% of placed pairs).
     let alt = (1..seqs.len())
         .filter(|&i| {
             eligible[i]

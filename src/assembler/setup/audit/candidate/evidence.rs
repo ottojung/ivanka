@@ -1,4 +1,5 @@
-use std::collections::{HashMap, HashSet};
+use super::FastMap;
+use std::collections::HashSet;
 /// A local SNV is reported only with multiple novel sampled 31-mer
 /// witnesses. The observation is explicitly unphased: it is never used
 /// to assert that an alternate base belongs to an assembled molecule.
@@ -6,7 +7,7 @@ pub(super) fn evidence(
     seq: &[u8],
     parent: &[u8],
     represented: &HashSet<u64>,
-    sampled: &HashMap<u64, u32>,
+    sampled: &FastMap<u64, u32>,
     canonical: fn(&[u8]) -> Option<u64>,
 ) -> Option<(usize, usize, String)> {
     if parent.len() != seq.len() {

@@ -1,5 +1,5 @@
 use super::candidate::local_variants;
-use std::collections::HashMap;
+use super::FastMap;
 use std::fs::OpenOptions;
 use std::io::{self, BufWriter, Write};
 use std::os::unix::fs::OpenOptionsExt;
@@ -8,7 +8,7 @@ pub(crate) fn write_snv_audit(
     path: &str,
     rejected: &[(Vec<u8>, usize)],
     original: &[Vec<u8>],
-    sampled: &HashMap<u64, u32>,
+    sampled: &FastMap<u64, u32>,
     canonical: fn(&[u8]) -> Option<u64>,
 ) -> io::Result<usize> {
     // create_new never overwrites original FASTQs, MiCall or another audit.

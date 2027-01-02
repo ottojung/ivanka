@@ -1,46 +1,37 @@
-use super::Reads;
-use std::collections::HashSet;
+use super::{rc, KmerCounts, Reads, K};
 
-const MIN_FRAGMENTS: usize = 2;
-const MIN_RATIO: usize = 2;
-
-pub(super) fn terminal(sequence: &[u8], reads: &Reads, max: usize) -> Vec<u8> {
-    let hits = reads.cached_overhangs(sequence);
+/// Overhanging reads at `sequence`'s end, extended by unanimous consensus.
+/// Only reads overlapping the end by at least `anchor` bases count: shorter
+/// overlaps lie inside sequence repeated elsewhere in the contig, so such a
+/// read may belong to the other copy (for example the other terminal repeat).
+pub(super) fn terminal(sequence: &[u8], reads: &Reads, max: usize, anchor: usize) -> Vec<u8> {
+    let mut hits = reads.cached_overhangs(sequence).to_vec();
+    hits.retain(|hit| usize::from(hit.start) >= anchor);
     let (suffixes, ids) = reads.overhang_view(&hits);
-    consensus(&suffixes, &ids, max)
+    super::consensus::extend(&suffixes, &ids, max)
 }
 
-/// Extend while the leading base is shared by at least two distinct
-/// fragments and outnumbers every alternative by `MIN_RATIO`.
-fn consensus(suffixes: &[&[u8]], ids: &[u32], max: usize) -> Vec<u8> {
-    let bases = [b'A', b'C', b'G', b'T'];
-    let mut seen = HashSet::new();
-    let mut remaining: Vec<&[u8]> = suffixes
-        .iter()
-        .zip(ids)
-        .filter(|(_, id)| seen.insert(**id))
-        .map(|(suffix, _)| *suffix)
-        .collect();
-    let mut out = Vec::new();
-    for i in 0..max {
-        let mut counts = [0usize; 4];
-        for suffix in &remaining {
-            if let Some(j) = suffix
-                .get(i)
-                .and_then(|base| bases.iter().position(|x| x == base))
-            {
-                counts[j] += 1;
-            }
-        }
-        let mut sorted = counts;
-        sorted.sort_unstable_by(|a, b| b.cmp(a));
-        if sorted[0] < MIN_FRAGMENTS || sorted[0] < MIN_RATIO * sorted[1] {
-            break;
-        }
-        let rank = counts.iter().position(|n| *n == sorted[0]).unwrap();
-        let base = bases[rank];
-        out.push(base);
-        remaining.retain(|suffix| suffix.get(i) == Some(&base));
-    }
-    out
+/// One polish step at the right end; empty when no overlap can anchor a read.
+/// It stops before the first base whose 31-mer the contig already holds: a
+/// polished end adds new sequence, it never walks back into the contig.
+pub(super) fn right(sequence: &[u8], reads: &Reads, budget: usize) -> Vec<u8> {
+    let mut counts = KmerCounts::of(sequence);
+    let Some(anchor) = counts.right_overlap(sequence, reads.max_read_len) else {
+        return Vec::new();
+    };
+    let mut step = terminal(sequence, reads, budget, anchor);
+    let tail = &sequence[sequence.len().saturating_sub(K - 1)..];
+    let mut joined = tail.to_vec();
+    joined.extend_from_slice(&step);
+    let keep = (0..step.len())
+        .find(|&i| !counts.insert_new(&joined[i..i + tail.len() + 1]))
+        .unwrap_or(step.len());
+    step.truncate(keep);
+    step
+}
+
+/// One polish step at the left end, returned in the contig's orientation.
+pub(super) fn left(sequence: &[u8], reads: &Reads, budget: usize) -> Vec<u8> {
+    let flipped = rc(sequence);
+    rc(&right(&flipped, reads, budget))
 }

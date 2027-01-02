@@ -1,4 +1,4 @@
-use super::{storage, visit_hits, FastMap, Layout};
+use super::{storage, visit_hits, FastMap, Hit, Layout};
 mod build;
 mod offset;
 use offset::Offset;
@@ -8,6 +8,7 @@ use storage::{HitArena, HitIter};
 pub(super) struct Bucket<O> {
     pub(super) start: O,
     pub(super) len: O,
+    pub(super) id: usize,
 }
 #[derive(Default)]
 pub(crate) struct Arena<O> {
@@ -24,5 +25,7 @@ impl<O: Offset> Arena<O> {
     }
 }
 
+#[cfg(test)]
+mod differential_tests;
 #[cfg(test)]
 mod tests;

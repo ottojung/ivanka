@@ -13,18 +13,12 @@ fn supported_single_snv_haplotype_is_not_kmer_redundant() {
         .collect::<Vec<_>>();
     let mut minor = major.clone();
     minor[450] = if minor[450] == b'A' { b'C' } else { b'A' };
-    let mut sampled = std::collections::HashMap::new();
+    let mut sampled = FastMap::default();
     for k in minor.windows(K).filter_map(super::ranking::canonical_kmer) {
         sampled.insert(k, 10);
     }
-    let (kept, audit) = select_supported_contigs_with_kmers(
-        vec![major, minor],
-        vec![300, 150],
-        16,
-        0,
-        &sampled,
-        None,
-    );
+    let (kept, audit) =
+        select_supported_contigs_with_kmers(vec![major, minor], vec![300, 150], 16, 0, &sampled);
     assert_eq!(
         (kept.len(), audit.len()),
         (1, 1),

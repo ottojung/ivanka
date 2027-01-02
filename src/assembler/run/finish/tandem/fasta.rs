@@ -3,7 +3,7 @@ use std::io::{self, BufWriter, Write};
 
 /// Records of the FASTA Ivanka itself wrote: the first header word and the
 /// sequence.
-pub(super) fn read(path: &str) -> io::Result<Vec<(String, Vec<u8>)>> {
+pub(in super::super) fn read(path: &str) -> io::Result<Vec<(String, Vec<u8>)>> {
     let text = fs::read(path)?;
     let mut records: Vec<(String, Vec<u8>)> = Vec::new();
     for line in text.split(|&b| b == b'\n') {
@@ -18,7 +18,10 @@ pub(super) fn read(path: &str) -> io::Result<Vec<(String, Vec<u8>)>> {
 }
 
 /// Write the records in Ivanka's ordinary FASTA layout.
-pub(super) fn write(path: &str, records: &[(String, Vec<u8>, bool)]) -> io::Result<usize> {
+pub(in super::super) fn write(
+    path: &str,
+    records: &[(String, Vec<u8>, bool)],
+) -> io::Result<usize> {
     let mut output = BufWriter::new(fs::File::create(path)?);
     for (id, seq, _) in records {
         writeln!(output, ">{id} len={}", seq.len())?;

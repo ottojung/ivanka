@@ -33,8 +33,8 @@ class HostTest(unittest.TestCase):
             self.assertEqual(names.stat().st_mode & 0o777, 0o600)
             self.assertEqual(len(names.read_text().splitlines()), 3)
             for case in spec["cases"].values():
-                self.assertTrue(case["reads_dir"].startswith("/workspace/ivanka-hidden/reads/"))
-                real = samples / case["reads_dir"].removeprefix("/workspace/ivanka-hidden/reads/")
+                self.assertTrue(case["reads_dir"].startswith("/workspace/ivanka-blind/reads/"))
+                real = samples / case["reads_dir"].removeprefix("/workspace/ivanka-blind/reads/")
                 self.assertEqual(host.sha256(real / case["r1"]), case["r1_sha256"])
             # Made once: running setup again keeps the names.
             before = host.hidden_spec(layout, samples).read_bytes()
@@ -66,7 +66,7 @@ class HostTest(unittest.TestCase):
             lines = layout.conf.read_text().splitlines()
             self.assertEqual(lines, ["root=%s" % layout.root,
                                      "rw=%s:%s" % (host.STORE, layout.fast),
-                                     "ro=ivanka-hidden/reads:/data/samples"])
+                                     "ro=ivanka-blind/reads:/data/samples"])
             host.write_storage_conf(layout, Path("/data/samples"))  # the same again is fine
             with self.assertRaises(SystemExit):
                 host.write_storage_conf(layout, Path("/other"))

@@ -323,7 +323,7 @@ def run_one(a, case, contract, *, attempt=0):
             raise ValueError("pinned calibration plan drift")
         base += ["--calibration-plan", str(a.calibration_plan),
                  "--calibration-plan-sha256", a.calibration_plan_sha256]
-    if a.physical_cohort is not None:
+    if getattr(a, "physical_cohort", None) is not None:
         if sha(a.physical_cohort) != a.physical_cohort_sha256:
             raise ValueError("pinned hidden physical cohort drift")
         base += ["--physical-cohort", str(a.physical_cohort),

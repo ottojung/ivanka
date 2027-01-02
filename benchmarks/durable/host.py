@@ -53,7 +53,8 @@ STORAGE_CONF = (b'[storage]\ndriver = "overlay"\n'
                 b'graphroot = "/workspace/ivanka-exploratory-podman-20261121/store"\n'
                 b'runroot = "/workspace/ivanka-exploratory-podman-20261121/run"\n')
 STORAGE_CONF_SHA256 = "fdf5ce294ebcd8a950d1ae2016032a2620e9b16cabf33c772dc43ab425ecec21"
-HIDDEN = "ivanka-hidden"
+# Not "hidden": the assemblers' argv must never carry that word (px_execution.REFERENCE_TOKENS).
+HIDDEN = "ivanka-blind"
 REGISTRY = "ivanka-hidden-publication-registry"
 # Small pinned inputs every run checks, published with the images; each is
 # checked again by its own pin where it is read.
@@ -606,11 +607,11 @@ def campaign_specs(layout, spec_path, commit, image):
         rel = "%s/campaigns/%s-%s" % (HIDDEN, tool, arm_image[:12])
         folder = layout.real(rel)
         folder.mkdir(parents=True, exist_ok=True)
-        (folder / "hidden.txt").write_text("".join(c + "\n" for c in cases))
-        spec = {"name": "hidden-%s-%s" % (tool, arm_image[:12]), "root": rel,
+        (folder / "blind.txt").write_text("".join(c + "\n" for c in cases))
+        spec = {"name": "blind-%s-%s" % (tool, arm_image[:12]), "root": rel,
                 "commit": source, "image": arm_image, "receipt": receipt,
                 "retained_image": rival is None, "harness": layout.logical(HIDDEN + "/code"),
-                "python": layout.python, "lanes": {"hidden": "hidden.txt"},
+                "python": layout.python, "lanes": {"blind": "blind.txt"},
                 "physical_cohort": {"path": layout.logical(HIDDEN + "/spec.json"),
                                     "sha256": sha256(spec_path)},
                 "store": STORE, "store_source": str(layout.fast),

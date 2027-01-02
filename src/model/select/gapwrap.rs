@@ -41,11 +41,12 @@ fn edits(tail: &[u8], start: &[u8]) -> usize {
 /// Longest end, at least `min` letters and at most half the contig, that
 /// repeats the start with at most one edit in `per` letters.
 pub(crate) fn gapped_wrap(seq: &[u8], min: usize, per: usize) -> Option<usize> {
+    let last = seq.len().checked_sub(min.max(ANCHOR))?;
     if seq.len() < 2 * ANCHOR {
         return None;
     }
     let word = &seq[..ANCHOR];
-    (seq.len() / 2..=seq.len() - min.max(ANCHOR)).find_map(|p| {
+    (seq.len() / 2..=last).find_map(|p| {
         let n = seq.len() - p;
         let tail = &seq[p..];
         let start = &seq[..(n + BAND).min(p)];

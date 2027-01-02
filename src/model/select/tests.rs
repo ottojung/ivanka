@@ -41,6 +41,8 @@ fn a_start_copied_with_a_deletion_every_hundred_letters_is_a_gapped_wrap() {
         .filter(|i| i % 100 != 50)
         .map(|i| core[i])
         .collect();
+    // A contig shorter than the least wrap has none (and must not panic).
+    assert_eq!(super::wrap::gapped(&core[..100], 256, 50), None);
     let found = super::wrap::gapped(&[&core[..], &copy[..]].concat(), 256, 50);
     assert_eq!(found, Some(copy.len()));
     // A tail that only starts like the contig is no wrap.
@@ -50,3 +52,4 @@ fn a_start_copied_with_a_deletion_every_hundred_letters_is_a_gapped_wrap() {
         None
     );
 }
+

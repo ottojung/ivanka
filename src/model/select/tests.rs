@@ -52,4 +52,3 @@ fn a_start_copied_with_a_deletion_every_hundred_letters_is_a_gapped_wrap() {
         None
     );
 }
-

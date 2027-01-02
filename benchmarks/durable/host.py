@@ -546,7 +546,8 @@ def git_ssh(layout):
 
 def can_push(layout):
     env = dict(os.environ, GIT_SSH_COMMAND=git_ssh(layout))
-    probe = subprocess.run(["git", "push", "--dry-run", REMOTE, "HEAD:refs/heads/benchmark-hidden-probe"],
+    remote = os.environ.get("IVANKA_BENCH_REMOTE") or REMOTE
+    probe = subprocess.run(["git", "push", "--dry-run", remote, "HEAD:refs/heads/benchmark-hidden-probe"],
                            cwd=str(layout.code), env=env, capture_output=True, text=True)
     return probe.returncode == 0
 
@@ -629,8 +630,11 @@ SERVICE = "ivanka-bench.service"
 
 
 def service_environment(layout, fingerprint):
-    return {"IVANKA_STORAGE_CONF": str(layout.conf), "IVANKA_BENCH_ROOT": str(layout.root),
-            "IVANKA_BENCH_FAST": str(layout.fast), "IVANKA_BENCH_SIGNER": fingerprint}
+    env = {"IVANKA_STORAGE_CONF": str(layout.conf), "IVANKA_BENCH_ROOT": str(layout.root),
+           "IVANKA_BENCH_FAST": str(layout.fast), "IVANKA_BENCH_SIGNER": fingerprint}
+    if os.environ.get("IVANKA_BENCH_REMOTE"):
+        env["IVANKA_BENCH_REMOTE"] = os.environ["IVANKA_BENCH_REMOTE"]
+    return env
 
 
 def start_services(layout, fingerprint, assume_yes):
@@ -677,8 +681,7 @@ def serve(args):
         enter_namespace(args.as_user)
     if delegated_root() is None:
         raise SystemExit("not in a delegated cgroup; start it through `setup`")
-    layout = Layout(os.environ["IVANKA_BENCH_ROOT"], os.environ["IVANKA_BENCH_FAST"],
-                    os.environ["IVANKA_STORAGE_CONF"])
+    layout = layout_from_env()
     (layout.hidden / "serve.pid").write_text(str(os.getpid()))
     code = layout.logical(HIDDEN + "/code")
     python = layout.python
@@ -695,9 +698,8 @@ def serve(args):
                       'cd "$1" && while :; do PYTHONPATH="$PWD:$PWD/benchmarks" nice -n 10 "$2" -m '
                       'benchmarks.assembler_bench.version_publication --registry "$3" collect '
                       '|| echo COLLECTOR_FAILED; sleep 180; done', "-", code, python, registry],
-        "publisher": [sys.executable, "-c", PUBLISHER, str(layout.code), str(layout.registry),
-                      str(layout.gnupg), git_ssh(layout), os.environ.get("IVANKA_BENCH_SIGNER", "")],
-        "campaigns": [sys.executable, "-c", QUEUE, str(layout.code), str(layout.hidden / "queue.txt")],
+        "publisher": [sys.executable, "-m", "benchmarks.durable.host", "publish-loop"],
+        "campaigns": [sys.executable, "-m", "benchmarks.durable.host", "campaign-loop"],
     }
     children = {}
     stopping = []
@@ -716,39 +718,59 @@ def serve(args):
         child.terminate()
 
 
-PUBLISHER = r'''
-import os, subprocess, sys, time
-code, registry, gnupg, ssh, signer = sys.argv[1:6]
-env = dict(os.environ, GNUPGHOME=gnupg, GIT_SSH_COMMAND=ssh, PYTHONPATH=code + ":" + code + "/benchmarks")
-while True:
-    if any(os.scandir(os.path.join(registry, "ready"))) if os.path.isdir(os.path.join(registry, "ready")) else False:
-        r = subprocess.run([sys.executable, "-m", "benchmarks.assembler_bench.branch_data", "publish-hidden",
-                            "--registry", registry, "--signer", signer, "--name", "Ivanka hidden benchmarks",
-                            "--email", "ivanka-hidden-publisher@" + os.uname().nodename], cwd=code, env=env)
-        if r.returncode:
-            print("PUBLISHER_FAILED", r.returncode, flush=True)
-    time.sleep(600)
-'''
+def layout_from_env():
+    return Layout(os.environ["IVANKA_BENCH_ROOT"], os.environ["IVANKA_BENCH_FAST"],
+                  os.environ["IVANKA_STORAGE_CONF"])
 
-QUEUE = r'''
-import os, subprocess, sys, time, json
-code, queue = sys.argv[1:3]
-env = dict(os.environ, PYTHONPATH=code + ":" + code + "/benchmarks")
-while True:
-    for spec in [line.strip() for line in open(queue) if line.strip()]:
-        folder = os.path.dirname(spec)
-        log = os.path.join(folder, "campaign.log")
-        last = open(log).read().strip().splitlines()[-1:] if os.path.exists(log) else []
-        if last and last[0].endswith("all lanes finished"):
-            continue
-        if os.path.exists(os.path.join(folder, "STOP")):
+
+def publish_loop():
+    """Every ten minutes, publish the hidden results when they changed (outside the namespace: ssh)."""
+    from benchmarks.assembler_bench import branch_data
+    layout = layout_from_env()
+    remote = os.environ.get("IVANKA_BENCH_REMOTE") or REMOTE
+    env = dict(os.environ, GNUPGHOME=str(layout.gnupg), GIT_SSH_COMMAND=git_ssh(layout))
+    last = layout.hidden / "published.sha256"
+    while True:
+        try:
+            frame = hashlib.sha256(branch_data.hidden_frame(layout.registry)).hexdigest()
+        except (OSError, ValueError) as exc:
+            say("PUBLISHER_FRAME_FAILED %s" % exc)
+            frame = None
+        if frame and (not last.exists() or last.read_text().strip() != frame):
+            r = subprocess.run([sys.executable, "-m", "benchmarks.assembler_bench.branch_data",
+                                "publish-hidden", "--registry", str(layout.registry), "--remote", remote,
+                                "--signer", os.environ["IVANKA_BENCH_SIGNER"],
+                                "--name", "Ivanka hidden benchmarks",
+                                "--email", "ivanka-hidden-publisher@%s" % (platform.node() or "host")],
+                               env=env, cwd=str(layout.code))
+            if r.returncode == 0:
+                last.write_text(frame + "\n")
+            else:
+                say("PUBLISHER_FAILED %d" % r.returncode)
+        time.sleep(600)
+
+
+def finished(folder):
+    log = folder / "campaign.log"
+    lines = log.read_text().strip().splitlines() if log.exists() else []
+    return bool(lines) and lines[-1].endswith("all lanes finished")
+
+
+def campaign_loop():
+    """The arms, one campaign after another; a finished one is skipped, an unfinished one resumes."""
+    layout = layout_from_env()
+    while True:
+        for spec in (layout.hidden / "queue.txt").read_text().split():
+            folder = Path(spec).parent
+            if finished(folder):
+                continue
+            if (folder / "STOP").exists():
+                break
+            with open(folder / "campaign.stdout", "ab") as out:
+                subprocess.run([sys.executable, "-m", "benchmarks.durable.campaign", spec],
+                               cwd=str(layout.code), stdout=out, stderr=out, stdin=subprocess.DEVNULL)
             break
-        with open(os.path.join(folder, "campaign.stdout"), "ab") as out:
-            subprocess.run([sys.executable, "-m", "benchmarks.durable.campaign", spec],
-                           cwd=code, env=env, stdout=out, stderr=out, stdin=subprocess.DEVNULL)
-        break
-    time.sleep(300)
-'''
+        time.sleep(300)
 
 
 # ---- status ---------------------------------------------------------------------
@@ -761,11 +783,9 @@ def status(layout):
     say("services: %s" % ("running" if serving(layout) else "not running"))
     for spec in queue.read_text().split():
         folder = Path(spec).parent
-        done = len(list(folder.glob("hidden/*.done")))
-        total = len((folder / "hidden.txt").read_text().split())
         log = folder / "campaign.log"
         last = log.read_text().strip().splitlines()[-1] if log.exists() else "waiting"
-        say("  %-28s %3d of %d  %s" % (folder.name, done, total, last[-90:]))
+        say("  %-28s %s" % (folder.name, last[-100:]))
 
 
 # ---- setup ----------------------------------------------------------------------
@@ -844,7 +864,13 @@ def main(argv=None):
     t.add_argument("--fast", default=str(DEFAULT_FAST))
     t.add_argument("--conf", default=os.environ.get("IVANKA_STORAGE_CONF")
                    or str(Path.home() / ".config" / "ivanka" / "storage.conf"))
+    sub.add_parser("publish-loop")
+    sub.add_parser("campaign-loop")
     a = p.parse_args(argv)
+    if a.command == "publish-loop":
+        return publish_loop()
+    if a.command == "campaign-loop":
+        return campaign_loop()
     if a.command == "setup":
         return setup(a)
     if a.command == "serve":

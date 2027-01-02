@@ -405,15 +405,21 @@ def prepare_parallel_retry(supervisor, arm, prior, request, fingerprint):
                     if current != audit:
                         # A marker bound to another receipt is the audit of a
                         # superseded attempt (e.g. an assembler's earlier image
-                        # that wrote the same attempt number). Set it aside only
-                        # where preserving this attempt is provably a no-op: an
-                        # existing archive or no output, and no output bytes.
+                        # that wrote the same attempt number). Set it aside,
+                        # never delete it, only where nothing of that attempt
+                        # can remain: the output is empty, or this attempt's
+                        # archive is younger than the superseded marker, so
+                        # any output left is a later receipt-less dispatch
+                        # that the quarantine below keeps byte for byte.
                         output_empty = not output.exists() or (
                             output.is_dir() and not any(output.iterdir()))
+                        archived = (archive.is_dir() and archive.lstat().st_mtime
+                                    > marker.lstat().st_mtime)
                         if (not isinstance(current, dict)
                                 or current.get("receipt_id") != audit["receipt_id"]
+                                or current.get("attempt") != attempt
                                 or current.get("receipt_sha256") == audit["receipt_sha256"]
-                                or not output_empty):
+                                or not (output_empty or archived)):
                             return False
                         aside = audit_dir/"superseded"
                         aside.mkdir(exist_ok=True)
@@ -423,6 +429,7 @@ def prepare_parallel_retry(supervisor, arm, prior, request, fingerprint):
                         if target.exists():
                             return False
                         os.rename(marker, target)
+                        marker_exact = archived
                     else:
                         marker_exact = True
             if not marker.exists():

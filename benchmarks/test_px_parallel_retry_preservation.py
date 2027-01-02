@@ -757,3 +757,20 @@ class SupersededAuditTests(unittest.TestCase):
             self.assertFalse(preserved)
             sup._preserve_attempt.assert_not_called()
             self.assertFalse((marker.parent/"superseded").exists())
+
+    def test_later_output_after_superseded_audit_is_quarantined(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            (root,arm,receipt,path,output,archive,request,cid,
+             marker,audit)=self.make_root(tmp)
+            old=dict(audit,receipt_sha256="d"*64,container_id="c"*64)
+            marker.write_text(json.dumps(old))
+            ancient=time.time()-5000
+            os.utime(marker,(ancient,ancient))
+            (output/"result.bin").write_bytes(b"later attempt output")
+            preserved,sup=self.prepare(root,arm,receipt,request,cid)
+            self.assertTrue(preserved)
+            sup._preserve_attempt.assert_not_called()
+            self.assertFalse(output.exists())
+            kept=list((root/"state/parallel-unrecorded-attempts").glob("*/result.bin"))
+            self.assertEqual([k.read_bytes() for k in kept],[b"later attempt output"])
+            self.assertTrue((marker.parent/"superseded").is_dir())

@@ -900,5 +900,6 @@ class SupersededAuditTests(unittest.TestCase):
             seal.write_text("[]")
             (archive/"terminal_evidence.json.sha256").write_text(
                 hashlib.sha256(seal.read_bytes()).hexdigest()+"\n")
+            self.assertFalse(p._archive_binds_receipt(root,arm,receipt,archive))
             preserved,sup=self.prepare(root,arm,receipt,request)
             self.assertFalse(preserved)

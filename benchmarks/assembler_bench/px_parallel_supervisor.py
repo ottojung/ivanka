@@ -129,6 +129,14 @@ def _legacy_reconciled_proof(root, arm, prior, request):
                       "legacy_method": REASON}
 
 
+def _fsync_dir(path):
+    fd = os.open(path, os.O_RDONLY | getattr(os, "O_DIRECTORY", 0))
+    try:
+        os.fsync(fd)
+    finally:
+        os.close(fd)
+
+
 def _archive_binds_receipt(root, arm, prior, archive):
     """True only when the attempt archive's sealed terminal evidence names
     the current canonical receipt and its launcher log, so the archive is
@@ -466,7 +474,9 @@ def prepare_parallel_retry(supervisor, arm, prior, request, fingerprint):
                                 return False
                         else:
                             os.link(marker, target)
+                            _fsync_dir(aside)
                         marker.unlink()
+                        _fsync_dir(audit_dir)
                         marker_exact = bound
                     else:
                         marker_exact = True

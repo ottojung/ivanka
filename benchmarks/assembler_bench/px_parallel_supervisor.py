@@ -403,8 +403,28 @@ def prepare_parallel_retry(supervisor, arm, prior, request, fingerprint):
                     marker.unlink()
                 else:
                     if current != audit:
-                        return False
-                    marker_exact = True
+                        # A marker bound to another receipt is the audit of a
+                        # superseded attempt (e.g. an assembler's earlier image
+                        # that wrote the same attempt number). Set it aside only
+                        # where preserving this attempt is provably a no-op: an
+                        # existing archive or no output, and no output bytes.
+                        output_empty = not output.exists() or (
+                            output.is_dir() and not any(output.iterdir()))
+                        if (not isinstance(current, dict)
+                                or current.get("receipt_id") != audit["receipt_id"]
+                                or current.get("receipt_sha256") == audit["receipt_sha256"]
+                                or not output_empty):
+                            return False
+                        aside = audit_dir/"superseded"
+                        aside.mkdir(exist_ok=True)
+                        if aside.is_symlink() or aside.resolve()!=aside:
+                            return False
+                        target = aside/(marker.stem+"."+current["receipt_sha256"][:16]+".json")
+                        if target.exists():
+                            return False
+                        os.rename(marker, target)
+                    else:
+                        marker_exact = True
             if not marker.exists():
                 resource_pool._create(marker,audit)
             if not unchanged() or not container_absent():

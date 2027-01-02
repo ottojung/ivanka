@@ -143,7 +143,8 @@ def _archive_binds_receipt(root, arm, prior, archive):
     try:
         evidence = sealed_document(seal)
         sources = evidence["source_hashes"]
-    except (OSError, ValueError, KeyError, TypeError, RetentionGateError):
+    except (OSError, ValueError, KeyError, TypeError, AttributeError,
+            RetentionGateError):
         return False
     runner = prior.get("runner_receipt_sha256")
     return (isinstance(sources, dict) and isinstance(runner, str)
@@ -455,8 +456,16 @@ def prepare_parallel_retry(supervisor, arm, prior, request, fingerprint):
                         aside.mkdir(exist_ok=True)
                         if aside.is_symlink() or aside.resolve()!=aside:
                             return False
-                        target = aside/(marker.stem+"."+old_sha[:16]+".json")
-                        os.link(marker, target)  # refuses an existing target
+                        target = aside/(marker.stem+"."+old_sha+".json")
+                        if target.exists() or target.is_symlink():
+                            # Only an interrupted earlier move of this very
+                            # marker may have left a copy: finish that move.
+                            # Any other copy is never overwritten.
+                            if (target.is_symlink()
+                                    or target.read_bytes() != marker.read_bytes()):
+                                return False
+                        else:
+                            os.link(marker, target)
                         marker.unlink()
                         marker_exact = bound
                     else:
@@ -474,7 +483,8 @@ def prepare_parallel_retry(supervisor, arm, prior, request, fingerprint):
                     root, arm, attempt, audit, archive, output)
             supervisor._preserve_attempt(arm,attempt)
             return True
-    except (OSError,ValueError,RuntimeError,KeyError,TypeError,GuardExceeded):
+    except (OSError,ValueError,RuntimeError,KeyError,TypeError,AttributeError,
+            GuardExceeded):
         return False
 
 
